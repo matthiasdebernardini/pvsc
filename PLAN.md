@@ -6,14 +6,15 @@ Task ids are echtpy tasks (`echtpy tasks` lists them with the sentence each came
 
 `pvsc` is a CLI (Command Line Interface) that keeps a kitchen in a Relate graph and plans eating and shopping with Ethan Chlebowski's PCSV (Protein, Carbohydrate, Sauce, Vegetable) framework.
 
-- **Kitchen.** What is in the freezer, the fridge, the pantry and the ferments, each lot with its buy date and use-by date. It answers "what should I eat soon?" so the lettuce is not forgotten. (task_42d319c6, task_2fec96fc, task_816bbef9)
-- **Next meal.** From what is in stock, a meal that fills the five slots (protein, seasoning, carb, sauce, vegetable and how it is prepared), takes 20 minutes or less, uses the oldest stock first, does not repeat the last sauces, and avoids what I dislike. As stock runs out the suggestions get simpler. (task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5)
-- **Two trips a week.** Trip 1 is the PCSV trip: a short list of a couple of proteins, carbs and sauces and a few vegetables, at the low-cost store, picking what is on sale, built around what is left over. Trip 2 is the weekend trip: it asks what is on this weekend, what must be used up, and what one meal to look forward to (a fancy one, like ramen from scratch, fits here), and it buys overlap ingredients that carry to the next trip, never one recipe alone. Each list is the smallest that covers the planned meals. (task_b1717bef, task_faf4d2a7, task_0038e4ad, task_5c4ef0b7, task_4cd0b658, task_7db395b5, task_6f72c4b4, task_cab2ef35, task_2da7ada2)
+- **Kitchen.** What is in the freezer, the fridge, the pantry and the ferments, each lot with its buy date, use-by date and servings left. Leftovers are lots of their own, made from the lots they came from. Food thrown away is recorded as binned. Every command's answer starts with what expires in the next two days, so the lettuce is not forgotten. (task_42d319c6, task_2fec96fc, task_816bbef9)
+- **Next meal.** From what is in stock, a meal that fills the five slots (protein, seasoning, carb, sauce, vegetable and how it is prepared), takes 20 minutes or less, uses the oldest stock first, does not repeat the last sauces unless one is about to spoil, avoids what I dislike, and leans to what I have rated well. The few suggestions differ from each other, and each says why: the path from the expiring lot through the pairing links. As stock runs out the suggestions get simpler. (task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5)
+- **Two trips a week.** Trip 1 is the PCSV trip: a short list of a couple of proteins, carbs and sauces and a few vegetables, at the low-cost store, picking what is on sale, built around what is left over. Trip 2 is the weekend trip: it asks what is on this weekend, what must be used up, and what one meal to look forward to (a fancy one, like ramen from scratch, fits here), and it buys overlap ingredients that carry to the next trip, never one recipe alone. Each list is the smallest that covers the planned meals: fewest lines, then lowest cost, whole packs, after using what is in stock first. With nothing to buy it says so. Cancelling a planned meal shows what drops off the list. (task_b1717bef, task_faf4d2a7, task_0038e4ad, task_5c4ef0b7, task_4cd0b658, task_7db395b5, task_6f72c4b4, task_cab2ef35, task_2da7ada2)
 - **Profile.** The eight self-assessment questions from the video set the trade-offs: budget, time, variety, waste, store tier, meals a day. (task_f0e79b73, task_12ec7dde)
 - **Stores.** Kroger is the low-cost default; Whole Foods is the premium tier. Every list shows what the premium version would cost. (task_c055f58d, task_d826fe0b)
 - **Spending log.** Every purchase, every meal cooked, every meal eaten out, with its cost, from today. (task_c445fc77)
-- **Learning.** I rate meals and mark ingredients I dislike or am bored of; suggestions weigh those. (task_fbfa6651)
-- **Simulation.** Start from an empty kitchen ("airdropped"), run the clock forward day by day at 1 to 3 meals a day, and vary the weeks: eating out every day, cooking at home, economical, premium brands. The split of home meals follows the video: about 80% low effort, about one eat-out, the rest higher effort, unless the week's mode says otherwise. (task_70cc9e44, task_73370291, task_81812200, task_354eaeca)
+- **Dishes and plans.** A small committed set of dishes (`data/dishes.csv`, written by AI): each names the slots and servings it needs, its minutes and effort. Ramen from scratch is one. A planned meal is a dish on a date. PCSV suggestions stay free-form; a dish only names a meal and lets lists cover real plans. (task_2da7ada2, task_faf4d2a7)
+- **Learning.** I rate meals and mark ingredients I dislike or am bored of. A rating moves an ingredient's score only a little until several meals back it. Suggestions weigh those. (task_fbfa6651)
+- **Simulation.** Start from an empty kitchen ("airdropped"), run the clock forward day by day at 1 to 3 meals a day, and vary the weeks: eating out every day, cooking at home, economical, premium brands. The split of home meals follows the video: about 80% low effort, about one eat-out, the rest higher effort, unless the week's mode says otherwise. To test the video's two-trip claim, it runs the same weeks from the same seed once with one trip and once with two, and compares waste in dollars over finished weeks. The simulator eats what the planner suggests and makes up its ratings, so its findings follow from its rules; the README says so. (task_70cc9e44, task_73370291, task_81812200, task_354eaeca, task_6f72c4b4)
 - **For agents.** The CLI is built on agcli 0.19: every command answers one JSON envelope with `next_actions`, errors carry a code and a fix, and `pvsc` with no arguments describes every command, so an agent can call it as a tool. The CLI is a thin layer over a library crate, so the same logic can later sit behind an MCP (Model Context Protocol) server. (task_6f992d1f, task_fa59349d)
 
 ## The graph in Relate
@@ -22,26 +23,36 @@ Nodes:
 
 | Label | Holds |
 |---|---|
-| `Ingredient` | name, PCSV slot (protein, carb, sauce, vegetable, seasoning), shelf life by location |
-| `Product` | a store's item for an ingredient: brand, tier, price, unit, on sale |
+| `Ingredient` | name, PCSV slot (protein, carb, sauce, vegetable, seasoning), shelf life by location, minutes, allowed preps |
+| `Product` | a store's item for an ingredient: brand, tier, price, pack size in servings, on sale |
 | `Store` | Kroger, Whole Foods; tier |
 | `Location` | Freezer, Fridge, Pantry, Ferments |
-| `Lot` | one purchase of one product in the kitchen: quantity left, bought on, use by |
+| `Lot` | food in the kitchen: servings left, bought or made on, use by, binned servings and date. `kind` is `bought` or `leftover` |
 | `Trip` | date, kind (pcsv or weekend), total |
-| `Meal` | date, time of day, effort (low, high, out), minutes, cost |
+| `Dish` | name, effort (low, high), minutes, servings |
+| `Meal` | date, sequence, time of day, status (planned, eaten, out), minutes, cost |
 | `Week` | start date, mode (economical, home, out, premium) |
 | `Person` | the profile: answers to the eight questions |
 
 Links:
 
 - `(Product)-[:OF]->(Ingredient)`, `(Store)-[:SELLS]->(Product)`
-- `(Trip)-[:AT]->(Store)`, `(Trip)-[:BOUGHT {qty, price}]->(Lot)`, `(Lot)-[:IS]->(Product)`, `(Lot)-[:IN]->(Location)`
-- `(Meal)-[:USED {qty, slot, prep}]->(Lot)`, `(Meal)-[:LEFT]->(Lot)` for leftovers
+- `(Trip)-[:AT]->(Store)`, `(Trip)-[:BOUGHT {servings, price}]->(Lot)`, `(Lot)-[:IS]->(Product)` for bought lots, `(Lot)-[:IN]->(Location)`
+- `(Meal)-[:USED {servings, slot, prep}]->(Lot)`, `(Meal)-[:LEFT]->(Lot)` for a leftover, `(Lot)-[:MADE_FROM]->(Lot)` for what a leftover came from, `(Lot)-[:PROVIDES {slot}]->(Ingredient)` for what a leftover counts as
+- `(Dish)-[:NEEDS {slot, servings}]->(Ingredient)`, `(Meal)-[:OF_DISH]->(Dish)`
 - `(Trip)-[:NEXT]->(Trip)`, `(Week)-[:HAS]->(Trip|Meal)`
-- `(Ingredient)-[:PAIRS_WITH {source}]->(Ingredient)`
-- `(Person)-[:RATED {score}]->(Meal)`, `(Person)-[:DISLIKES]->(Ingredient)`
+- `(Ingredient)-[:PAIRS_WITH {score, label, source}]->(Ingredient)`: only the strong links. `data/pairings.csv` keeps every Epicure score, but Epicure scores every cross-slot pair (1,284, median 0.16), and a complete matrix makes "what links to what" meaningless. A link is loaded when it is among the 3 best for either ingredient against the other's slot.
+- `(Person)-[:RATED {score}]->(Meal)`, `(Person)-[:DISLIKES]->(Ingredient)`, `(Person)-[:BORED_OF {until}]->(Ingredient)`
 
-The question a table would not answer easily: **follow the grocery loop.** "For each thing bought on trip N, which meals did it feed, which leftovers did those meals make, and which meals after the next trip ate those leftovers, and what was bought and never eaten?" That is a path of unknown length, `(Trip)-[:BOUGHT]->(Lot)<-[:USED]-(Meal)-[:LEFT]->(Lot)<-[:USED]-(Meal)...`, which is one variable-length Cypher match and a chain of self-joins in SQL. The second graph question is the core of `suggest`: a four-node pattern, one in-stock lot per slot, each pair linked by `PAIRS_WITH`, none disliked, the sauce not used in the last few meals, ordered by the earliest use-by date.
+The questions a table would not answer easily, all run by the demo with their Cypher beside the answers:
+
+1. **Follow the grocery loop.** For each thing bought on a trip: which meals it fed, through which leftovers, whether a meal came after the next trip, and what was never eaten. A path of unknown length, `(Trip)-[:BOUGHT]->(Lot)((:Lot)<-[:USED]-(:Meal)-[:LEFT]->(:Lot))*(:Lot)<-[:USED]-(Meal)`; SQL needs a recursive query.
+2. **Use it up.** For each lot due in two days: what in stock goes with it, through strong pairing links, and the one purchase that would make it a meal.
+3. **Follow the dollar.** Each trip's spend carried through lots, meals and leftover chains to eaten or binned, and the cost of each meal including what it inherited.
+4. **Cancel a meal.** Drop one planned meal and show which purchases leave the list and which lots now need using sooner.
+5. **Why this suggestion.** `suggest` returns the path behind each meal.
+
+Waste per week and liking per ingredient are plain aggregates; the README says so rather than calling them graph questions.
 
 ## Store mode
 
@@ -58,16 +69,16 @@ A single-file `.rl` bundle, `data/pvsc.rl`, committed to the repo.
 `cargo run --release -- demo` needs no key and no network (judges need only a Rust toolchain):
 
 1. Loads the committed catalogue (`data/catalog.csv`: ingredients, Kroger and Whole Foods products and prices) and the committed pairings (`data/pairings.csv`: Epicure `pairing_score` for each pair of catalogue ingredients, captured once).
-2. Starts an empty kitchen and a profile, then simulates four weeks, one per mode, with a fixed random seed so every run gives the same store.
-3. Answers, as JSON, each week: both trips with their lists and totals, the premium price beside each, every meal in PCSV slots, what was eaten out, what spoiled.
-4. Runs the two graph questions above and returns their answers, with the Cypher beside them.
+2. Starts an empty kitchen and a profile, then simulates four weeks, one per mode, with a fixed random seed so every run gives the same store; then the same weeks with one trip instead of two, for the comparison.
+3. Answers, as JSON, each week: both trips with their lists and totals, the premium price beside each, every meal in PCSV slots, what was eaten out, what was binned and its cost.
+4. Runs the graph questions above and returns their answers, with the Cypher beside them.
 5. Writes `data/pvsc.rl`.
 
 Then the everyday commands: `pvsc kitchen`, `pvsc soon`, `pvsc suggest`, `pvsc shop pcsv|weekend`, `pvsc ate`, `pvsc rate`, `pvsc log`. Output is JSON; the README shows `jq` one-liners for reading it.
 
 Kroger prices: `pvsc prices refresh` reads Kroger's Products API (client id and secret from `KROGER_CLIENT_ID` and `KROGER_CLIENT_SECRET`, host from `KROGER_API_HOST`) and updates the catalogue's Kroger prices. Our app is on Kroger's Certification (test) host, `api-ce.kroger.com`, where few products carry a price, so the catalogue marks each price with its source and date and keeps the estimate where Kroger gives none. The demo uses the committed catalogue, so judges need no Kroger key. Whole Foods publishes no API (only third-party scrapers), so its prices are hand-made estimates, labelled as such.
 
-The Epicure MCP (https://github.com/KAIKAKU-AI/epicure-mcp, MIT, public, no key) scores ingredient pairs. `pvsc pairings refresh` calls its `pairing_score` over HTTP for every pair of catalogue ingredients and rewrites `data/pairings.csv`; the demo reads the saved file. An agent can also call Epicure directly for pairings beyond the catalogue.
+The Epicure MCP (https://github.com/KAIKAKU-AI/epicure-mcp, MIT, public, no key) scores ingredient pairs. `pvsc pairings refresh` calls its `pairing_score` over HTTP for every cross-slot pair of catalogue ingredients and rewrites `data/pairings.csv`; the demo reads the saved file and loads only the strong links. An agent can also call Epicure directly for pairings beyond the catalogue.
 
 ## Where my brief and the video disagree (my brief wins)
 
@@ -83,24 +94,30 @@ The Epicure MCP (https://github.com/KAIKAKU-AI/epicure-mcp, MIT, public, no key)
 3. **Epicure**: pairings captured once into `data/pairings.csv`, refreshable.
 4. **Kroger**: Certification credentials only (record in `CLAUDE.local.md`, git-ignored). Live prices wait for a Production app.
 
+## Decisions after the reviews (2026-12-06)
+
+GPT 6.2 Astra, Gemini 4 Neon and Fable reviewed the explainer page's six sample queries. Taken from them: strong pairing links only; leftovers as their own lots with `MADE_FROM`; servings on every use and binned food recorded; a `Dish` node and planned meals, so the shopping list covers real plans; sauce rotation yields to food about to spoil; varied suggestions that explain themselves; the use-it-up, follow-the-dollar and cancel-a-meal questions; waste in dollars from a matched one-trip run; an expiring line on every answer; honest wording on which queries are plain aggregates. Cut first if time runs short: `prices refresh`.
+
 ## Order of work
 
 One task per commit, its task id in the message, `echtpy ingest` after each commit. Each step leaves a `cargo test` check that runs on a `:memory:` store.
 
 | # | Step | Tasks |
 |---|---|---|
-| 1 | Crate skeleton: `pvsc` library, agcli CLI over it, open/close a Relate store, schema and constraints | task_fa59349d, task_6f992d1f |
-| 2 | Catalogue: ingredients with PCSV slots and shelf life, Kroger and Whole Foods products; `pvsc pairings refresh` and the saved Epicure pairings | task_c055f58d, task_d826fe0b, task_83deba87 |
-| 3 | Kitchen: add and use lots, locations, use-by; `kitchen` and `soon` | task_42d319c6, task_2fec96fc, task_816bbef9 |
-| 4 | Profile from the eight questions; trade-off weights | task_f0e79b73, task_12ec7dde |
-| 5 | `suggest`: the PCSV pattern query, sauce and carb rotation, oldest first, simpler as stock runs out | task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5 |
-| 6 | Spending log: trips, meals, eat-outs | task_c445fc77 |
-| 7 | Trip 1, the PCSV list: short, minimal, on sale, built on leftovers | task_b1717bef, task_0038e4ad, task_5c4ef0b7, task_faf4d2a7, task_cab2ef35 |
-| 8 | Trip 2, the weekend list: three questions, one fun meal (ramen), overlap ingredients | task_4cd0b658, task_7db395b5, task_2da7ada2, task_6f72c4b4 |
-| 9 | Ratings and dislikes feed `suggest` and the lists | task_fbfa6651 |
-| 10 | Simulator: empty kitchen, clock, 1 to 3 meals a day, week modes, 80% split | task_70cc9e44, task_73370291, task_81812200, task_354eaeca |
-| 11 | `pvsc demo`, the committed `data/pvsc.rl`, the grocery-loop query, README (store mode and why, what AI wrote, third-party tools) | all of the above |
-| 12 | `pvsc prices refresh` from the Kroger API (Certification host for now) | task_c055f58d |
-| 13 | Reviews: GPT Astra (Codex) and Gemini 4 Neon (agy, plan mode) on the plan and the build; one Claude review of the final diff | task_1634fb3e |
+| 1 | Crate skeleton: `pvsc` library, agcli CLI over it, open/close a Relate store, schema and constraints (done, a311159) | task_fa59349d, task_6f992d1f |
+| 2 | Catalogue and the saved Epicure pairings (done, 8bcf464) | task_c055f58d, task_d826fe0b, task_83deba87 |
+| 3 | Kitchen: lots, locations, use-by; `kitchen` and `soon` (done, 62db6e3) | task_42d319c6, task_2fec96fc, task_816bbef9 |
+| 4 | Profile from the eight questions; trade-off weights (done, 5116169) | task_f0e79b73, task_12ec7dde |
+| 5 | `suggest`: the PCSV pattern, rotation, oldest first, simpler as stock runs out (done, f8f1e4a) | task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5 |
+| 6 | Strong pairing links only; rotation yields to food about to spoil; varied suggestions with their path | task_83deba87, task_d5f38de5, task_df23955b |
+| 7 | Leftovers as lots with `MADE_FROM` and `PROVIDES`; `bin`; spending log (trip totals, meal cost, eat-outs); the expiring line on every answer | task_cab2ef35, task_c445fc77, task_2fec96fc |
+| 8 | Dishes and planned meals: `data/dishes.csv`, `plan add`, `plan cancel`, meals a day and the 80% split | task_2da7ada2, task_354eaeca, task_b1717bef |
+| 9 | Trip 1, the PCSV list: covers planned meals to the next trip from stock first, fewest lines then cost, whole packs, on sale, premium total beside, empty when covered; slot targets when nothing is planned | task_faf4d2a7, task_0038e4ad, task_5c4ef0b7, task_d826fe0b, task_cab2ef35 |
+| 10 | Trip 2, the weekend list: the three questions, one fun dish, overlap only when a purchase serves the fun dish and a later planned meal | task_4cd0b658, task_7db395b5, task_2da7ada2, task_6f72c4b4 |
+| 11 | Ratings, dislikes, bored-of; shrunk liking feeds `suggest` | task_fbfa6651 |
+| 12 | Simulator: empty kitchen, clock, 1 to 3 meals a day, week modes, the matched one-trip run | task_70cc9e44, task_73370291, task_81812200, task_354eaeca, task_6f72c4b4 |
+| 13 | `pvsc demo`, the graph questions, the committed `data/pvsc.rl`, README (store mode and why, what AI wrote, third-party tools, what is simulated or estimated); the explainer page regenerated from the demo's output | all of the above |
+| 14 | `pvsc prices refresh` from the Kroger API (Certification host for now); cut first | task_c055f58d |
+| 15 | Reviews: GPT Astra (Codex) and Gemini 4 Neon (agy, plan mode) on the build; one Claude review of the final diff | task_1634fb3e |
 
 Not code, and for you to approve when it comes: the public GitHub repo with the topic `relate`, and the video of up to two minutes. Deadline: Friday 2026-12-11, 18:00 Pacific.
