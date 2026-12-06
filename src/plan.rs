@@ -77,7 +77,8 @@ const MEAL_VIEW: &str = "
            coalesce(m.out, false) AS out, d.name AS dish, m.effort AS effort, d.minutes AS minutes,
            toString(w.start) AS week";
 
-const TIME_ORDER: &str = "CASE time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 ELSE 2 END";
+/// Meal times in day order, for `ORDER BY` over a `time` column.
+pub const TIME_ORDER: &str ="CASE time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 ELSE 2 END";
 
 fn meal_by_id(store: &mut Store, id: &str) -> Result<Row> {
     let rows = store.rows(&format!("MATCH (m:Meal {{id: $id}}) {MEAL_VIEW}"), json!({"id": id}))?;

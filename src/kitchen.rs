@@ -114,16 +114,20 @@ fn trip_for(store: &mut Store, lot: &NewLot) -> Result<(String, &'static str, St
     Ok((format!("trip-{date}-{}", slug(shop)), shop, date))
 }
 
-/// Make the trip if it is missing, and then link every trip to the one
-/// after it, in date order, with `NEXT`.
+/// Make the trip if it is missing, in the week of its date (made, in the
+/// default mode, if missing), and then link every trip to the one after it,
+/// in date order, with `NEXT`.
 fn ensure_trip(store: &mut Store, id: &str, shop: &str, date: &str) -> Result<()> {
     let made = store.scalar(
         "MATCH (s:Store {name: $store})
          OPTIONAL MATCH (old:Trip {id: $id})
          WITH s, old WHERE old IS NULL
          CREATE (t:Trip {id: $id, date: date($date), total: 0.0})-[:AT]->(s)
+         MERGE (w:Week {start: date.truncate('week', date($date))})
+         ON CREATE SET w.mode = $mode
+         MERGE (w)-[:HAS]->(t)
          RETURN count(t)",
-        json!({"id": id, "store": shop, "date": date}),
+        json!({"id": id, "store": shop, "date": date, "mode": crate::plan::DEFAULT_MODE}),
     )?;
     if made.as_i64().unwrap_or(0) == 0 {
         return Ok(());
@@ -406,6 +410,14 @@ mod tests {
             .unwrap();
         assert_eq!(chain, json!(3));
         assert_eq!(store.scalar("MATCH (:Trip)-[r:NEXT]->() RETURN count(r)", Json::Null).unwrap(), json!(3));
+        let weeks = store
+            .rows("MATCH (w:Week)-[:HAS]->(t:Trip) WITH w, count(t) AS trips RETURN toString(w.start) AS week, w.mode AS mode, trips ORDER BY week", Json::Null)
+            .unwrap();
+        assert_eq!(
+            json!(weeks),
+            json!([{"week": "2026-11-30", "mode": "home", "trips": 3}, {"week": "2026-12-07", "mode": "home", "trips": 1}]),
+            "every trip joins the week of its date"
+        );
 
         let err = add(&mut store, NewLot { ingredient: "eggs", trip: Some("trip-9"), ..Default::default() }).unwrap_err();
         assert_eq!(err.code(), "TRIP_NOT_FOUND");

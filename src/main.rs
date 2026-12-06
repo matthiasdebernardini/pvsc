@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, dishes, kitchen, meals, pairings, plan, profile, spending, suggest};
+use pvsc::{Store, catalog, dishes, kitchen, meals, pairings, plan, profile, shop, spending, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -490,12 +490,24 @@ fn plan_command() -> Command {
             }),
     )
     .subcommand(
-        Command::new("cancel", "Cancel a planned meal; it stays in the graph as cancelled and its date and time are free again")
-            .usage("pvsc plan cancel <meal> [--db=<path>]")
+        Command::new("cancel", "Cancel a planned meal; it stays in the graph as cancelled and its date and time are free again. --show-list also answers the PCSV list of the trip on --date (today when absent) at --store before and after: the lines that drop off or shrink, any that come on instead, the dollars saved, and the stock the meal would have used")
+            .usage("pvsc plan cancel <meal> [--show-list] [--date=<YYYY-MM-DD>] [--store=<store>] [--db=<path>]")
             .handler(|req| async move {
                 let id = req.require_arg(0, "meal")?.to_string();
-                let meal = with_store(&req, |s| plan::cancel(s, &id))?;
-                Ok(meal.output().next_action(NextAction::new("pvsc plan", "List the planned meals")))
+                let show = req.flag_on("show-list")?;
+                let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
+                let meal = with_store(&req, |s| {
+                    if show {
+                        let day = kitchen::date_or_today(s, date.as_deref())?;
+                        shop::cancel_with_list(s, &id, &day, shop)
+                    } else {
+                        plan::cancel(s, &id).map(|row| json!(row))
+                    }
+                })?;
+                Ok(meal
+                    .output()
+                    .next_action(NextAction::new("pvsc plan", "List the planned meals"))
+                    .next_action(shop_action()))
             }),
     )
     .subcommand(
@@ -515,6 +527,46 @@ fn plan_command() -> Command {
                 "pvsc plan cancel <meal>",
                 "Cancel a planned meal",
             ).with_param("meal", ActionParam::new().required(true).description("A meal id from this week"))))
+        }),
+    )
+}
+
+fn shop_action() -> NextAction {
+    NextAction::new("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>]", "The PCSV shopping list to the next trip")
+}
+
+fn shop_command() -> Command {
+    Command::new("shop", "Shopping lists built from the plan and the kitchen").subcommand(
+        Command::new(
+            "pcsv",
+            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (leftovers included, in date on each meal's day, due first used first), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, ties going to on-sale and strongly paired ones. Answers each line's packs, price and the meals it serves, the total, the premium store's total for the same lines, and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
+        )
+        .usage("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>] [--buy] [--db=<path>]")
+        .handler(|req| async move {
+            let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
+            let buy = req.flag_on("buy")?;
+            let list = with_store(&req, |s| {
+                let day = kitchen::date_or_today(s, date.as_deref())?;
+                shop::pcsv(s, &day, shop, buy)
+            })?;
+            let (trip, day, store) = (list.value["trip"]["id"].clone(), list.value["trip"]["date"].clone(), list.value["trip"]["store"].clone());
+            let (empty, basis, bought) = (list.value["empty"] == true, list.value["basis"].clone(), !list.value["bought"].is_null());
+            let mut out = list.output();
+            if bought {
+                out = out
+                    .next_action(NextAction::new("pvsc trip <trip>", "See the trip and its total").with_param("trip", ActionParam::new().value(trip)))
+                    .next_action(NextAction::new("pvsc kitchen", "List the kitchen"));
+            } else if !empty {
+                out = out.next_action(
+                    NextAction::new("pvsc shop pcsv --buy --date=<date> --store=<store>", "Buy this list")
+                        .with_param("date", ActionParam::new().value(day))
+                        .with_param("store", ActionParam::new().value(store)),
+                );
+            }
+            if basis == "targets" {
+                out = out.next_action(plan_week_action());
+            }
+            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")))
         }),
     )
 }
@@ -583,6 +635,7 @@ fn cli() -> AgentCli {
         .command(ate_command())
         .command(dishes_command())
         .command(plan_command())
+        .command(shop_command())
         .command(log_command())
         .skill()
 }
@@ -615,7 +668,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -678,6 +731,35 @@ mod tests {
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn shop_pcsv_lists_buys_and_shows_what_a_cancel_drops() {
+        let dir = std::env::temp_dir().join(format!("pvsc-shop-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        let empty = ok(&["pvsc", "shop", "pcsv", "--date=2026-12-08", db]).await;
+        assert_eq!(empty["basis"], "targets", "nothing planned");
+        assert_eq!(empty["expiring"], json!([]));
+        let rice = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-09", db]).await;
+        ok(&["pvsc", "plan", "add", "tacos", "--date=2026-12-10", db]).await;
+        let list = ok(&["pvsc", "shop", "pcsv", "--date=2026-12-08", db]).await;
+        assert_eq!(list["basis"], "planned");
+        assert_eq!(list["trip"]["next_trip"], "2026-12-12");
+        assert_eq!(list["count"], json!(6));
+        let shown = ok(&["pvsc", "plan", "cancel", rice["meal"].as_str().unwrap(), "--show-list", "--date=2026-12-08", db]).await;
+        assert_eq!(shown["meal"]["status"], "cancelled");
+        assert!(!shown["dropped"].as_array().unwrap().is_empty());
+        let bought = ok(&["pvsc", "shop", "pcsv", "--buy", "--date=2026-12-08", db]).await;
+        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        let trip = ok(&["pvsc", "trip", "trip-2026-12-08-kroger", db]).await;
+        assert_eq!(trip["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        let after = ok(&["pvsc", "shop", "pcsv", "--date=2026-12-08", db]).await;
+        assert_eq!(after["empty"], true, "{after}");
+        let run = cli().run(["pvsc", "shop", "pcsv", "--store=aldi", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
