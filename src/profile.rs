@@ -231,7 +231,11 @@ impl Profile {
 
 /// The saved profile, or the defaults when none is saved. The flag says which.
 pub fn get(store: &mut Store) -> Result<(Profile, bool)> {
-    let rows = store.rows("MATCH (p:Person {name: $name}) RETURN p {.*} AS p", json!({"name": PERSON}))?;
+    // A rating or a dislike makes the Person too; only `set` gives it answers.
+    let rows = store.rows(
+        "MATCH (p:Person {name: $name}) WHERE p.diet IS NOT NULL RETURN p {.*} AS p",
+        json!({"name": PERSON}),
+    )?;
     let Some(row) = rows.into_iter().next() else {
         return Ok((Profile::default(), false));
     };

@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod dishes;
 pub mod error;
 pub mod kitchen;
+pub mod learning;
 pub mod meals;
 pub mod pairings;
 pub mod plan;

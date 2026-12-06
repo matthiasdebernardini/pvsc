@@ -4,7 +4,9 @@
 //! The pattern takes one in-stock lot per PCSV slot (protein, carb, sauce,
 //! vegetable), scores every pair of the chosen ingredients by their strong
 //! `PAIRS_WITH` link (0 without one), leaves out what the person `DISLIKES`
-//! and what their diet excludes, skips the sauces and carbs of the last few
+//! (down a leftover's `MADE_FROM` chain), what they are `BORED_OF` until its
+//! date, and what their diet excludes, adds how well the person has liked
+//! the ingredients (`learning`), skips the sauces and carbs of the last few
 //! meals unless the lot is about to spoil, keeps to the profile's minutes (20
 //! by default), and ranks by how soon the lots must be used and how well they
 //! pair. It keeps the best lots for each set of ingredients, and the answer
@@ -21,6 +23,7 @@ use serde_json::{Map, Value as Json, json};
 use crate::catalog::PREPS;
 use crate::error::{Error, Result};
 use crate::kitchen::LOT_INGREDIENT;
+use crate::learning;
 use crate::profile::{self, PERSON, Weights};
 use crate::store::{Row, Store};
 
@@ -50,8 +53,9 @@ fn slot_sets() -> Vec<Vec<usize>> {
 
 /// The pattern query for one set of slots. Parameters: `$today`,
 /// `$servings`, `$max`, `$excluded`, `$person`, `$recent_sauces`,
-/// `$recent_carbs`, `$yield_days`, `$preps_ok`, `$prep_minutes`, and the
-/// weights `$w_waste`, `$w_taste`, `$w_time`. One row per set of
+/// `$recent_carbs`, `$yield_days`, `$preps_ok`, `$prep_minutes`, `$lift`
+/// (ingredient name to its lift over the mean rating), and the weights
+/// `$w_waste`, `$w_taste`, `$w_variety`, `$w_time`. One row per set of
 /// ingredients, with its best lots, best first.
 pub fn pattern_query(set: &[usize]) -> String {
     let mut q = String::new();
@@ -67,7 +71,8 @@ pub fn pattern_query(set: &[usize]) -> String {
                AND {x}l.servings_left >= $servings AND {x}l.use_by >= date($today)
                AND NOT {x}.animal IN $excluded AND coalesce({x}l.minutes, {x}.minutes) <= $max
                AND NOT EXISTS {{ MATCH ({x}l)-[:MADE_FROM*]->(:Lot)-[:IS]->(:Product)-[:OF]->(a:Ingredient) WHERE a.animal IN $excluded }}
-               AND NOT EXISTS {{ MATCH (:Person {{name: $person}})-[:DISLIKES]->({x}) }}\n"
+               AND NOT EXISTS {{ MATCH ({x}l)-[:MADE_FROM*0..]->(:Lot)-[:IS|OF|PROVIDES*1..2]->(:Ingredient)<-[:DISLIKES]-(:Person {{name: $person}}) }}
+               AND NOT EXISTS {{ MATCH (:Person {{name: $person}})-[b:BORED_OF]->({x}) WHERE b.until >= date($today) }}\n"
         ));
         match slot {
             // A recent sauce or carb comes back when this lot is about to spoil.
@@ -108,27 +113,31 @@ pub fn pattern_query(set: &[usize]) -> String {
         "WITH {all},
               [{pairs}] AS pair_scores,
               [l IN [{lots}] | duration.inDays(date($today), l.use_by).days] AS days,
-              [{minutes}] AS minutes
+              [{minutes}] AS minutes,
+              [{lifts}] AS lifts
          WITH {all}, pair_scores, minutes,
               reduce(m = 100000, d IN days | CASE WHEN d < m THEN d ELSE m END) AS days_left,
               reduce(t = 0.0, d IN days | t + 1.0 / (1.0 + d)) AS urgency,
               CASE WHEN size(pair_scores) = 0 THEN 0.0
                    ELSE reduce(t = 0.0, x IN pair_scores | t + x) / size(pair_scores) END AS pairing,
-              reduce(m = 0, x IN minutes | CASE WHEN x > m THEN x ELSE m END) AS meal_minutes
-         WITH {all}, days_left, pairing, meal_minutes, {links} AS links,
+              reduce(m = 0, x IN minutes | CASE WHEN x > m THEN x ELSE m END) AS meal_minutes,
+              reduce(t = 0.0, x IN lifts | t + x) / size(lifts) AS liking
+         WITH {all}, days_left, pairing, meal_minutes, liking, {links} AS links,
               $w_waste * urgency
               + $w_taste * CASE WHEN pairing / {full} > 1.0 THEN 1.0 ELSE pairing / {full} END
+              + $w_variety * liking
               - $w_time * toFloat(meal_minutes) / $max AS score
          ORDER BY score DESC, days_left ASC, {order}
          WITH {names}, collect({{{returns}, days_left: days_left, pairing: pairing, meal_minutes: meal_minutes,
-                                 score: score, links: links}})[0] AS best
+                                 liking: liking, score: score, links: links}})[0] AS best
          RETURN {columns}, best.days_left AS days_left, best.pairing AS pairing,
-                best.meal_minutes AS meal_minutes, best.score AS score, best.links AS links
+                best.meal_minutes AS meal_minutes, best.liking AS liking, best.score AS score, best.links AS links
          ORDER BY score DESC, days_left ASC, {best_order}",
         all = vars.iter().flat_map(|x| [format!("{x}l"), x.to_string()]).collect::<Vec<_>>().join(", "),
         pairs = pairs.join(", "),
         lots = lots.join(", "),
         minutes = minutes.join(", "),
+        lifts = vars.iter().map(|x| format!("coalesce($lift[{x}.name], 0.0)")).collect::<Vec<_>>().join(", "),
         full = PAIRING_FULL,
         // One row per set of ingredients: other lots of the same ones are not another meal.
         names = vars.iter().map(|x| format!("{x}.name AS {x}_name")).collect::<Vec<_>>().join(", "),
@@ -139,7 +148,7 @@ pub fn pattern_query(set: &[usize]) -> String {
                 format!(
                     "{slot}: {{lot: {x}l.id, ingredient: {x}.name, leftover: {x}l.name, use_by: toString({x}l.use_by),
                        days_left: duration.inDays(date($today), {x}l.use_by).days,
-                       servings_left: {x}l.servings_left,
+                       servings_left: {x}l.servings_left, lift: coalesce($lift[{x}.name], 0.0),
                        preps: CASE WHEN {x}l.kind = 'leftover' THEN [] ELSE {x}.preps END}}"
                 )
             })
@@ -215,6 +224,7 @@ fn seasoning(store: &mut Store, w: &Weights, today: &str, names: &[String]) -> R
         "MATCH (l:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient {slot: 'seasoning'})
          WHERE l.servings_left > 0 AND l.use_by >= date($today) AND NOT i.animal IN $excluded
            AND NOT EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(i) }
+           AND NOT EXISTS { MATCH (:Person {name: $person})-[b:BORED_OF]->(i) WHERE b.until >= date($today) }
          OPTIONAL MATCH (i)-[r:PAIRS_WITH]-(o:Ingredient) WHERE o.name IN $names
          WITH l, i, coalesce(avg(r.score), 0.0) AS pairing
          RETURN l.id AS lot, i.name AS ingredient, toString(l.use_by) AS use_by, pairing
@@ -232,11 +242,12 @@ pub fn suggest(store: &mut Store, today: &str, limit: i64) -> Result<Json> {
     let recent_carbs = recent(store, "carb", w.carb_window)?;
     let preps_ok: Vec<&str> = PREPS.iter().filter(|(_, m)| *m <= w.max_minutes).map(|(p, _)| *p).collect();
     let prep_map: Map<String, Json> = PREPS.iter().map(|(p, m)| (p.to_string(), json!(m))).collect();
+    let lift = learning::lifts(store)?;
     let params = json!({
         "today": today, "servings": w.servings, "max": w.max_minutes, "excluded": w.excluded,
         "person": PERSON, "recent_sauces": recent_sauces, "recent_carbs": recent_carbs,
-        "yield_days": ROTATION_YIELD_DAYS, "preps_ok": preps_ok, "prep_minutes": prep_map,
-        "w_waste": w.waste, "w_taste": w.variety + w.quality, "w_time": w.time,
+        "yield_days": ROTATION_YIELD_DAYS, "preps_ok": preps_ok, "prep_minutes": prep_map, "lift": lift,
+        "w_waste": w.waste, "w_taste": w.variety + w.quality, "w_variety": w.variety, "w_time": w.time,
     });
     let recent = [("sauce", &recent_sauces), ("carb", &recent_carbs)];
     let avoid_preps = last_preps(store)?;
@@ -274,6 +285,12 @@ pub fn suggest(store: &mut Store, today: &str, limit: i64) -> Result<Json> {
                 "rotation_yielded": yielded,
                 "variety": "one meal per protein (the main slot); when proteins run out, only meals with a carb not yet used",
                 "pairing": "only strong PAIRS_WITH links exist; a pair without one scores 0",
+                "liking": format!(
+                    "the score adds the variety weight ({}) times the mean lift of the meal's ingredients over the mean rating, shrunk by {} prior meals",
+                    w.variety,
+                    learning::PRIOR_MEALS
+                ),
+                "skipped": "disliked ingredients (a leftover too, when anything it was made from is disliked), and ingredients the person is bored of until the date",
                 "excluded": w.excluded,
             },
         }));
@@ -354,6 +371,7 @@ fn finish(
     meal.insert("minutes".into(), json!(minutes));
     meal.insert("days_left".into(), row["days_left"].clone());
     meal.insert("pairing".into(), row["pairing"].clone());
+    meal.insert("liking".into(), row["liking"].clone());
     meal.insert("score".into(), row["score"].clone());
     meal.insert(
         "why".into(),
@@ -469,6 +487,71 @@ mod tests {
             assert_eq!(name(meal, "protein"), "eggs");
             assert_eq!(name(meal, "sauce"), "salsa");
         }
+    }
+
+    #[test]
+    fn liking_adds_to_the_score_with_the_variety_weight() {
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-05"),
+            ("eggs", "2026-12-05"),
+            ("rice", "2026-12-01"),
+            ("salsa", "2026-12-01"),
+            ("lettuce", "2026-12-04"),
+            ("eggs", "2026-12-01"),           // lot-6, for an earlier meal
+            ("chicken thighs", "2026-12-04"), // lot-7, for an earlier meal
+        ]);
+        let eggs_meal = |result: &Json| result["meals"].as_array().unwrap().iter().find(|m| name(m, "protein") == "eggs").unwrap().clone();
+        let before = eggs_meal(&suggest(&mut store, TODAY, 5).unwrap());
+        assert_eq!(before["liking"], json!(0.0), "nothing rated yet");
+        ate(&mut store, &["lot-6".into()], "2026-12-04", None, None, None).unwrap();
+        ate(&mut store, &["lot-7".into()], "2026-12-05", None, None, None).unwrap();
+        learning::rate(&mut store, "meal-1", 5).unwrap();
+        learning::rate(&mut store, "meal-2", 1).unwrap();
+        let result = suggest(&mut store, TODAY, 5).unwrap();
+        let after = eggs_meal(&result);
+        assert_eq!(after["protein"]["lift"], json!(0.5));
+        assert_eq!(after["liking"], json!(0.125), "the mean lift over four slots");
+        let w = profile::weights(&mut store).unwrap();
+        let gain = after["score"].as_f64().unwrap() - before["score"].as_f64().unwrap();
+        assert!((gain - w.variety * 0.125).abs() < 1e-9, "{gain}");
+        let chicken = result["meals"].as_array().unwrap().iter().find(|m| name(m, "protein") == "chicken thighs").unwrap();
+        assert_eq!(chicken["protein"]["lift"], json!(-0.5));
+        assert!(result["rules"]["liking"].as_str().unwrap().contains("variety weight"));
+    }
+
+    #[test]
+    fn bored_of_is_skipped_until_its_date() {
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-05"),
+            ("rice", "2026-12-01"),
+            ("spaghetti", "2026-12-01"),
+            ("salsa", "2026-12-01"),
+            ("lettuce", "2026-12-04"),
+            ("salt", "2026-11-01"),
+        ]);
+        learning::bored(&mut store, "rice", TODAY, 2).unwrap(); // through 12-07
+        learning::bored(&mut store, "salt", TODAY, 2).unwrap();
+        let result = suggest(&mut store, TODAY, 5).unwrap();
+        for meal in result["meals"].as_array().unwrap() {
+            assert_eq!(name(meal, "carb"), "spaghetti");
+            assert_eq!(meal["seasoning"], Json::Null, "the only seasoning is skipped too");
+        }
+        let later = suggest(&mut store, "2026-12-08", 5).unwrap();
+        assert!(later["meals"].as_array().unwrap().iter().any(|m| name(m, "carb") == "rice"), "{later:#}");
+    }
+
+    #[test]
+    fn a_leftover_made_from_a_disliked_ingredient_is_left_out() {
+        // A vegetable leftover, so no rotation hides it.
+        let mut store = kitchen_with(&[("chicken thighs", "2026-12-05"), ("broccoli", "2026-12-05"), ("eggs", "2026-12-05"), ("rice", "2026-12-01")]);
+        let stir_fry = Leftover { name: "chicken broccoli", servings: 2.0, slot: Some("vegetable"), ..Default::default() };
+        meals::ate(&mut store, &["lot-1".into(), "lot-2".into()], "2026-12-05", None, Some("sauteed"), Some(&stir_fry)).unwrap();
+        let vegetables = |store: &mut Store| -> Vec<Json> {
+            suggest(store, TODAY, 5).unwrap()["meals"].as_array().unwrap().iter().map(|m| m["vegetable"]["leftover"].clone()).collect()
+        };
+        assert!(vegetables(&mut store).contains(&json!("chicken broccoli")));
+        learning::dislike(&mut store, "chicken thighs", false).unwrap();
+        assert!(!vegetables(&mut store).contains(&json!("chicken broccoli")), "it provides broccoli but was made from chicken");
     }
 
     #[test]

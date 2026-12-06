@@ -60,6 +60,7 @@ impl Error {
                 "meal" => "Nothing in stock fills a PCSV slot: add lots with `pvsc kitchen add`.".into(),
                 "dish" => "List the dishes with `pvsc dishes` and use an exact name; load them with `pvsc catalog load`.".into(),
                 "plan" => "List the planned meals with `pvsc plan` and use a meal id from it.".into(),
+                "eaten" => "Rate a meal that was eaten: `pvsc likes` lists the latest unrated ones, and `pvsc ate` answers each id.".into(),
                 _ => format!("Check the {kind} name."),
             },
             Error::Invalid { fix, .. } => fix.clone(),

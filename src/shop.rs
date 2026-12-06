@@ -10,11 +10,12 @@
 //! What stock leaves uncovered is bought in whole packs at the trip's store:
 //! fewest lines, then lowest cost, then fewest packs. A named need buys its
 //! ingredient. A slot need may take any ingredient of its slot that fits the
-//! diet, the dislikes, what the person is bored of, and the dish's minutes;
-//! an exact search (bounded) picks them, joining a line already on the list
-//! when it can, and on ties prefers what is on sale and what has strong
-//! pairing links to the rest of the plan. Every list shows what the same
-//! lines cost at the premium store.
+//! diet, the dislikes, what the person is bored of, and the dish's minutes,
+//! and a liked one (`learning`) when one fits; an exact search (bounded)
+//! picks them, joining a line already on the list when it can, and on ties
+//! prefers what is liked, on sale, and strongly paired with the rest of the
+//! plan. A disliked ingredient is never bought, even for a dish that names
+//! it. Every list shows what the same lines cost at the premium store.
 //!
 //! With nothing planned in the window, the list falls back to the video's
 //! slot targets (2 proteins, 2 carbs, 3 vegetables, 2 sauces), less what is
@@ -37,6 +38,7 @@ use serde_json::{Value as Json, json};
 use crate::catalog::{STORES, slug};
 use crate::error::{Error, Result};
 use crate::kitchen::{self, LOT_INGREDIENT, NewLot, store_name};
+use crate::learning;
 use crate::plan::{self, TIME_ORDER};
 use crate::profile::{self, DAYS, PERSON, Profile, Weights};
 use crate::store::{Row, Store};
@@ -103,8 +105,12 @@ struct Lot {
     use_by: String,
     left: f64,
     minutes: i64,
-    /// Fits the diet and the dislikes, so a slot need may take it.
+    /// Fits the diet and the dislikes (down a leftover's `MADE_FROM` chain),
+    /// so a slot need may take it.
     allowed: bool,
+    /// The last day the person is bored of its ingredient: a slot need of a
+    /// meal on or before it does not take the lot.
+    bored_until: Option<String>,
 }
 
 /// A store's product for one ingredient.
@@ -121,6 +127,10 @@ struct Product {
     on_sale: bool,
     /// Fits the diet, the dislikes and is not something the person is bored of.
     allowed: bool,
+    /// The person dislikes it: never bought, not even for a dish naming it.
+    disliked: bool,
+    /// Liking over the person's mean rating, in thousandths (0 when unrated).
+    lift: i64,
     links: Vec<String>,
 }
 
@@ -195,7 +205,8 @@ fn stock(store: &mut Store, from: &str, w: &Weights) -> Result<Vec<Lot>> {
                     toString(l.use_by) AS use_by, l.servings_left AS left, coalesce(l.minutes, i.minutes) AS minutes,
                     NOT i.animal IN $excluded
                     AND NOT EXISTS {{ MATCH (l)-[:MADE_FROM*]->(:Lot)-[:IS]->(:Product)-[:OF]->(a:Ingredient) WHERE a.animal IN $excluded }}
-                    AND NOT EXISTS {{ MATCH (:Person {{name: $person}})-[:DISLIKES]->(i) }} AS allowed
+                    AND NOT EXISTS {{ MATCH (l)-[:MADE_FROM*0..]->(:Lot)-[:IS|OF|PROVIDES*1..2]->(:Ingredient)<-[:DISLIKES]-(:Person {{name: $person}}) }} AS allowed,
+                    head([(:Person {{name: $person}})-[b:BORED_OF]->(i) | toString(b.until)]) AS bored_until
              ORDER BY use_by, lot"
         ),
         json!({"from": from, "excluded": w.excluded, "person": PERSON}),
@@ -211,6 +222,7 @@ fn stock(store: &mut Store, from: &str, w: &Weights) -> Result<Vec<Lot>> {
             left: num(r, "left"),
             minutes: r["minutes"].as_i64().unwrap_or(0),
             allowed: r["allowed"] == true,
+            bored_until: r["bored_until"].as_str().map(str::to_string),
         })
         .collect())
 }
@@ -218,6 +230,7 @@ fn stock(store: &mut Store, from: &str, w: &Weights) -> Result<Vec<Lot>> {
 /// Every product of one store, with whether the person may be sold it on
 /// `date` and the ingredients it has strong pairing links to.
 fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BTreeMap<String, Product>> {
+    let lifts = learning::lifts(store)?;
     let rows = store.rows(
         "MATCH (:Store {name: $store})-[:SELLS]->(p:Product)-[:OF]->(i:Ingredient)
          RETURN i.name AS ingredient, i.slot AS slot, i.minutes AS minutes, p.id AS product, p.brand AS brand,
@@ -225,6 +238,7 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BT
                 NOT i.animal IN $excluded
                 AND NOT EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(i) }
                 AND NOT EXISTS { MATCH (:Person {name: $person})-[b:BORED_OF]->(i) WHERE b.until >= date($date) } AS allowed,
+                EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(i) } AS disliked,
                 [(i)-[:PAIRS_WITH]-(o:Ingredient) | o.name] AS links
          ORDER BY ingredient",
         json!({"store": shop, "date": date, "excluded": w.excluded, "person": PERSON}),
@@ -243,6 +257,8 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BT
                 cents: to_cents(num(r, "price")),
                 on_sale: r["on_sale"] == true,
                 allowed: r["allowed"] == true,
+                disliked: r["disliked"] == true,
+                lift: lifts.get(r["ingredient"].as_str().unwrap_or_default()).map_or(0, |l| (l * 1000.0).round() as i64),
                 links: r["links"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
             };
             (p.ingredient.clone(), p)
@@ -266,7 +282,7 @@ fn allocate(meals: &[Row], needs: &[Need], lots: &[Lot]) -> (Vec<Json>, Vec<f64>
                 }
                 let fits = match &need.ingredient {
                     Some(name) => lot.ingredient == *name,
-                    None => lot.allowed && lot.minutes <= need.minutes,
+                    None => lot.allowed && lot.minutes <= need.minutes && lot.bored_until.as_deref().is_none_or(|u| u < date),
                 };
                 if left[j] <= EPS || lot.slot != need.slot || lot.use_by.as_str() < date || !fits {
                     continue;
@@ -297,9 +313,9 @@ struct SlotSearch<'a> {
     nodes: usize,
 }
 
-/// New lines, cents, packs, then fewer not on sale, fewer links missing,
-/// then by name: smaller is better.
-type Key = (usize, i64, i64, i64, i64, Vec<String>);
+/// New lines, cents, packs, then more liked, fewer not on sale, more links
+/// to the plan, then by name: smaller is better.
+type Key = (usize, i64, i64, i64, i64, i64, Vec<String>);
 
 impl SlotSearch<'_> {
     fn bound(&self, serv: &[f64]) -> (usize, i64) {
@@ -316,19 +332,20 @@ impl SlotSearch<'_> {
 
     fn key(&self, serv: &[f64]) -> Key {
         let (lines, cents) = self.bound(serv);
-        let (mut packs, mut not_sale, mut links, mut names) = (0, 0, 0, Vec::new());
+        let (mut packs, mut disliking, mut not_sale, mut links, mut names) = (0, 0, 0, 0, Vec::new());
         for (c, p) in self.candidates.iter().enumerate() {
             if serv[c] <= EPS {
                 continue;
             }
             packs += packs_for(serv[c], p.pack);
             if self.base[c] <= EPS {
+                disliking -= p.lift;
                 not_sale += i64::from(!p.on_sale);
                 links -= p.links.iter().filter(|l| self.plan.contains(*l)).count() as i64;
                 names.push(p.ingredient.clone());
             }
         }
-        (lines, cents, packs, not_sale, links, names)
+        (lines, cents, packs, disliking, not_sale, links, names)
     }
 
     fn go(&mut self, k: usize, serv: &mut [f64]) {
@@ -403,6 +420,9 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         let mut by_slot: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (k, need) in needs.iter().enumerate().filter(|(k, _)| lacking[*k] > EPS) {
             match &need.ingredient {
+                Some(name) if catalogue.get(name).is_some_and(|p| p.disliked) => {
+                    unmet.push(json!({"need": serve(need, lacking[k]), "why": format!("you dislike {name}, so it is never bought")}))
+                }
                 Some(name) if catalogue.contains_key(name) => {
                     let line = lines.entry(name.clone()).or_insert_with(|| Line { why: "named by a planned dish", ..Default::default() });
                     line.servings += lacking[k];
@@ -435,11 +455,16 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     }));
                     continue;
                 }
-                // Lines already on the list first, then on sale, then cheapest a serving.
+                // Liked ingredients first: when one fits, the need takes a
+                // liked one or joins a line already on the list.
+                if domain.iter().any(|&c| candidates[c].lift > 0) {
+                    domain.retain(|&c| candidates[c].lift > 0 || base[c] > EPS);
+                }
+                // Lines already on the list first, then liked, then on sale, then cheapest a serving.
                 domain.sort_by(|&a, &b| {
                     let (pa, pb) = (candidates[a], candidates[b]);
-                    (base[a] <= EPS, !pa.on_sale)
-                        .cmp(&(base[b] <= EPS, !pb.on_sale))
+                    (base[a] <= EPS, -pa.lift, !pa.on_sale)
+                        .cmp(&(base[b] <= EPS, -pb.lift, !pb.on_sale))
                         .then((pa.cents as f64 / pa.pack).total_cmp(&(pb.cents as f64 / pb.pack)))
                 });
                 search_needs.push((lacking[k], domain));
@@ -479,7 +504,7 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                 let pick = catalogue
                     .values()
                     .filter(|p| p.slot == *slot && p.allowed && p.minutes <= w.max_minutes && !anchor.contains(&p.ingredient))
-                    .min_by_key(|p| (!p.links.iter().any(|l| anchor.contains(l)), !p.on_sale, p.cents, p.ingredient.clone()));
+                    .min_by_key(|p| (!p.links.iter().any(|l| anchor.contains(l)), -p.lift, !p.on_sale, p.cents, p.ingredient.clone()));
                 let Some(p) = pick else { break };
                 anchor.insert(p.ingredient.clone());
                 picked.push(p.ingredient.clone());
@@ -542,10 +567,10 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         "rules": {
             "window": "planned meals from the trip's date up to the next trip: for pcsv the next shop day in the profile, for weekend the first shop day after Sunday (a week when the profile names none)",
             "stock": "in-stock lots, leftovers included, still in date on each meal's date; due first used first; named needs before any-ingredient needs",
-            "buy": "whole packs; fewest lines, then lowest cost, then fewest packs; ties prefer on sale, then strong pairing links to the plan's ingredients",
-            "slot_needs": "any ingredient of the slot that fits the diet, dislikes, bored-of and the dish's minutes",
+            "buy": "whole packs; fewest lines, then lowest cost, then fewest packs; ties prefer liked ingredients, then on sale, then strong pairing links to the plan's ingredients; a disliked ingredient is never bought, even for a dish that names it",
+            "slot_needs": "any ingredient of the slot that fits the diet, dislikes (down a leftover's MADE_FROM chain), bored-of on the meal's date and the dish's minutes; when a liked one fits (lift above 0), a liked one or a line already on the list",
             "targets": TARGETS.iter().map(|(s, n)| json!({"slot": s, "ingredients": n})).collect::<Vec<_>>(),
-            "targets_pick": "strong pairing links to stock and earlier picks first, then on sale, then cheapest; within the profile's minutes",
+            "targets_pick": "strong pairing links to stock and earlier picks first, then liked, then on sale, then cheapest; within the profile's minutes",
         },
         "bought": Json::Null,
     });
@@ -969,6 +994,49 @@ mod tests {
         assert!(list["allocation"].as_array().unwrap().is_empty(), "the pork belly is too slow and not pescatarian");
         let vegetable = list["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "vegetable").unwrap();
         assert_eq!(vegetable["ingredient"], "green onions", "the cheapest pack once cucumbers are out");
+    }
+
+    #[test]
+    fn slot_needs_prefer_liked_ingredients() {
+        let mut store = kitchen_with(&[]);
+        plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
+        let before = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        let cheapest = before["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "protein").unwrap()["ingredient"].clone();
+        assert_ne!(cheapest, "chicken thighs", "{before}");
+        // Chicken rated 5, eggs rated 1: chicken's lift is +0.5. Bin what is left so stock covers nothing.
+        let mut history = |ingredient: &str, score: i64| {
+            let lot = kitchen::add(&mut store, NewLot { ingredient, date: Some("2026-12-01"), ..Default::default() }).unwrap();
+            let lot = text_of(&lot["lot"]);
+            let meal = crate::meals::ate(&mut store, std::slice::from_ref(&lot), "2026-12-01", None, None, None).unwrap();
+            learning::rate(&mut store, &text_of(&meal["meal"]), score).unwrap();
+            kitchen::bin(&mut store, &lot, None, "2026-12-01").unwrap();
+        };
+        history("chicken thighs", 5);
+        history("eggs", 1);
+        let after = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        let protein = after["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "protein").unwrap();
+        assert_eq!(protein["ingredient"], "chicken thighs", "{after}");
+        assert_eq!(after["count"], before["count"], "still one line a need");
+    }
+
+    #[test]
+    fn a_disliked_ingredient_is_never_bought_and_bored_of_stock_waits() {
+        let mut store = kitchen_with(&[("black beans", "2026-12-08")]);
+        plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
+        learning::dislike(&mut store, "eggs", false).unwrap();
+        let list = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        assert!(line(&list, "eggs").is_none(), "{list}");
+        assert!(list["unmet"][0]["why"].as_str().unwrap().contains("dislike eggs"), "{list}");
+
+        let mut store = kitchen_with(&[("black beans", "2026-12-08")]);
+        plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
+        learning::bored(&mut store, "black beans", TUESDAY, 2).unwrap(); // through the meal's day
+        let list = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        assert!(list["allocation"].as_array().unwrap().iter().all(|a| a["ingredient"] != "black beans"), "{list}");
+        assert!(line(&list, "black beans").is_none());
+        learning::bored(&mut store, "black beans", TUESDAY, 1).unwrap(); // through the trip's day only
+        let list = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        assert!(list["allocation"].as_array().unwrap().iter().any(|a| a["ingredient"] == "black beans"), "{list}");
     }
 
     #[test]

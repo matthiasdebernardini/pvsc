@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, dishes, kitchen, meals, pairings, plan, profile, shop, spending, suggest};
+use pvsc::{Store, catalog, dishes, kitchen, learning, meals, pairings, plan, profile, shop, spending, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -321,7 +321,7 @@ fn profile_command() -> Command {
 fn suggest_command() -> Command {
     Command::new(
         "suggest",
-        "The next meal from what is in stock, leftovers included: one lot per PCSV slot plus a seasoning and a vegetable prep, strong pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated unless a lot is due within 2 days, within the profile's minutes (20 by default); one meal per protein, each with its path (the lot due first and the pairing links) and the dish it fits, if any; fewer slots when stock is thin",
+        "The next meal from what is in stock, leftovers included: one lot per PCSV slot plus a seasoning and a vegetable prep, strong pairings, oldest use-by first, liked ingredients (from `pvsc rate`) weighed in, nothing disliked or bored-of, sauces and carbs not repeated unless a lot is due within 2 days, within the profile's minutes (20 by default); one meal per protein, each with its path (the lot due first and the pairing links) and the dish it fits, if any; fewer slots when stock is thin",
     )
     .usage("pvsc suggest [--limit=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
@@ -394,7 +394,8 @@ fn ate_command() -> Command {
                     None => meals::ate_out(s, &today, time, cost),
                 }
             })?;
-            return Ok(meal.output().next_action(NextAction::new("pvsc log", "Spending by week")));
+            let id = meal.value.get("meal").cloned();
+            return Ok(meal.output().next_action(rate_action(id)).next_action(NextAction::new("pvsc log", "Spending by week")));
         }
         if cost.is_some() {
             return Err(fail(pvsc::Error::invalid("--cost is for a meal out", "Add --out, or drop --cost: a home meal costs what its servings cost.")));
@@ -406,8 +407,10 @@ fn ate_command() -> Command {
                 None => meals::ate(s, &lots, &today, time, prep, leftover.as_ref()),
             }
         })?;
+        let id = meal.value.get("meal").cloned();
         Ok(meal
             .output()
+            .next_action(rate_action(id))
             .next_action(NextAction::new("pvsc suggest", "Suggest the next meal"))
             .next_action(NextAction::new("pvsc kitchen", "See what is left")))
     })
@@ -539,7 +542,7 @@ fn shop_command() -> Command {
     Command::new("shop", "Shopping lists built from the plan and the kitchen").subcommand(
         Command::new(
             "pcsv",
-            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (leftovers included, in date on each meal's day, due first used first), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, ties going to on-sale and strongly paired ones. Answers each line's packs, price and the meals it serves, the total, the premium store's total for the same lines, and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
+            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (leftovers included, in date on each meal's day, due first used first), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, a liked one when one fits, ties going to liked, on-sale and strongly paired ones; a disliked ingredient is never bought. Answers each line's packs, price and the meals it serves, the total, the premium store's total for the same lines, and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
         )
         .usage("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>] [--buy] [--db=<path>]")
         .handler(|req| async move {
@@ -617,6 +620,97 @@ fn shop_command() -> Command {
     )
 }
 
+fn rate_action(meal: Option<Json>) -> NextAction {
+    let param = match meal {
+        Some(id) => ActionParam::new().value(id),
+        None => ActionParam::new().required(true).description("A meal id from `pvsc likes` (unrated) or `pvsc ate`"),
+    };
+    NextAction::new("pvsc rate <meal> <score>", "Rate the meal from 1 to 5")
+        .with_param("meal", param)
+        .with_param("score", ActionParam::new().required(true).enum_values(["1", "2", "3", "4", "5"]))
+}
+
+fn likes_action() -> NextAction {
+    NextAction::new("pvsc likes", "What has been learned: liking per ingredient, dislikes, bored-of")
+}
+
+fn rate_command() -> Command {
+    Command::new(
+        "rate",
+        "Rate a meal that was eaten (at home or out) from 1 to 5; a new rating replaces the old one. Each ingredient the meal used (a leftover's own sources included) gains this rating in `pvsc likes`.",
+    )
+    .usage("pvsc rate <meal> <score> [--db=<path>]")
+    .handler(|req| async move {
+        let meal = req.require_arg(0, "meal")?.to_string();
+        let score = req.require_arg(1, "score")?.to_string();
+        let score: i64 = score.parse().map_err(|_| {
+            fail(pvsc::Error::invalid(format!("rating {score:?} is not a whole number"), "Rate the meal from 1 to 5, like `pvsc rate meal-3 4`."))
+        })?;
+        let rated = with_store(&req, |s| learning::rate(s, &meal, score))?;
+        Ok(rated.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+    })
+}
+
+fn dislike_command() -> Command {
+    Command::new(
+        "dislike",
+        "Mark an ingredient disliked: never suggested (nor a leftover made from it) and never bought, even for a dish that names it; plan week leaves out dishes that name it. --undo takes the mark off.",
+    )
+    .usage("pvsc dislike <ingredient> [--undo] [--db=<path>]")
+    .handler(|req| async move {
+        let ingredient = req.require_arg(0, "ingredient")?.to_string();
+        let undo = req.flag_on("undo")?;
+        let marked = with_store(&req, |s| learning::dislike(s, &ingredient, undo))?;
+        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+    })
+}
+
+fn bored_command() -> Command {
+    Command::new(
+        "bored",
+        "Skip an ingredient for --days days from --date (today when absent), that day included: suggest leaves it out and the lists do not pick it for a dish's any-ingredient need (a dish that names it still gets it). A new call replaces the date.",
+    )
+    .usage("pvsc bored <ingredient> --days=<n> [--date=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let ingredient = req.require_arg(0, "ingredient")?.to_string();
+        let days = req.flag_parse::<i64>("days")?.ok_or_else(|| {
+            fail(pvsc::Error::invalid("bored needs --days", "Say how long to skip it, like --days=14."))
+        })?;
+        let date = req.flag("date").map(str::to_string);
+        let marked = with_store(&req, |s| {
+            let today = kitchen::date_or_today(s, date.as_deref())?;
+            learning::bored(s, &ingredient, &today, days)
+        })?;
+        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+    })
+}
+
+fn likes_command() -> Command {
+    Command::new(
+        "likes",
+        "What has been learned on --date (today when absent): each ingredient's liking from the rated meals (each meal counted once per ingredient, a leftover crediting its sources), shrunk towards the mean rating by 3 prior meals, with its lift over the mean and the meals behind it; the dislikes; what the person is bored of and until when; and the latest meals not yet rated. A plain aggregate.",
+    )
+    .usage("pvsc likes [--date=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let date = req.flag("date").map(str::to_string);
+        let learned = with_store(&req, |s| {
+            let today = kitchen::date_or_today(s, date.as_deref())?;
+            learning::likes(s, &today)
+        })?;
+        let first_unrated = learned.value["unrated"][0]["meal"].clone();
+        let mut out = learned.output();
+        if !first_unrated.is_null() {
+            out = out.next_action(rate_action(Some(first_unrated)));
+        }
+        Ok(out
+            .next_action(
+                NextAction::new("pvsc dislike <ingredient>", "Never suggest or buy an ingredient")
+                    .with_param("ingredient", ActionParam::new().required(true).description("An ingredient name from `pvsc catalog`")),
+            )
+            .next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+    })
+}
+
 fn log_command() -> Command {
     Command::new("log", "Spending by week (Monday first): groceries paid on trips, meals eaten out, the cost of home meals, and the dollars binned")
         .usage("pvsc log [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
@@ -683,6 +777,10 @@ fn cli() -> AgentCli {
         .command(plan_command())
         .command(shop_command())
         .command(log_command())
+        .command(rate_command())
+        .command(dislike_command())
+        .command(bored_command())
+        .command(likes_command())
         .skill()
 }
 
@@ -714,7 +812,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -828,6 +926,45 @@ mod tests {
         let run = cli().run(["pvsc", "shop", "weekend", "--busy=mon", db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "shop", "weekend", "--fun=lasagne", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn rate_dislike_bored_and_likes() {
+        let dir = std::env::temp_dir().join(format!("pvsc-learn-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
+        let run = cli().run(["pvsc", "ate", "lot-1", "--date=2026-12-07", db]).await;
+        let Envelope::Success(eaten) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert!(eaten.next_actions.iter().any(|a| a.command.starts_with("pvsc rate")), "ate points to rate");
+        let run = cli().run(["pvsc", "likes", "--date=2026-12-07", db]).await;
+        let Envelope::Success(learned) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(learned.result["unrated"][0]["meal"], "meal-1");
+        assert!(learned.next_actions.iter().any(|a| a.command.starts_with("pvsc rate")));
+        let rated = ok(&["pvsc", "rate", "meal-1", "4", db]).await;
+        assert_eq!(rated["score"], 4);
+        assert_eq!(rated["ingredients"], json!(["eggs"]));
+        let disliked = ok(&["pvsc", "dislike", "cucumbers", db]).await;
+        assert_eq!(disliked["dislikes"], json!(["cucumbers"]));
+        let bored = ok(&["pvsc", "bored", "rice", "--days=3", "--date=2026-12-07", db]).await;
+        assert_eq!(bored["until"], "2026-12-09");
+        let learned = ok(&["pvsc", "likes", "--date=2026-12-07", db]).await;
+        assert_eq!(learned["rated_meals"], 1);
+        assert_eq!(learned["items"][0]["ingredient"], "eggs");
+        assert_eq!(learned["bored"][0]["ingredient"], "rice");
+        assert_eq!(learned["dislikes"], json!(["cucumbers"]));
+        let profile = ok(&["pvsc", "profile", db]).await;
+        assert_eq!(profile["saved"], false, "a rating does not save profile answers");
+        let run = cli().run(["pvsc", "rate", "meal-1", "nine", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
+        let run = cli().run(["pvsc", "rate", "meal-9", "3", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        let run = cli().run(["pvsc", "bored", "rice", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
+        let run = cli().run(["pvsc", "dislike", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
         std::fs::remove_dir_all(dir).unwrap();
     }
