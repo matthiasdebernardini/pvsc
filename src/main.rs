@@ -6,7 +6,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::DEFAULT_DB;
-use pvsc::{Store, catalog, kitchen, pairings, profile};
+use pvsc::{Store, catalog, kitchen, pairings, profile, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -226,6 +226,54 @@ fn profile_command() -> Command {
     )
 }
 
+fn suggest_command() -> Command {
+    Command::new(
+        "suggest",
+        "The next meal from what is in stock: one lot per PCSV slot plus a seasoning and a vegetable prep, best pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated, within the profile's minutes (20 by default); fewer slots when stock is thin",
+    )
+    .usage("pvsc suggest [--limit=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let limit = req.flag_parse::<i64>("limit")?.unwrap_or(3).clamp(1, 20);
+        let date = req.flag("date").map(str::to_string);
+        let result = with_store(&req, |s| {
+            let today = kitchen::date_or_today(s, date.as_deref())?;
+            suggest::suggest(s, &today, limit)
+        })
+        .map_err(|e| e.next_action(add_action(None)))?;
+        let meal = &result["meals"][0];
+        let lots: Vec<&str> = ["protein", "carb", "sauce", "vegetable", "seasoning"]
+            .iter()
+            .filter_map(|slot| meal[*slot]["lot"].as_str())
+            .collect();
+        let mut eat = NextAction::new("pvsc ate <lots...> [--prep=<prep>] [--time=<time>]", "Record that you ate the first meal")
+            .with_param("lots", ActionParam::new().value(lots.join(" ")));
+        if let Some(prep) = meal["vegetable"]["prep"].as_str() {
+            eat = eat.with_param("prep", ActionParam::new().value(prep));
+        }
+        let eat = eat.with_param("time", ActionParam::new().enum_values(suggest::MEAL_TIMES.iter().copied()).default_value("dinner"));
+        Ok(CommandOutput::new(result).next_action(eat).next_action(NextAction::new("pvsc soon", "What to eat soon")))
+    })
+}
+
+fn ate_command() -> Command {
+    Command::new(
+        "ate",
+        "Record a meal made from these lots: each gives the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep",
+    )
+    .usage("pvsc ate <lots...> [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let lots: Vec<String> = req.positionals().to_vec();
+        let (prep, time, date) = (req.flag("prep"), req.flag("time"), req.flag("date").map(str::to_string));
+        let meal = with_store(&req, |s| {
+            let today = kitchen::date_or_today(s, date.as_deref())?;
+            suggest::ate(s, &lots, &today, time, prep)
+        })?;
+        Ok(CommandOutput::new(Json::Object(meal))
+            .next_action(NextAction::new("pvsc suggest", "Suggest the next meal"))
+            .next_action(NextAction::new("pvsc kitchen", "See what is left")))
+    })
+}
+
 fn pairings_command() -> Command {
     Command::new("pairings", "Ingredient pairings scored by the Epicure MCP").subcommand(
         Command::new(
@@ -270,6 +318,8 @@ fn cli() -> AgentCli {
         .command(kitchen_command())
         .command(soon_command())
         .command(profile_command())
+        .command(suggest_command())
+        .command(ate_command())
         .skill()
 }
 
@@ -313,5 +363,14 @@ mod tests {
         assert_eq!(result["weights"]["sauce_window"], 3);
         let run = cli().run(["pvsc", "profile", "set", "--db=:memory:", "--diet=keto"]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
+    }
+
+    #[tokio::test]
+    async fn suggest_on_an_empty_kitchen_points_to_kitchen_add() {
+        let run = cli().run(["pvsc", "suggest", "--db=:memory:"]).await;
+        assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        let Envelope::Error(failure) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(failure.error.code, ErrorCode::new("MEAL_NOT_FOUND"));
+        assert!(failure.next_actions.iter().any(|a| a.command.starts_with("pvsc kitchen add")));
     }
 }

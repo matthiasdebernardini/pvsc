@@ -56,6 +56,7 @@ impl Error {
             Error::NotFound { kind, .. } => match *kind {
                 "ingredient" => "List the catalogue with `pvsc catalog` and use an exact name.".into(),
                 "lot" => "List the kitchen with `pvsc kitchen` and use a lot id from it.".into(),
+                "meal" => "Nothing in stock fills a PCSV slot: add lots with `pvsc kitchen add`.".into(),
                 _ => format!("Check the {kind} name."),
             },
             Error::Invalid { fix, .. } => fix.clone(),
@@ -75,7 +76,7 @@ impl fmt::Display for Error {
             Error::Io(e) => write!(f, "file: {e}"),
             Error::Csv(m) => write!(f, "csv: {m}"),
             Error::Http(m) => write!(f, "http: {m}"),
-            Error::NotFound { kind, name } => write!(f, "no {kind} named {name:?}"),
+            Error::NotFound { kind, name } => write!(f, "no {kind} found: {name}"),
             Error::Invalid { message, .. } => f.write_str(message),
         }
     }

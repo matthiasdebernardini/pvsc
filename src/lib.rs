@@ -10,6 +10,7 @@ pub mod kitchen;
 pub mod pairings;
 pub mod profile;
 pub mod store;
+pub mod suggest;
 
 pub use error::{Error, Result};
 pub use store::Store;
