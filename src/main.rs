@@ -6,7 +6,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::DEFAULT_DB;
-use pvsc::{Store, catalog, kitchen, pairings};
+use pvsc::{Store, catalog, kitchen, pairings, profile};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -132,7 +132,7 @@ fn kitchen_command() -> Command {
                 .next_action(add_action(None)))
         })
         .subcommand(
-            Command::new("add", "Put a lot in the kitchen: Kroger by default, kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there")
+            Command::new("add", "Put a lot in the kitchen: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there")
                 .usage("pvsc kitchen add <ingredient> [--qty=<units>] [--store=<store>] [--location=<location>] [--date=<YYYY-MM-DD>] [--db=<path>]")
                 .handler(|req| async move {
                     let qty = req.flag_parse::<f64>("qty")?;
@@ -179,6 +179,53 @@ fn soon_command() -> Command {
         })
 }
 
+fn profile_output(profile: &profile::Profile, saved: bool) -> CommandOutput {
+    CommandOutput::new(json!({
+        "saved": saved,
+        "answers": profile.to_json(),
+        "weights": profile::weights_json(&profile.weights()),
+    }))
+}
+
+fn profile_command() -> Command {
+    Command::new(
+        "profile",
+        "Show the profile (the eight self-assessment answers, meals a day, store tier) and the trade-off weights the planner takes from it",
+    )
+    .usage("pvsc profile [--db=<path>]")
+    .handler(|req| async move {
+        let (profile, saved) = with_store(&req, profile::get)?;
+        Ok(profile_output(&profile, saved).next_action(NextAction::new(
+            "pvsc profile set [--household=<people>] [--diet=<diet>] [--budget=<usd-per-week>] [--tier=<tier>]",
+            "Change some answers",
+        )))
+    })
+    .subcommand(
+        Command::new(
+            "set",
+            "Answer some of the questions; the other answers stay. 1 household: people per meal. 2 diet: omnivore|pescatarian|vegetarian|vegan. 3 budget: US dollars a week. 4 shop-days: weekdays like tue,sat. 5 cook-minutes on a normal day, and busy-days with no time to cook. 6 variety, 7 waste (sensitivity to it), 8 energy (mental energy for food): low|medium|high. meals: 1 to 3 a day. tier: low-cost (Kroger) or premium (Whole Foods).",
+        )
+        .usage("pvsc profile set [--household=<people>] [--diet=<diet>] [--budget=<usd-per-week>] [--shop-days=<days>] [--cook-minutes=<minutes>] [--busy-days=<days>] [--variety=<level>] [--waste=<level>] [--energy=<level>] [--meals=<per-day>] [--tier=<tier>] [--db=<path>]")
+        .handler(|req| async move {
+            let answers = profile::Answers {
+                household: req.flag_parse("household")?,
+                diet: req.flag("diet"),
+                budget: req.flag_parse("budget")?,
+                shop_days: req.flag("shop-days"),
+                cook_minutes: req.flag_parse("cook-minutes")?,
+                busy_days: req.flag("busy-days"),
+                variety: req.flag("variety"),
+                waste: req.flag("waste"),
+                energy: req.flag("energy"),
+                meals_per_day: req.flag_parse("meals")?,
+                tier: req.flag("tier"),
+            };
+            let profile = with_store(&req, |s| profile::set(s, &answers))?;
+            Ok(profile_output(&profile, true).next_action(NextAction::new("pvsc profile", "Show the profile")))
+        }),
+    )
+}
+
 fn pairings_command() -> Command {
     Command::new("pairings", "Ingredient pairings scored by the Epicure MCP").subcommand(
         Command::new(
@@ -222,6 +269,7 @@ fn cli() -> AgentCli {
         .command(pairings_command())
         .command(kitchen_command())
         .command(soon_command())
+        .command(profile_command())
         .skill()
 }
 
@@ -254,5 +302,16 @@ mod tests {
         let result = ok(&["pvsc", "status", "--db=:memory:"]).await;
         assert_eq!(result["path"], ":memory:");
         assert!(result["constraints"].as_array().unwrap().len() >= 6);
+    }
+
+    #[tokio::test]
+    async fn profile_set_answers_with_weights() {
+        let result = ok(&["pvsc", "profile", "set", "--db=:memory:", "--tier=premium", "--meals=3", "--variety=high"]).await;
+        assert_eq!(result["saved"], true);
+        assert_eq!(result["answers"]["meals_per_day"], 3);
+        assert_eq!(result["weights"]["store"], "Whole Foods");
+        assert_eq!(result["weights"]["sauce_window"], 3);
+        let run = cli().run(["pvsc", "profile", "set", "--db=:memory:", "--diet=keto"]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
     }
 }

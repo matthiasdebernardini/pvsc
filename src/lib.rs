@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod error;
 pub mod kitchen;
 pub mod pairings;
+pub mod profile;
 pub mod store;
 
 pub use error::{Error, Result};

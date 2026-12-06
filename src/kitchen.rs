@@ -26,7 +26,7 @@ const LOT_VIEW: &str = "
 #[derive(Debug, Clone, Default)]
 pub struct NewLot<'a> {
     pub ingredient: &'a str,
-    /// Kroger or Whole Foods; Kroger when absent.
+    /// Kroger or Whole Foods; the profile's store when absent.
     pub store: Option<&'a str>,
     /// Units of the product (its `unit`), 1 when absent.
     pub qty: Option<f64>,
@@ -67,7 +67,10 @@ pub fn date_or_today(store: &mut Store, date: Option<&str>) -> Result<String> {
 
 /// Put one lot in the kitchen and return it.
 pub fn add(store: &mut Store, lot: NewLot) -> Result<Row> {
-    let shop = store_name(lot.store.unwrap_or("Kroger"))?;
+    let shop = match lot.store {
+        Some(s) => store_name(s)?,
+        None => store_name(&crate::profile::weights(store)?.store)?,
+    };
     let qty = lot.qty.unwrap_or(1.0);
     if !(qty > 0.0 && qty.is_finite()) {
         return Err(Error::invalid(format!("quantity must be above zero, got {qty}"), "Pass --qty with a positive number."));
@@ -202,6 +205,9 @@ mod tests {
         let lot = add(&mut store, NewLot { ingredient: "rice", store: Some("whole-foods"), qty: Some(2.0), date: Some("2026-12-01"), ..Default::default() }).unwrap();
         assert_eq!(lot["store"], "Whole Foods");
         assert_eq!(lot["servings_left"], json!(40.0));
+        crate::profile::set(&mut store, &crate::profile::Answers { tier: Some("premium"), ..Default::default() }).unwrap();
+        let lot = add(&mut store, NewLot { ingredient: "eggs", ..Default::default() }).unwrap();
+        assert_eq!(lot["store"], "Whole Foods", "a premium profile shops Whole Foods by default");
     }
 
     #[test]
