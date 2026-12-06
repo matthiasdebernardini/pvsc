@@ -76,23 +76,72 @@ pub fn write_csv(path: &Path, pairings: &[Pairing]) -> Result<()> {
     Ok(())
 }
 
-/// Put saved pairings in the graph. Pairs naming an ingredient the graph does
-/// not have are skipped and counted.
+/// How many partners each ingredient keeps in each other slot.
+pub const STRONG_PER_SLOT: usize = 3;
+
+/// The strong pairs: a pair is kept when it is among the
+/// `STRONG_PER_SLOT` best for either of its ingredients against the other
+/// ingredient's slot (best score first, ties by the partner's name). Epicure
+/// scores every cross-slot pair, so without this cut every ingredient would
+/// link to every other and a link would say nothing. Pairs naming an
+/// ingredient missing from `slot_of` are dropped. Keeps the input order.
+pub fn strong(pairings: &[Pairing], slot_of: &BTreeMap<String, String>) -> Vec<Pairing> {
+    // (ingredient, partner's slot) -> (score, partner, pair index)
+    type Partners<'a> = Vec<(f64, &'a str, usize)>;
+    let mut groups: BTreeMap<(&str, &str), Partners> = BTreeMap::new();
+    for (n, p) in pairings.iter().enumerate() {
+        let (Some(sa), Some(sb)) = (slot_of.get(&p.a), slot_of.get(&p.b)) else { continue };
+        groups.entry((&p.a, sb)).or_default().push((p.score, &p.b, n));
+        groups.entry((&p.b, sa)).or_default().push((p.score, &p.a, n));
+    }
+    let mut keep = BTreeSet::new();
+    for group in groups.values_mut() {
+        group.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(y.1)));
+        keep.extend(group.iter().take(STRONG_PER_SLOT).map(|x| x.2));
+    }
+    keep.into_iter().map(|n| pairings[n].clone()).collect()
+}
+
+/// Put the strong saved pairings in the graph as `PAIRS_WITH`, replacing the
+/// links already there. Reports how many pairs were scored, how many loaded,
+/// how many named an ingredient the graph does not have, and which
+/// ingredients end with no link to some other slot.
 pub fn load(store: &mut Store, pairings: &[Pairing]) -> Result<Json> {
-    let rows: Vec<Json> = pairings
+    let slot_of: BTreeMap<String, String> = store
+        .rows("MATCH (i:Ingredient) RETURN i.name AS name, i.slot AS slot", Json::Null)?
+        .into_iter()
+        .filter_map(|r| Some((r["name"].as_str()?.to_string(), r["slot"].as_str()?.to_string())))
+        .collect();
+    let known = pairings.iter().filter(|p| slot_of.contains_key(&p.a) && slot_of.contains_key(&p.b)).count();
+    let rows: Vec<Json> = strong(pairings, &slot_of)
         .iter()
         .map(|p| json!({"a": p.a, "b": p.b, "score": p.score, "label": p.label, "source": p.source}))
         .collect();
+    store.run("MATCH ()-[p:PAIRS_WITH]->() DELETE p", Json::Null)?;
     let loaded = store.scalar(
         "UNWIND $rows AS r
          MATCH (a:Ingredient {name: r.a}), (b:Ingredient {name: r.b})
-         MERGE (a)-[p:PAIRS_WITH]->(b)
-         SET p.score = r.score, p.label = r.label, p.source = r.source
+         CREATE (a)-[p:PAIRS_WITH {score: r.score, label: r.label, source: r.source}]->(b)
          RETURN count(p) AS loaded",
         json!({"rows": rows}),
     )?;
-    let loaded = loaded.as_i64().unwrap_or(0);
-    Ok(json!({"pairings": loaded, "skipped": rows.len() as i64 - loaded}))
+    let without = store.rows(
+        "MATCH (i:Ingredient) WITH collect(DISTINCT i.slot) AS slots
+         MATCH (i:Ingredient)
+         UNWIND [s IN slots WHERE s <> i.slot] AS other
+         WITH i, other
+         WHERE NOT EXISTS { MATCH (i)-[:PAIRS_WITH]-(o:Ingredient) WHERE o.slot = other }
+         WITH i.name AS ingredient, collect(other) AS slots
+         RETURN ingredient, slots ORDER BY ingredient",
+        Json::Null,
+    )?;
+    Ok(json!({
+        "scored": pairings.len(),
+        "loaded": loaded,
+        "skipped": pairings.len() - known,
+        "per_slot": STRONG_PER_SLOT,
+        "without_links": without,
+    }))
 }
 
 /// What Epicure said about one pair.
@@ -345,11 +394,68 @@ mod tests {
         catalog::load(&mut store, &ingredients).unwrap();
         let text = "a,b,score,label,source\nchicken thighs,rice,0.25,very high (>=p90),epicure\nchicken thighs,nope,0.1,moderate,epicure\n";
         let pairings = parse_csv(text).unwrap();
-        assert_eq!(load(&mut store, &pairings).unwrap(), json!({"pairings": 1, "skipped": 1}));
+        let report = load(&mut store, &pairings).unwrap();
+        assert_eq!(report["loaded"], json!(1));
+        assert_eq!(report["skipped"], json!(1));
         let score = store
             .scalar("MATCH (:Ingredient {name: 'rice'})-[p:PAIRS_WITH]-(:Ingredient {name: 'chicken thighs'}) RETURN p.score", Json::Null)
             .unwrap();
         assert_eq!(score, json!(0.25));
+    }
+
+    fn pair(a: &str, b: &str, score: f64) -> Pairing {
+        Pairing { a: a.into(), b: b.into(), score, label: String::new(), source: "test".into() }
+    }
+
+    #[test]
+    fn strong_keeps_the_best_three_for_either_side_ties_by_name() {
+        let slots = [("p", "protein"), ("q", "protein"), ("r", "protein"), ("t", "protein"), ("a", "carb"), ("b", "carb"), ("c", "carb"), ("d", "carb"), ("e", "carb")];
+        let slot_of: BTreeMap<String, String> = slots.iter().map(|(n, s)| (n.to_string(), s.to_string())).collect();
+        // p's best three carbs: a, c, then b over e by name (both 0.3).
+        // d's best three proteins: r and t (0.3), q (0.2); p (0.1) is fourth.
+        // e has only p, so p-e is e's best and stays although p ranks it fourth.
+        let pairs = vec![
+            pair("p", "a", 0.5), pair("p", "b", 0.3), pair("p", "c", 0.4), pair("p", "d", 0.1), pair("p", "e", 0.3),
+            pair("q", "d", 0.2), pair("r", "d", 0.3), pair("t", "d", 0.3), pair("x", "a", 0.9),
+        ];
+        let kept = strong(&pairs, &slot_of);
+        let kept: Vec<(&str, &str)> = kept.iter().map(|p| (p.a.as_str(), p.b.as_str())).collect();
+        assert_eq!(kept, [("p", "a"), ("p", "b"), ("p", "c"), ("p", "e"), ("q", "d"), ("r", "d"), ("t", "d")]);
+    }
+
+    #[test]
+    fn only_strong_links_load_from_the_saved_pairings() {
+        let mut store = Store::open(":memory:").unwrap();
+        let ingredients = catalog::parse(include_str!("../data/catalog.csv")).unwrap();
+        catalog::load(&mut store, &ingredients).unwrap();
+        let saved = parse_csv(include_str!("../data/pairings.csv")).unwrap();
+        let report = load(&mut store, &saved).unwrap();
+        let loaded = report["loaded"].as_u64().unwrap() as usize;
+        assert_eq!(report["scored"], json!(saved.len()));
+        assert!(loaded < saved.len() / 2, "{loaded} of {} is not a cut", saved.len());
+        assert_eq!(store.scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null).unwrap(), json!(loaded));
+        // Every link is among the three best for one of its ends against the other's slot.
+        let weak = store
+            .scalar(
+                "MATCH (a:Ingredient)-[r:PAIRS_WITH]->(b:Ingredient)
+                 WITH a, b, r,
+                      COUNT { MATCH (a)-[x:PAIRS_WITH]-(o:Ingredient) WHERE o.slot = b.slot AND x.score > r.score } AS above_for_a,
+                      COUNT { MATCH (b)-[x:PAIRS_WITH]-(o:Ingredient) WHERE o.slot = a.slot AND x.score > r.score } AS above_for_b
+                 WHERE above_for_a >= 3 AND above_for_b >= 3
+                 RETURN count(*)",
+                Json::Null,
+            )
+            .unwrap();
+        assert_eq!(weak, json!(0));
+        // Loading again replaces the links instead of adding to them.
+        let again = load(&mut store, &saved).unwrap();
+        assert_eq!(again["loaded"], report["loaded"]);
+        assert_eq!(store.scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null).unwrap(), json!(loaded));
+        // Ingredients Epicure scored have links to every other slot.
+        let scored: BTreeSet<&str> = saved.iter().flat_map(|p| [p.a.as_str(), p.b.as_str()]).collect();
+        for row in report["without_links"].as_array().unwrap() {
+            assert!(!scored.contains(row["ingredient"].as_str().unwrap()), "{row}");
+        }
     }
 
     #[test]

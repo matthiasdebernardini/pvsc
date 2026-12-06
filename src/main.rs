@@ -81,7 +81,7 @@ fn catalog_command() -> Command {
             Ok(out)
         })
         .subcommand(
-            Command::new("load", "Load data/catalog.csv and data/pairings.csv into the store; safe to rerun")
+            Command::new("load", "Load data/catalog.csv and data/pairings.csv into the store; only strong pairings become PAIRS_WITH links (the 3 best for either ingredient against the other's slot); safe to rerun")
                 .usage("pvsc catalog load [--catalog=<csv>] [--pairings=<csv>] [--db=<path>]")
                 .handler(|req| async move {
                     let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG);
@@ -229,7 +229,7 @@ fn profile_command() -> Command {
 fn suggest_command() -> Command {
     Command::new(
         "suggest",
-        "The next meal from what is in stock: one lot per PCSV slot plus a seasoning and a vegetable prep, best pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated, within the profile's minutes (20 by default); fewer slots when stock is thin",
+        "The next meal from what is in stock: one lot per PCSV slot plus a seasoning and a vegetable prep, strong pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated unless a lot is due within 2 days, within the profile's minutes (20 by default); one meal per protein, each with its path (the lot due first and the pairing links); fewer slots when stock is thin",
     )
     .usage("pvsc suggest [--limit=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
@@ -363,6 +363,15 @@ mod tests {
         assert_eq!(result["weights"]["sauce_window"], 3);
         let run = cli().run(["pvsc", "profile", "set", "--db=:memory:", "--diet=keto"]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
+    }
+
+    #[tokio::test]
+    async fn catalog_load_reports_the_strong_links() {
+        let result = ok(&["pvsc", "catalog", "load", "--db=:memory:"]).await;
+        let paired = &result["pairings"];
+        assert_eq!(paired["per_slot"], 3);
+        assert!(paired["loaded"].as_u64().unwrap() < paired["scored"].as_u64().unwrap());
+        assert_eq!(paired["without_links"], json!([]));
     }
 
     #[tokio::test]

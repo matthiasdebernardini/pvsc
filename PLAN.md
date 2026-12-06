@@ -41,7 +41,7 @@ Links:
 - `(Meal)-[:USED {servings, slot, prep}]->(Lot)`, `(Meal)-[:LEFT]->(Lot)` for a leftover, `(Lot)-[:MADE_FROM]->(Lot)` for what a leftover came from, `(Lot)-[:PROVIDES {slot}]->(Ingredient)` for what a leftover counts as
 - `(Dish)-[:NEEDS {slot, servings}]->(Ingredient)`, `(Meal)-[:OF_DISH]->(Dish)`
 - `(Trip)-[:NEXT]->(Trip)`, `(Week)-[:HAS]->(Trip|Meal)`
-- `(Ingredient)-[:PAIRS_WITH {score, label, source}]->(Ingredient)`: only the strong links. `data/pairings.csv` keeps every Epicure score, but Epicure scores every cross-slot pair (1,284, median 0.16), and a complete matrix makes "what links to what" meaningless. A link is loaded when it is among the 3 best for either ingredient against the other's slot.
+- `(Ingredient)-[:PAIRS_WITH {score, label, source}]->(Ingredient)`: only the strong links. `data/pairings.csv` keeps every Epicure score, but Epicure scores every cross-slot pair (1,284, median 0.16), and a complete matrix makes "what links to what" meaningless. A link is loaded when it is among the 3 best for either ingredient against the other's slot (ties by name). Measured on 2026-12-06: 480 of the 1,284 scored pairs load, and every ingredient keeps a link to each other slot. `suggest` scores a pair with no link as 0, so a link means "strong" and nothing else; the raw score stays in the CSV.
 - `(Person)-[:RATED {score}]->(Meal)`, `(Person)-[:DISLIKES]->(Ingredient)`, `(Person)-[:BORED_OF {until}]->(Ingredient)`
 
 The questions a table would not answer easily, all run by the demo with their Cypher beside the answers:
@@ -109,7 +109,7 @@ One task per commit, its task id in the message, `echtpy ingest` after each comm
 | 3 | Kitchen: lots, locations, use-by; `kitchen` and `soon` (done, 62db6e3) | task_42d319c6, task_2fec96fc, task_816bbef9 |
 | 4 | Profile from the eight questions; trade-off weights (done, 5116169) | task_f0e79b73, task_12ec7dde |
 | 5 | `suggest`: the PCSV pattern, rotation, oldest first, simpler as stock runs out (done, f8f1e4a) | task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5 |
-| 6 | Strong pairing links only; rotation yields to food about to spoil; varied suggestions with their path | task_83deba87, task_d5f38de5, task_df23955b |
+| 6 | Strong pairing links only; rotation yields to food about to spoil; varied suggestions with their path (done) | task_83deba87, task_d5f38de5, task_df23955b |
 | 7 | Leftovers as lots with `MADE_FROM` and `PROVIDES`; `bin`; spending log (trip totals, meal cost, eat-outs); the expiring line on every answer | task_cab2ef35, task_c445fc77, task_2fec96fc |
 | 8 | Dishes and planned meals: `data/dishes.csv`, `plan add`, `plan cancel`, meals a day and the 80% split | task_2da7ada2, task_354eaeca, task_b1717bef |
 | 9 | Trip 1, the PCSV list: covers planned meals to the next trip from stock first, fewest lines then cost, whole packs, on sale, premium total beside, empty when covered; slot targets when nothing is planned | task_faf4d2a7, task_0038e4ad, task_5c4ef0b7, task_d826fe0b, task_cab2ef35 |
