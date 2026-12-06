@@ -340,7 +340,17 @@ fn finish(
         .filter(|(a, b)| !linked(a, b))
         .map(|(a, b)| json!([a, b]))
         .collect();
-    meal.insert("seasoning".into(), json!(seasoning(store, w, today, &names)?));
+    let seasoning = seasoning(store, w, today, &names)?;
+    // The dish these ingredients make, when one fits.
+    let mut slots: Vec<&str> = set.iter().map(|&i| SLOTS[i].0).collect();
+    let mut all_names = names.clone();
+    if let Some(s) = &seasoning {
+        slots.push("seasoning");
+        all_names.push(s["ingredient"].as_str().unwrap_or_default().to_string());
+    }
+    let dish = crate::dishes::fitting(store, &all_names, &slots, w.max_minutes)?;
+    meal.insert("dish".into(), json!(dish.map(|d| d["dish"].clone())));
+    meal.insert("seasoning".into(), json!(seasoning));
     meal.insert("minutes".into(), json!(minutes));
     meal.insert("days_left".into(), row["days_left"].clone());
     meal.insert("pairing".into(), row["pairing"].clone());
@@ -397,6 +407,19 @@ mod tests {
         assert_eq!(meal["vegetable"]["prep"], "fresh");
         assert_eq!(meal["seasoning"]["ingredient"], "salt");
         assert!(meal["minutes"].as_i64().unwrap() <= 20);
+    }
+
+    #[test]
+    fn a_meal_names_the_dish_it_fits() {
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-05"),
+            ("flour tortillas", "2026-12-01"),
+            ("salsa", "2026-12-01"),
+            ("lettuce", "2026-12-04"),
+        ]);
+        let meal = first(&suggest(&mut store, TODAY, 1).unwrap()).clone();
+        assert_eq!(name(&meal, "carb"), "flour tortillas");
+        assert_eq!(meal["dish"], "tacos", "tacos name the tortillas and the salsa; a big salad names only the lettuce");
     }
 
     #[test]
@@ -609,6 +632,8 @@ mod tests {
         assert!(result["simpler"].as_bool().unwrap());
         let meal = first(&result);
         assert_eq!(name(meal, "protein"), "canned chickpeas", "pork bones take longer than 20 minutes");
+
+        assert_eq!(meal["dish"], Json::Null, "no dish fits chickpeas, rice and carrots without a sauce");
 
         let mut bare = kitchen_with(&[("carrots", "2026-12-04")]);
         let result = suggest(&mut bare, TODAY, 1).unwrap();

@@ -5,10 +5,12 @@
 //! same functions can sit behind another surface, such as an MCP server.
 
 pub mod catalog;
+pub mod dishes;
 pub mod error;
 pub mod kitchen;
 pub mod meals;
 pub mod pairings;
+pub mod plan;
 pub mod profile;
 pub mod spending;
 pub mod store;

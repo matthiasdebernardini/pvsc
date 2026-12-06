@@ -16,7 +16,8 @@ pub const DEFAULT_DB: &str = "data/pvsc.rl";
 pub type Row = Map<String, Json>;
 
 /// Uniqueness constraints: one statement each, safe to run on every open.
-/// `open` also makes the four fixed `Location` nodes.
+/// `open` also makes the fixed nodes: the four `Location`s and a `Slot` per
+/// PCSV slot (a dish's need for any ingredient of a slot links to it).
 const SCHEMA: &[&str] = &[
     "CREATE CONSTRAINT ingredient_name IF NOT EXISTS FOR (n:Ingredient) REQUIRE n.name IS UNIQUE",
     "CREATE CONSTRAINT product_id IF NOT EXISTS FOR (n:Product) REQUIRE n.id IS UNIQUE",
@@ -26,6 +27,9 @@ const SCHEMA: &[&str] = &[
     "CREATE CONSTRAINT person_name IF NOT EXISTS FOR (n:Person) REQUIRE n.name IS UNIQUE",
     "CREATE CONSTRAINT meal_id IF NOT EXISTS FOR (n:Meal) REQUIRE n.id IS UNIQUE",
     "CREATE CONSTRAINT trip_id IF NOT EXISTS FOR (n:Trip) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT dish_name IF NOT EXISTS FOR (n:Dish) REQUIRE n.name IS UNIQUE",
+    "CREATE CONSTRAINT slot_name IF NOT EXISTS FOR (n:Slot) REQUIRE n.name IS UNIQUE",
+    "CREATE CONSTRAINT week_start IF NOT EXISTS FOR (n:Week) REQUIRE n.start IS UNIQUE",
 ];
 
 /// An open store. The CLI opens it for one command and closes it after, so
@@ -56,6 +60,10 @@ impl Store {
         store.run(
             "UNWIND $names AS name MERGE (:Location {name: name})",
             serde_json::json!({"names": crate::catalog::LOCATIONS}),
+        )?;
+        store.run(
+            "UNWIND $names AS name MERGE (:Slot {name: name})",
+            serde_json::json!({"names": crate::catalog::SLOTS}),
         )?;
         Ok(store)
     }

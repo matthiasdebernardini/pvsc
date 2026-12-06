@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, kitchen, meals, pairings, profile, spending, suggest};
+use pvsc::{Store, catalog, dishes, kitchen, meals, pairings, plan, profile, spending, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -120,21 +120,25 @@ fn catalog_command() -> Command {
             Ok(out)
         })
         .subcommand(
-            Command::new("load", "Load data/catalog.csv and data/pairings.csv into the store; only strong pairings become PAIRS_WITH links (the 3 best for either ingredient against the other's slot); safe to rerun")
-                .usage("pvsc catalog load [--catalog=<csv>] [--pairings=<csv>] [--db=<path>]")
+            Command::new("load", "Load data/catalog.csv, data/pairings.csv and data/dishes.csv into the store; only strong pairings become PAIRS_WITH links (the 3 best for either ingredient against the other's slot); safe to rerun")
+                .usage("pvsc catalog load [--catalog=<csv>] [--pairings=<csv>] [--dishes=<csv>] [--db=<path>]")
                 .handler(|req| async move {
                     let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG);
                     let pairings_path = req.flag("pairings").unwrap_or(pairings::DEFAULT_PAIRINGS);
+                    let dishes_path = req.flag("dishes").unwrap_or(dishes::DEFAULT_DISHES);
                     let ingredients = catalog::parse(&read_file(catalog_path)?).map_err(fail)?;
                     let saved = pairings::parse_csv(&read_file(pairings_path)?).map_err(fail)?;
+                    let dish_list = dishes::parse(&read_file(dishes_path)?).map_err(fail)?;
                     let loaded = with_store(&req, |s| {
                         let counts = catalog::load(s, &ingredients)?;
                         let paired = pairings::load(s, &saved)?;
-                        Ok(json!({"catalog": counts, "pairings": paired}))
+                        let dished = dishes::load(s, &dish_list)?;
+                        Ok(json!({"catalog": counts, "pairings": paired, "dishes": dished}))
                     })?;
                     Ok(loaded
                         .output()
                         .next_action(NextAction::new("pvsc catalog", "List the catalogue"))
+                        .next_action(NextAction::new("pvsc dishes", "List the dishes"))
                         .next_action(add_action(None)))
                 }),
         )
@@ -317,7 +321,7 @@ fn profile_command() -> Command {
 fn suggest_command() -> Command {
     Command::new(
         "suggest",
-        "The next meal from what is in stock, leftovers included: one lot per PCSV slot plus a seasoning and a vegetable prep, strong pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated unless a lot is due within 2 days, within the profile's minutes (20 by default); one meal per protein, each with its path (the lot due first and the pairing links); fewer slots when stock is thin",
+        "The next meal from what is in stock, leftovers included: one lot per PCSV slot plus a seasoning and a vegetable prep, strong pairings, oldest use-by first, nothing disliked, sauces and carbs not repeated unless a lot is due within 2 days, within the profile's minutes (20 by default); one meal per protein, each with its path (the lot due first and the pairing links) and the dish it fits, if any; fewer slots when stock is thin",
     )
     .usage("pvsc suggest [--limit=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
@@ -368,11 +372,12 @@ fn leftover_flags(req: &CommandRequest) -> Result<Option<meals::Leftover<'_>>, C
 fn ate_command() -> Command {
     Command::new(
         "ate",
-        "Record a meal. At home: the lots it was made from, each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from, counting in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots.",
+        "Record a meal. At home: the lots it was made from, each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from, counting in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots. --meal=<meal> eats a planned meal from `pvsc plan`: it turns eaten (or out), keeps its dish and time, and a dish that leaves something (ramen: pork broth) keeps that leftover unless --leftover says otherwise.",
     )
-    .usage("pvsc ate [<lots...>] [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--leftover=<name>] [--leftover-servings=<n>] [--leftover-location=<location>] [--leftover-slot=<slot>] [--made-from=<lots>] [--out] [--cost=<usd>] [--db=<path>]")
+    .usage("pvsc ate [<lots...>] [--meal=<meal>] [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--leftover=<name>] [--leftover-servings=<n>] [--leftover-location=<location>] [--leftover-slot=<slot>] [--made-from=<lots>] [--out] [--cost=<usd>] [--db=<path>]")
     .handler(|req| async move {
         let lots: Vec<String> = req.positionals().to_vec();
+        let planned = req.flag("meal").map(str::to_string);
         let (prep, time, date) = (req.flag("prep"), req.flag("time"), req.flag("date").map(str::to_string));
         let out = req.flag_on("out")?;
         let cost = req.flag_parse::<f64>("cost")?;
@@ -384,7 +389,10 @@ fn ate_command() -> Command {
             let cost = cost.ok_or_else(|| fail(pvsc::Error::invalid("a meal out needs --cost", "Pass what it cost, like --cost=14.50.")))?;
             let meal = with_store(&req, |s| {
                 let today = kitchen::date_or_today(s, date.as_deref())?;
-                meals::ate_out(s, &today, time, cost)
+                match &planned {
+                    Some(id) => meals::ate_out_planned(s, id, &today, time, cost),
+                    None => meals::ate_out(s, &today, time, cost),
+                }
             })?;
             return Ok(meal.output().next_action(NextAction::new("pvsc log", "Spending by week")));
         }
@@ -393,13 +401,122 @@ fn ate_command() -> Command {
         }
         let meal = with_store(&req, |s| {
             let today = kitchen::date_or_today(s, date.as_deref())?;
-            meals::ate(s, &lots, &today, time, prep, leftover.as_ref())
+            match &planned {
+                Some(id) => meals::ate_planned(s, id, &lots, &today, time, prep, leftover.as_ref()),
+                None => meals::ate(s, &lots, &today, time, prep, leftover.as_ref()),
+            }
         })?;
         Ok(meal
             .output()
             .next_action(NextAction::new("pvsc suggest", "Suggest the next meal"))
             .next_action(NextAction::new("pvsc kitchen", "See what is left")))
     })
+}
+
+fn dishes_command() -> Command {
+    Command::new(
+        "dishes",
+        "List the dishes (data/dishes.csv, written by AI): effort (low: 20 minutes or less; high: a weekend project), minutes, the leftover a batch makes, and what each needs per person; a need with no ingredient takes any ingredient of its slot",
+    )
+    .usage("pvsc dishes [--effort=<low|high>] [--db=<path>]")
+    .handler(|req| async move {
+        let effort = req.flag("effort").map(str::to_string);
+        let rows = with_store(&req, |s| dishes::list(s, effort.as_deref()))?;
+        let empty = rows.value.is_empty();
+        let out = rows.list();
+        Ok(if empty {
+            out.next_action(NextAction::new("pvsc catalog load", "Load the catalogue, pairings and dishes"))
+        } else {
+            out.next_action(plan_add_action(None)).next_action(plan_week_action())
+        })
+    })
+}
+
+fn plan_add_action(dish: Option<&str>) -> NextAction {
+    let param = match dish {
+        Some(name) => ActionParam::new().value(name),
+        None => ActionParam::new().required(true).description("A dish name from `pvsc dishes`"),
+    };
+    NextAction::new("pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>]", "Plan a dish on a date").with_param("dish", param)
+}
+
+fn plan_week_action() -> NextAction {
+    NextAction::new("pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>]", "Fill the week's empty meal times").with_param(
+        "mode",
+        ActionParam::new().enum_values(plan::WEEK_MODES.iter().map(|(m, _)| *m)).default_value(plan::DEFAULT_MODE),
+    )
+}
+
+fn plan_command() -> Command {
+    Command::new(
+        "plan",
+        "List the planned meals from --from (today when absent) to --to, in date and time order: each a dish on a date at a time, or a meal out",
+    )
+    .usage("pvsc plan [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let (from, to) = (req.flag("from").map(str::to_string), req.flag("to").map(str::to_string));
+        let rows = with_store(&req, |s| {
+            let from = kitchen::date_or_today(s, from.as_deref())?;
+            let to = to.as_deref().map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
+            plan::list(s, Some(&from), to.as_deref())
+        })?;
+        let first = rows.value.first().cloned();
+        let mut out = rows.list();
+        if let Some(meal) = first {
+            out = out.next_action(
+                NextAction::new("pvsc ate <lots...> --meal=<meal>", "Eat the next planned meal")
+                    .with_param("meal", ActionParam::new().value(meal["meal"].clone()))
+                    .with_param("lots", ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`")),
+            );
+        }
+        Ok(out.next_action(plan_week_action()).next_action(plan_add_action(None)))
+    })
+    .subcommand(
+        Command::new("add", "Plan a dish on --date (today when absent) at --time (dinner when absent); one meal per date and time")
+            .usage("pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>] [--db=<path>]")
+            .handler(|req| async move {
+                let dish = req.require_arg(0, "dish")?.to_string();
+                let (date, time) = (req.flag("date").map(str::to_string), req.flag("time"));
+                let meal = with_store(&req, |s| {
+                    let day = kitchen::date_or_today(s, date.as_deref())?;
+                    plan::add(s, &dish, &day, time)
+                })
+                .map_err(|e| e.next_action(NextAction::new("pvsc dishes", "List the dishes")))?;
+                let id = meal.value["meal"].clone();
+                Ok(meal
+                    .output()
+                    .next_action(NextAction::new("pvsc plan", "List the planned meals"))
+                    .next_action(NextAction::new("pvsc plan cancel <meal>", "Cancel it").with_param("meal", ActionParam::new().value(id))))
+            }),
+    )
+    .subcommand(
+        Command::new("cancel", "Cancel a planned meal; it stays in the graph as cancelled and its date and time are free again")
+            .usage("pvsc plan cancel <meal> [--db=<path>]")
+            .handler(|req| async move {
+                let id = req.require_arg(0, "meal")?.to_string();
+                let meal = with_store(&req, |s| plan::cancel(s, &id))?;
+                Ok(meal.output().next_action(NextAction::new("pvsc plan", "List the planned meals")))
+            }),
+    )
+    .subcommand(
+        Command::new(
+            "week",
+            "Fill the empty meal times of the week (Monday to Sunday) holding --date (today when absent) from the profile: meals a day (1 dinner, 2 lunch and dinner, 3 all), busy days, diet and dislikes. --mode sets the week's mode, else it keeps its own (home when new). home: one meal out, about 80% of home meals low effort (rounded up), the rest high effort on days with time to cook, the weekend first; economical: the same with no meal out; premium: as home, shopping premium; out: every meal out. Meals already in the week count toward the split, so a rerun adds nothing; dishes rotate, least planned first.",
+        )
+        .usage("pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>] [--db=<path>]")
+        .handler(|req| async move {
+            let date = req.flag("date").map(str::to_string);
+            let mode = req.flag("mode").map(str::to_string);
+            let week = with_store(&req, |s| {
+                let day = kitchen::date_or_today(s, date.as_deref())?;
+                plan::week(s, &day, mode.as_deref())
+            })?;
+            Ok(week.output().next_action(NextAction::new("pvsc plan", "List the planned meals")).next_action(NextAction::new(
+                "pvsc plan cancel <meal>",
+                "Cancel a planned meal",
+            ).with_param("meal", ActionParam::new().required(true).description("A meal id from this week"))))
+        }),
+    )
 }
 
 fn log_command() -> Command {
@@ -464,6 +581,8 @@ fn cli() -> AgentCli {
         .command(profile_command())
         .command(suggest_command())
         .command(ate_command())
+        .command(dishes_command())
+        .command(plan_command())
         .command(log_command())
         .skill()
 }
@@ -496,7 +615,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -527,6 +646,39 @@ mod tests {
         assert_eq!(paired["per_slot"], 3);
         assert!(paired["loaded"].as_u64().unwrap() < paired["scored"].as_u64().unwrap());
         assert_eq!(paired["without_links"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn plan_a_week_cancel_and_eat_a_planned_meal() {
+        let dir = std::env::temp_dir().join(format!("pvsc-plan-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        let loaded = ok(&["pvsc", "catalog", "load", db]).await;
+        assert!(loaded["dishes"]["dishes"].as_u64().unwrap() >= 14);
+        let high = ok(&["pvsc", "dishes", "--effort=high", db]).await;
+        assert!(high["items"].as_array().unwrap().iter().any(|d| d["dish"] == "ramen from scratch"));
+        let week = ok(&["pvsc", "plan", "week", "--date=2026-12-09", db]).await;
+        assert_eq!(week["week"], "2026-12-07");
+        assert_eq!(week["planned"]["meals"], json!(14));
+        let plan = ok(&["pvsc", "plan", "--from=2026-12-07", "--to=2026-12-13", db]).await;
+        assert_eq!(plan["count"], json!(14));
+        let first = plan["items"][0]["meal"].as_str().unwrap().to_string();
+        let cancelled = ok(&["pvsc", "plan", "cancel", &first, db]).await;
+        assert_eq!(cancelled["status"], "cancelled");
+        let added = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-07", "--time=lunch", db]).await;
+        assert_eq!(added["dish"], "fried rice");
+        let meal = added["meal"].as_str().unwrap().to_string();
+        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
+        ok(&["pvsc", "kitchen", "add", "rice", "--date=2026-12-07", db]).await;
+        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", &format!("--meal={meal}"), "--date=2026-12-07", db]).await;
+        assert_eq!(eaten["status"], "eaten");
+        assert_eq!(eaten["dish"], "fried rice");
+        assert_eq!(eaten["time"], "lunch", "the planned time");
+        let run = cli().run(["pvsc", "plan", "cancel", meal.as_str(), db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
+        let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

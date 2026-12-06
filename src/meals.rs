@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 
 use crate::error::{Error, Result};
 use crate::kitchen::{self, LOT_INGREDIENT, location_name};
-use crate::profile;
+use crate::{plan, profile};
 use crate::store::{Row, Store};
 
 pub const MEAL_TIMES: &[&str] = &["breakfast", "lunch", "dinner"];
@@ -64,17 +64,12 @@ fn lot_facts(store: &mut Store, ids: &[String]) -> Result<Vec<Row>> {
     Ok(ids.iter().filter_map(|id| found.iter().find(|r| r["lot"] == json!(id)).cloned()).collect())
 }
 
-fn check_time(time: &str) -> Result<()> {
+pub fn check_time(time: &str) -> Result<()> {
     if MEAL_TIMES.contains(&time) {
         Ok(())
     } else {
         Err(Error::invalid(format!("unknown meal time {time:?}"), format!("Use one of {}.", MEAL_TIMES.join(", "))))
     }
-}
-
-fn next_meal(store: &mut Store) -> Result<(String, i64)> {
-    let seq = store.scalar("MATCH (m:Meal) RETURN count(m)", Json::Null)?.as_i64().unwrap_or(0) + 1;
-    Ok((format!("meal-{seq}"), seq))
 }
 
 fn num(row: &Row, key: &str) -> f64 {
@@ -94,10 +89,61 @@ pub fn ate(
     prep: Option<&str>,
     leftover: Option<&Leftover>,
 ) -> Result<Row> {
+    let (id, seq) = plan::next_meal(store)?;
+    record(store, &id, seq, lots, date, time.unwrap_or("dinner"), prep, leftover)
+}
+
+/// Eat a planned meal: the same as `ate`, but the planned `Meal` becomes the
+/// eaten one, keeping its dish and, when `time` is absent, its time. With no
+/// `leftover`, the dish's own leftover (ramen leaves pork broth) is kept.
+pub fn ate_planned(
+    store: &mut Store,
+    meal: &str,
+    lots: &[String],
+    date: &str,
+    time: Option<&str>,
+    prep: Option<&str>,
+    leftover: Option<&Leftover>,
+) -> Result<Row> {
+    let planned = plan::planned(store, meal)?;
+    if planned["out"] == true {
+        return Err(Error::invalid(
+            format!("{meal} is planned as a meal out"),
+            format!("Record it with `pvsc ate --out --meal={meal} --cost=<usd>`."),
+        ));
+    }
+    let dish = store.rows(
+        "MATCH (:Meal {id: $id})-[:OF_DISH]->(d:Dish)
+         RETURN d.leftover AS name, d.leftover_slot AS slot, d.leftover_servings AS servings",
+        json!({"id": meal}),
+    )?;
+    let own = dish.first().filter(|d| d["name"].is_string()).map(|d| Leftover {
+        name: d["name"].as_str().unwrap_or_default(),
+        servings: num(d, "servings"),
+        slot: d["slot"].as_str(),
+        ..Default::default()
+    });
+    let time = time.or(planned["time"].as_str()).unwrap_or("dinner").to_string();
+    let (_, seq) = plan::next_meal(store)?;
+    record(store, meal, seq, lots, date, &time, prep, leftover.or(own.as_ref()))
+}
+
+/// Write a home meal under `id` (new, or a planned one becoming eaten) with
+/// a fresh `seq`, so the rotation sees it as the latest.
+#[allow(clippy::too_many_arguments)]
+fn record(
+    store: &mut Store,
+    id: &str,
+    seq: i64,
+    lots: &[String],
+    date: &str,
+    time: &str,
+    prep: Option<&str>,
+    leftover: Option<&Leftover>,
+) -> Result<Row> {
     if lots.is_empty() {
         return Err(Error::invalid("a meal needs at least one lot", "Pass the lot ids `pvsc suggest` gave, or --out --cost=<usd> for a meal out."));
     }
-    let time = time.unwrap_or("dinner");
     check_time(time)?;
     let w = profile::weights(store)?;
     let found = lot_facts(store, lots)?;
@@ -130,10 +176,11 @@ pub fn ate(
     }
     let made = leftover.map(|l| plan_leftover(store, l, lots, &uses)).transpose()?;
 
-    let (id, seq) = next_meal(store)?;
+    // A planned meal keeps its dish's effort; any other home meal is low effort.
     store.run(
-        "CREATE (m:Meal {id: $id, seq: $seq, date: date($date), time: $time, status: 'eaten', effort: 'low',
-                         minutes: $minutes, cost: $cost})
+        "MERGE (m:Meal {id: $id})
+         SET m.seq = $seq, m.date = date($date), m.time = $time, m.status = 'eaten', m.out = false,
+             m.effort = coalesce(m.effort, 'low'), m.minutes = $minutes, m.cost = $cost
          WITH m
          UNWIND $uses AS u
          MATCH (l:Lot {id: u.lot})
@@ -141,16 +188,18 @@ pub fn ate(
          SET l.servings_left = l.servings_left - u.servings",
         json!({"id": id, "seq": seq, "date": date, "time": time, "minutes": minutes, "cost": cost, "uses": uses}),
     )?;
+    plan::link_week(store, id)?;
     let leftover_row = match made {
-        Some(plan) => Some(make_leftover(store, &id, date, plan)?),
+        Some(plan) => Some(make_leftover(store, id, date, plan)?),
         None => None,
     };
     let rows = store.rows(
         &format!(
             "MATCH (m:Meal {{id: $id}})-[u:USED]->(l:Lot), {LOT_INGREDIENT}
-             WITH m, u, l, i ORDER BY u.slot
+             OPTIONAL MATCH (m)-[:OF_DISH]->(d:Dish)
+             WITH m, d, u, l, i ORDER BY u.slot
              RETURN m.id AS meal, m.status AS status, toString(m.date) AS date, m.time AS time, m.minutes AS minutes,
-                    round(m.cost, 2) AS cost,
+                    round(m.cost, 2) AS cost, d.name AS dish,
                     collect({{slot: u.slot, ingredient: coalesce(l.name, i.name), lot: l.id, prep: u.prep,
                               servings: u.servings, servings_left: l.servings_left}}) AS used"
         ),
@@ -244,16 +293,38 @@ fn make_leftover(store: &mut Store, meal: &str, date: &str, plan: LeftoverPlan) 
 
 /// Record a meal eaten out, with what it cost.
 pub fn ate_out(store: &mut Store, date: &str, time: Option<&str>, cost: f64) -> Result<Row> {
-    let time = time.unwrap_or("dinner");
+    let (id, seq) = plan::next_meal(store)?;
+    record_out(store, &id, seq, date, time.unwrap_or("dinner"), cost)
+}
+
+/// Eat a planned meal out: a planned meal out, or a planned dish eaten out
+/// instead (it loses its dish). Keeps the planned time when `time` is absent.
+pub fn ate_out_planned(store: &mut Store, meal: &str, date: &str, time: Option<&str>, cost: f64) -> Result<Row> {
+    let planned = plan::planned(store, meal)?;
+    let time = time.or(planned["time"].as_str()).unwrap_or("dinner").to_string();
+    let (_, seq) = plan::next_meal(store)?;
+    record_out(store, meal, seq, date, &time, cost)
+}
+
+fn record_out(store: &mut Store, id: &str, seq: i64, date: &str, time: &str, cost: f64) -> Result<Row> {
     check_time(time)?;
     if !(cost >= 0.0 && cost.is_finite()) {
         return Err(Error::invalid(format!("cost must be zero or more, got {cost}"), "Pass --cost=<usd>, like --cost=14.50."));
     }
-    let (id, seq) = next_meal(store)?;
-    let rows = store.rows(
-        "CREATE (m:Meal {id: $id, seq: $seq, date: date($date), time: $time, status: 'out', cost: $cost})
-         RETURN m.id AS meal, m.status AS status, toString(m.date) AS date, m.time AS time, round(m.cost, 2) AS cost",
+    store.run(
+        "MERGE (m:Meal {id: $id})
+         SET m.seq = $seq, m.date = date($date), m.time = $time, m.status = 'out', m.out = true, m.cost = $cost
+         REMOVE m.effort, m.minutes
+         WITH m
+         OPTIONAL MATCH (m)-[dish:OF_DISH]->()
+         DELETE dish",
         json!({"id": id, "seq": seq, "date": date, "time": time, "cost": cost}),
+    )?;
+    plan::link_week(store, id)?;
+    let rows = store.rows(
+        "MATCH (m:Meal {id: $id})
+         RETURN m.id AS meal, m.status AS status, toString(m.date) AS date, m.time AS time, round(m.cost, 2) AS cost",
+        json!({"id": id}),
     )?;
     rows.into_iter().next().ok_or_else(|| Error::not_found("meal", id))
 }
