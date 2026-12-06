@@ -12,13 +12,15 @@
 //! meal exists, it asks again with fewer slots, so thin stock gives a simpler
 //! meal rather than nothing. A seasoning and a vegetable prep (fresh,
 //! pickled, sauteed, roasted) finish the meal, and `why` gives its path: the
-//! lot due first and the links that joined the slots. `ate` records a meal,
+//! lot due first and the links that joined the slots. Leftovers take part as
+//! lots of their own, in the slot they count as. `meals::ate` records a meal,
 //! so the next suggestion rotates.
 
 use serde_json::{Map, Value as Json, json};
 
 use crate::catalog::PREPS;
 use crate::error::{Error, Result};
+use crate::kitchen::LOT_INGREDIENT;
 use crate::profile::{self, PERSON, Weights};
 use crate::store::{Row, Store};
 
@@ -29,8 +31,6 @@ const SLOTS: &[(&str, &str, u32)] = &[("protein", "p", 8), ("carb", "c", 4), ("v
 /// Epicure scores fall between 0 and about 0.6; the 90th percentile of all
 /// pairs is about 0.19. A mean of this much counts as a perfect pairing.
 const PAIRING_FULL: f64 = 0.3;
-
-pub const MEAL_TIMES: &[&str] = &["breakfast", "lunch", "dinner"];
 
 /// A sauce or carb from the recent meals is used again when the lot is due
 /// within this many days: wasting it is worse than repeating it.
@@ -58,17 +58,23 @@ pub fn pattern_query(set: &[usize]) -> String {
     let vars: Vec<&str> = set.iter().map(|&i| SLOTS[i].1).collect();
     for &i in set {
         let (slot, x, _) = SLOTS[i];
+        // A bought lot reaches its ingredient through its product; a leftover
+        // PROVIDES one, counts in its own slot, reheats in its own minutes,
+        // and is left out when anything it was made from breaks the diet.
         q.push_str(&format!(
-            "MATCH ({x}l:Lot)-[:IS]->(:Product)-[:OF]->({x}:Ingredient {{slot: '{slot}'}})
-             WHERE {x}l.servings_left >= $servings AND {x}l.use_by >= date($today)
-               AND NOT {x}.animal IN $excluded AND {x}.minutes <= $max
+            "MATCH ({x}l:Lot)-[:IS|OF|PROVIDES*1..2]->({x}:Ingredient)
+             WHERE coalesce({x}l.slot, {x}.slot) = '{slot}'
+               AND {x}l.servings_left >= $servings AND {x}l.use_by >= date($today)
+               AND NOT {x}.animal IN $excluded AND coalesce({x}l.minutes, {x}.minutes) <= $max
+               AND NOT EXISTS {{ MATCH ({x}l)-[:MADE_FROM*]->(:Lot)-[:IS]->(:Product)-[:OF]->(a:Ingredient) WHERE a.animal IN $excluded }}
                AND NOT EXISTS {{ MATCH (:Person {{name: $person}})-[:DISLIKES]->({x}) }}\n"
         ));
         match slot {
             // A recent sauce or carb comes back when this lot is about to spoil.
             "sauce" => q.push_str("   AND (NOT s.name IN $recent_sauces OR sl.use_by <= date($today) + duration({days: $yield_days}))\n"),
             "carb" => q.push_str("   AND (NOT c.name IN $recent_carbs OR cl.use_by <= date($today) + duration({days: $yield_days}))\n"),
-            "vegetable" => q.push_str("   AND any(x IN v.preps WHERE x IN $preps_ok)\n"),
+            // A leftover vegetable is already prepared.
+            "vegetable" => q.push_str("   AND (vl.kind = 'leftover' OR any(x IN v.preps WHERE x IN $preps_ok))\n"),
             _ => {}
         }
     }
@@ -91,9 +97,10 @@ pub fn pattern_query(set: &[usize]) -> String {
         .iter()
         .map(|x| {
             if *x == "v" {
-                "reduce(m = 1000, x IN [y IN v.preps WHERE y IN $preps_ok] | CASE WHEN $prep_minutes[x] < m THEN $prep_minutes[x] ELSE m END)".to_string()
+                "CASE WHEN vl.kind = 'leftover' THEN vl.minutes
+                      ELSE reduce(m = 1000, x IN [y IN v.preps WHERE y IN $preps_ok] | CASE WHEN $prep_minutes[x] < m THEN $prep_minutes[x] ELSE m END) END".to_string()
             } else {
-                format!("{x}.minutes")
+                format!("coalesce({x}l.minutes, {x}.minutes)")
             }
         })
         .collect();
@@ -130,9 +137,10 @@ pub fn pattern_query(set: &[usize]) -> String {
             .map(|&i| {
                 let (slot, x, _) = SLOTS[i];
                 format!(
-                    "{slot}: {{lot: {x}l.id, ingredient: {x}.name, use_by: toString({x}l.use_by),
+                    "{slot}: {{lot: {x}l.id, ingredient: {x}.name, leftover: {x}l.name, use_by: toString({x}l.use_by),
                        days_left: duration.inDays(date($today), {x}l.use_by).days,
-                       servings_left: {x}l.servings_left, preps: {x}.preps}}"
+                       servings_left: {x}l.servings_left,
+                       preps: CASE WHEN {x}l.kind = 'leftover' THEN [] ELSE {x}.preps END}}"
                 )
             })
             .collect::<Vec<_>>()
@@ -172,21 +180,23 @@ fn varied(rows: &[Row], set: &[usize], limit: usize) -> Vec<usize> {
     picked
 }
 
-/// The sauces or carbs of the last `n` meals.
+/// The sauces or carbs of the last `n` meals eaten at home.
 fn recent(store: &mut Store, slot: &str, n: i64) -> Result<Vec<Json>> {
     let names = store.scalar(
-        "MATCH (m:Meal) WITH m ORDER BY m.seq DESC LIMIT $n
-         OPTIONAL MATCH (m)-[:USED {slot: $slot}]->(:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient)
-         RETURN collect(DISTINCT i.name) AS names",
+        &format!(
+            "MATCH (m:Meal {{status: 'eaten'}}) WITH m ORDER BY m.seq DESC LIMIT $n
+             OPTIONAL MATCH (m)-[:USED {{slot: $slot}}]->(l:Lot), {LOT_INGREDIENT}
+             RETURN collect(DISTINCT i.name) AS names"
+        ),
         json!({"n": n, "slot": slot}),
     )?;
     Ok(names.as_array().cloned().unwrap_or_default())
 }
 
-/// The vegetable preps used in the last meal.
+/// The vegetable preps used in the last meal eaten at home.
 fn last_preps(store: &mut Store) -> Result<Vec<String>> {
     let preps = store.scalar(
-        "MATCH (m:Meal) WITH m ORDER BY m.seq DESC LIMIT 1
+        "MATCH (m:Meal {status: 'eaten'}) WITH m ORDER BY m.seq DESC LIMIT 1
          MATCH (m)-[u:USED {slot: 'vegetable'}]->()
          RETURN collect(u.prep)",
         Json::Null,
@@ -194,7 +204,7 @@ fn last_preps(store: &mut Store) -> Result<Vec<String>> {
     Ok(preps.as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default())
 }
 
-fn prep_minutes(prep: &str) -> i64 {
+pub fn prep_minutes(prep: &str) -> i64 {
     PREPS.iter().find(|(p, _)| *p == prep).map(|(_, m)| *m).unwrap_or(0)
 }
 
@@ -342,93 +352,14 @@ fn finish(
     Ok(Json::Object(meal))
 }
 
-/// Record a meal made from these lots: a `Meal` node that `USED` each lot,
-/// with the slot it filled and, for a vegetable, how it was prepared. Each lot
-/// gives the profile's servings, or what it has left if that is less.
-pub fn ate(store: &mut Store, lots: &[String], date: &str, time: Option<&str>, prep: Option<&str>) -> Result<Row> {
-    if lots.is_empty() {
-        return Err(Error::invalid("a meal needs at least one lot", "Pass the lot ids `pvsc suggest` gave."));
-    }
-    let time = time.unwrap_or("dinner");
-    if !MEAL_TIMES.contains(&time) {
-        return Err(Error::invalid(format!("unknown meal time {time:?}"), format!("Use one of {}.", MEAL_TIMES.join(", "))));
-    }
-    let w = profile::weights(store)?;
-    let found = store.rows(
-        "UNWIND $ids AS id
-         MATCH (l:Lot {id: id})-[:IS]->(:Product)-[:OF]->(i:Ingredient)
-         RETURN l.id AS lot, i.slot AS slot, i.preps AS preps, i.minutes AS minutes, l.servings_left AS left",
-        json!({"ids": lots}),
-    )?;
-    if let Some(missing) = lots.iter().find(|id| !found.iter().any(|r| r["lot"] == json!(id))) {
-        return Err(Error::not_found("lot", missing.as_str()));
-    }
-    let mut uses = Vec::new();
-    let mut minutes = 0;
-    for r in &found {
-        let left = r["left"].as_f64().unwrap_or(0.0);
-        if left <= 0.0 {
-            return Err(Error::invalid(format!("{} is used up", r["lot"]), "Pick lots with servings left from `pvsc kitchen`."));
-        }
-        let preps: Vec<&str> = r["preps"].as_array().map(|a| a.iter().filter_map(Json::as_str).collect()).unwrap_or_default();
-        let this_prep = if preps.is_empty() {
-            None
-        } else {
-            let p = prep.unwrap_or(preps[0]);
-            if !preps.contains(&p) {
-                return Err(Error::invalid(
-                    format!("{} cannot be prepared {p:?}", r["lot"]),
-                    format!("Use one of {}.", preps.join(", ")),
-                ));
-            }
-            minutes = minutes.max(prep_minutes(p));
-            Some(p)
-        };
-        minutes = minutes.max(r["minutes"].as_i64().unwrap_or(0));
-        uses.push(json!({"lot": r["lot"], "slot": r["slot"], "prep": this_prep, "qty": left.min(w.servings)}));
-    }
-    let seq = store.scalar("MATCH (m:Meal) RETURN count(m)", Json::Null)?.as_i64().unwrap_or(0) + 1;
-    let id = format!("meal-{seq}");
-    store.run(
-        "CREATE (m:Meal {id: $id, seq: $seq, date: date($date), time: $time, effort: 'low', minutes: $minutes})
-         WITH m
-         UNWIND $uses AS u
-         MATCH (l:Lot {id: u.lot})
-         CREATE (m)-[:USED {qty: u.qty, slot: u.slot, prep: u.prep}]->(l)
-         SET l.servings_left = l.servings_left - u.qty",
-        json!({"id": id, "seq": seq, "date": date, "time": time, "minutes": minutes, "uses": uses}),
-    )?;
-    let rows = store.rows(
-        "MATCH (m:Meal {id: $id})-[u:USED]->(l:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient)
-         WITH m, u, l, i ORDER BY u.slot
-         RETURN m.id AS meal, toString(m.date) AS date, m.time AS time, m.minutes AS minutes,
-                collect({slot: u.slot, ingredient: i.name, lot: l.id, prep: u.prep, servings: u.qty,
-                         servings_left: l.servings_left}) AS used",
-        json!({"id": id}),
-    )?;
-    rows.into_iter().next().ok_or_else(|| Error::not_found("meal", id))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
-    use crate::kitchen::{self, NewLot};
-    use crate::{catalog, pairings};
+    use crate::meals::{self, Leftover, ate};
+    use crate::testing::kitchen_with;
 
     const TODAY: &str = "2026-12-06";
-
-    fn kitchen_with(lots: &[(&str, &str)]) -> Store {
-        let mut store = Store::open(":memory:").unwrap();
-        let ingredients = catalog::parse(include_str!("../data/catalog.csv")).unwrap();
-        catalog::load(&mut store, &ingredients).unwrap();
-        let saved = pairings::parse_csv(include_str!("../data/pairings.csv")).unwrap();
-        pairings::load(&mut store, &saved).unwrap();
-        for (ingredient, date) in lots {
-            kitchen::add(&mut store, NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
-        }
-        store
-    }
 
     fn first(result: &Json) -> &Json {
         &result["meals"][0]
@@ -532,7 +463,7 @@ mod tests {
             .iter()
             .map(|s| meal[*s]["lot"].as_str().unwrap().to_string())
             .collect();
-        let eaten = ate(&mut store, &lots, TODAY, Some("lunch"), meal["vegetable"]["prep"].as_str()).unwrap();
+        let eaten = ate(&mut store, &lots, TODAY, Some("lunch"), meal["vegetable"]["prep"].as_str(), None).unwrap();
         assert_eq!(eaten["meal"], "meal-1");
         let next = first(&suggest(&mut store, TODAY, 1).unwrap()).clone();
         assert_ne!(name(&next, "sauce"), name(&meal, "sauce"));
@@ -551,7 +482,7 @@ mod tests {
                 ("soy sauce", "2026-12-01"),
                 ("broccoli", "2026-12-04"),
             ]);
-            ate(&mut store, &["lot-1".into(), "lot-2".into(), "lot-4".into(), "lot-6".into()], TODAY, None, Some("fresh")).unwrap();
+            ate(&mut store, &["lot-1".into(), "lot-2".into(), "lot-4".into(), "lot-6".into()], TODAY, None, Some("fresh"), None).unwrap();
             let result = suggest(&mut store, TODAY, 3).unwrap();
             assert_eq!(result["rules"]["not_repeating_sauces"], json!(["salsa"]));
             assert!(result["rules"]["rotation_yields"].as_str().unwrap().contains("2 days"));
@@ -672,7 +603,7 @@ mod tests {
             ("carrots", "2026-12-04"),
             ("canned chickpeas", "2026-12-01"),
         ]);
-        ate(&mut store, &["lot-3".into(), "lot-5".into()], TODAY, None, None).unwrap();
+        ate(&mut store, &["lot-3".into(), "lot-5".into()], TODAY, None, None, None).unwrap();
         let result = suggest(&mut store, TODAY, 1).unwrap();
         assert_eq!(result["missing"], json!(["sauce"]));
         assert!(result["simpler"].as_bool().unwrap());
@@ -691,15 +622,35 @@ mod tests {
     }
 
     #[test]
-    fn ate_takes_servings_and_checks_preps() {
-        let mut store = kitchen_with(&[("zucchini", "2026-12-04"), ("rice", "2026-12-01")]);
-        let err = ate(&mut store, &["lot-1".into()], TODAY, None, Some("fresh")).unwrap_err();
-        assert!(err.fix().contains("sauteed"), "{}", err.fix());
-        let meal = ate(&mut store, &["lot-1".into(), "lot-2".into()], TODAY, None, Some("roasted")).unwrap();
-        assert_eq!(meal["minutes"], json!(25));
-        let used = meal["used"].as_array().unwrap();
-        assert_eq!(used.len(), 2);
-        assert!(used.iter().any(|u| u["ingredient"] == "zucchini" && u["servings_left"] == json!(1.0)));
-        assert_eq!(ate(&mut store, &["lot-9".into()], TODAY, None, None).unwrap_err().code(), "LOT_NOT_FOUND");
+    fn a_leftover_counts_in_its_own_slot() {
+        // Pork bones take 8 hours, so they never fill a quick meal; the broth
+        // made from them is a sauce that reheats in minutes.
+        let mut store = kitchen_with(&[
+            ("pork bones", "2026-12-05"), // lot-1
+            ("chicken thighs", "2026-12-05"),
+            ("rice", "2026-12-01"),
+            ("broccoli", "2026-12-04"),
+        ]);
+        let broth = Leftover { name: "pork broth", servings: 4.0, slot: Some("sauce"), ..Default::default() };
+        let eaten = ate(&mut store, &["lot-1".into()], "2026-12-05", None, None, Some(&broth)).unwrap();
+        let lot = eaten["leftover"]["lot"].as_str().unwrap().to_string();
+        let result = suggest(&mut store, TODAY, 1).unwrap();
+        assert_eq!(result["missing"], json!([]), "{result:#}");
+        let meal = first(&result);
+        assert_eq!(meal["sauce"]["lot"], lot.as_str());
+        assert_eq!(meal["sauce"]["leftover"], "pork broth");
+        assert_eq!(name(meal, "sauce"), "pork bones", "a leftover pairs as what it provides");
+        assert_eq!(meal["protein"]["leftover"], Json::Null, "a bought lot has no leftover name");
+        assert!(meal["minutes"].as_i64().unwrap() <= 20);
+
+        // A vegetarian never gets a leftover made from meat, whatever it provides.
+        let mut store = kitchen_with(&[("chicken thighs", "2026-12-05"), ("rice", "2026-12-05"), ("eggs", "2026-12-05")]);
+        let bowl = Leftover { name: "chicken rice", servings: 2.0, slot: Some("carb"), ..Default::default() };
+        meals::ate(&mut store, &["lot-1".into(), "lot-2".into()], "2026-12-05", None, None, Some(&bowl)).unwrap();
+        profile::set(&mut store, &profile::Answers { diet: Some("vegetarian"), ..Default::default() }).unwrap();
+        let result = suggest(&mut store, TODAY, 5).unwrap();
+        for meal in result["meals"].as_array().unwrap() {
+            assert_ne!(meal["carb"]["leftover"], "chicken rice", "{meal:#}");
+        }
     }
 }

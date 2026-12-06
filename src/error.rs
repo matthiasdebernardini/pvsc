@@ -56,6 +56,7 @@ impl Error {
             Error::NotFound { kind, .. } => match *kind {
                 "ingredient" => "List the catalogue with `pvsc catalog` and use an exact name.".into(),
                 "lot" => "List the kitchen with `pvsc kitchen` and use a lot id from it.".into(),
+                "trip" => "Use a trip id from the `trip` column of `pvsc kitchen`, or leave out --trip.".into(),
                 "meal" => "Nothing in stock fills a PCSV slot: add lots with `pvsc kitchen add`.".into(),
                 _ => format!("Check the {kind} name."),
             },

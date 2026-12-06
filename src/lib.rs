@@ -7,10 +7,15 @@
 pub mod catalog;
 pub mod error;
 pub mod kitchen;
+pub mod meals;
 pub mod pairings;
 pub mod profile;
+pub mod spending;
 pub mod store;
 pub mod suggest;
+
+#[cfg(test)]
+mod testing;
 
 pub use error::{Error, Result};
 pub use store::Store;
