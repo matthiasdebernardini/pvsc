@@ -10,7 +10,7 @@ The idea comes from Ethan Chlebowski's video ["Why Grocery Shopping is bleeding 
 
 - **The kitchen.** Every lot in the freezer, fridge, pantry and ferments, with its use-by date and servings left. A leftover is a lot of its own, `MADE_FROM` the lots it came from, so its dollars and its ingredients can be traced back. Food thrown away is recorded as binned. Every answer lists what expires in the next two days.
 - **The next meal.** `pvsc suggest` fills the PCSV slots from stock: oldest first, 20 minutes or less, not the last sauces again unless one is about to spoil, nothing disliked, leaning to what was rated well. Each suggestion says why: the lot due first and the strong pairing links between its ingredients.
-- **The lists.** `pvsc shop pcsv` (trip 1) and `pvsc shop weekend` (trip 2) cover the planned meals up to the next trip: stock first, then the fewest lines, then the lowest cost, in whole packs, with the premium store's total beside it. The weekend trip also plans one meal to look forward to (ramen from scratch is one), and marks a line `overlap` only when it feeds that meal and a later one.
+- **The lists.** `pvsc shop pcsv` (trip 1) and `pvsc shop weekend` (trip 2) cover the planned meals up to the next trip: stock first, then the fewest lines, then the lowest cost, in whole packs, with the premium store's total beside it. Food that would spoil at home before its meal goes in the freezer, or is left for a trip nearer the meal when it does not freeze. The weekend trip also plans one meal to look forward to (ramen from scratch is one), and marks a line `overlap` only when it feeds that meal and a later one.
 - **Plans and dishes.** A small set of dishes (`data/dishes.csv`) and planned meals on dates. Cancelling a planned meal shows what drops off the list.
 - **Learning.** Ratings, dislikes and "bored of" move the suggestions, a little at a time.
 - **A simulator.** It starts from an empty kitchen and runs the clock day by day: plan, shop, cook, keep leftovers, bin what spoiled, rate.
@@ -84,8 +84,8 @@ Each is one file in `queries/`, with its parameters at the top. The demo runs th
 relate query --database data/pvsc.rl --read-only --param 'today="2027-01-04"' < queries/1-grocery-loop.cypher
 relate query --database data/pvsc.rl --read-only --param 'today="2027-01-04"' --param days=2 --param 'store="Kroger"' < queries/2-use-it-up.cypher
 relate query --database data/pvsc.rl --read-only < queries/3-follow-the-dollar.cypher
-relate query --database data/pvsc.rl --read-only --param 'meal="meal-121"' < queries/4-cancel-a-meal.cypher
-relate query --database data/pvsc.rl --read-only --param 'lots=["lot-61","lot-55","lot-51","lot-58","lot-43"]' < queries/5-why-this-suggestion.cypher
+relate query --database data/pvsc.rl --read-only --param 'meal="meal-122"' < queries/4-cancel-a-meal.cypher
+relate query --database data/pvsc.rl --read-only --param 'lots=["lot-60","lot-49","lot-50","lot-58","lot-43"]' < queries/5-why-this-suggestion.cypher
 ```
 
 Add `--mode table` for a table, `--max-rows 0` for every row. A string parameter needs its JSON quotes, as above.
@@ -104,7 +104,7 @@ Plain aggregates, not graph questions: waste and spending per week (`pvsc log`),
 
 - **Prices are estimates.** Every Kroger and Whole Foods price in `data/catalog.csv` was written by AI as a plausible price and is marked `estimate` with its date. Whole Foods publishes no price API. The app is registered with Kroger's API on its Certification (test) host only, where few products carry a price; live Kroger prices are not wired in yet.
 - **Pairing scores are real but saved.** They come from the Epicure MCP's `pairing_score`, captured once into `data/pairings.csv`; `pvsc pairings refresh` fetches them again.
-- **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. So whatever the simulation finds follows from the planner's own rules. In the committed run, two trips a week binned $24.95 over four weeks and one trip binned $36.34, mostly because ingredients bought on Tuesday for the weekend spoiled first. That supports the video's two-trip advice under these rules; it is not a measurement of a real kitchen.
+- **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. So whatever the simulation finds follows from the planner's own rules. In the committed run, two trips a week binned $22.34 over four weeks and one trip binned $25.77, $3.43 more. The lists never buy food that would spoil before its meal: they freeze it when it keeps frozen, and otherwise leave the need unmet. What makes the gap is the rest of each pack. With one trip, the pesto, tofu and bok choy for the last week's dishes were bought four to six days before those meals, and what the dish did not use spoiled before the next trip ($7.35; two trips binned none of them). The largest item, an $8.64 pork broth made before the week of eating out, is binned in both runs. One trip also had 5 planned dishes fall back to `suggest` (two trips: none), because meals earlier in the week that take any vegetable or sauce ate first what the list had bought for a later dish. That supports the video's two-trip advice under these rules, by a small margin; it is not a measurement of a real kitchen.
 
 ## What AI wrote
 
