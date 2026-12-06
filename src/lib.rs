@@ -14,6 +14,7 @@ pub mod pairings;
 pub mod plan;
 pub mod profile;
 pub mod shop;
+pub mod simulate;
 pub mod spending;
 pub mod store;
 pub mod suggest;

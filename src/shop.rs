@@ -136,7 +136,7 @@ struct Product {
 
 /// The day of the next trip after `date`: the next of the profile's shop
 /// days, a week later when it has none.
-fn next_trip(store: &mut Store, date: &str, shop_days: &[String]) -> Result<String> {
+pub fn next_trip(store: &mut Store, date: &str, shop_days: &[String]) -> Result<String> {
     let dow = store.scalar("RETURN date($d).dayOfWeek", json!({"d": date}))?.as_i64().unwrap_or(1);
     let gap = (1..=7i64)
         .find(|n| shop_days.iter().any(|d| d == DAYS[((dow - 1 + n) % 7) as usize]))

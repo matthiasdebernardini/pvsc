@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, dishes, kitchen, learning, meals, pairings, plan, profile, shop, spending, suggest};
+use pvsc::{Store, catalog, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -725,6 +725,50 @@ fn log_command() -> Command {
         })
 }
 
+fn simulate_command() -> Command {
+    Command::new(
+        "simulate",
+        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the catalogue, pairings and dishes first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots due first, else the first suggestion, else out at a plausible price); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars.",
+    )
+    .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--trips=<1|2>] [--modes=<mode,mode>] [--db=<path>]")
+    .handler(|req| async move {
+        let start = req.flag("start").map(str::to_string).ok_or_else(|| {
+            fail(pvsc::Error::invalid("simulate needs --start", "Pass the first day, a Monday, like --start=2026-12-07."))
+        })?;
+        let weeks = req.flag_parse::<i64>("weeks")?.unwrap_or(4);
+        let seed = req.flag_parse::<u64>("seed")?.unwrap_or(1);
+        let trips = req.flag_parse::<usize>("trips")?.unwrap_or(2);
+        let modes = req.flag("modes").map(str::to_string);
+        let ingredients = catalog::parse(&read_file(catalog::DEFAULT_CATALOG)?).map_err(fail)?;
+        let saved = pairings::parse_csv(&read_file(pairings::DEFAULT_PAIRINGS)?).map_err(fail)?;
+        let dish_list = dishes::parse(&read_file(dishes::DEFAULT_DISHES)?).map_err(fail)?;
+        let run = with_store(&req, |s| {
+            catalog::load(s, &ingredients)?;
+            pairings::load(s, &saved)?;
+            dishes::load(s, &dish_list)?;
+            simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, trips, modes: modes.as_deref() })
+        })?;
+        let (from, to) = (run.value["start"].clone(), run.value["end"].clone());
+        let other = if trips == 1 { "2" } else { "1" };
+        Ok(run
+            .output()
+            .next_action(
+                NextAction::new("pvsc log --from=<from> --to=<to>", "Spending by week over the run")
+                    .with_param("from", ActionParam::new().value(from))
+                    .with_param("to", ActionParam::new().value(to.clone())),
+            )
+            .next_action(NextAction::new("pvsc likes --date=<date>", "What the ratings taught").with_param("date", ActionParam::new().value(to)))
+            .next_action(
+                NextAction::new("pvsc simulate --start=<start> --weeks=<weeks> --seed=<seed> --trips=<trips> --db=<path>", "The same weeks with the other number of trips, into another store, to compare binned dollars")
+                    .with_param("start", ActionParam::new().value(start.as_str()))
+                    .with_param("weeks", ActionParam::new().value(weeks))
+                    .with_param("seed", ActionParam::new().value(seed))
+                    .with_param("trips", ActionParam::new().value(other))
+                    .with_param("path", ActionParam::new().required(true).description("A new store path, not this one")),
+            ))
+    })
+}
+
 fn pairings_command() -> Command {
     Command::new("pairings", "Ingredient pairings scored by the Epicure MCP").subcommand(
         Command::new(
@@ -781,6 +825,7 @@ fn cli() -> AgentCli {
         .command(dislike_command())
         .command(bored_command())
         .command(likes_command())
+        .command(simulate_command())
         .skill()
 }
 
@@ -812,7 +857,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\"", "\"simulate\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -966,6 +1011,26 @@ mod tests {
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "dislike", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn simulate_runs_a_week_into_a_fresh_store_only() {
+        let run = cli().run(["pvsc", "simulate", "--db=:memory:", "--start=2026-12-07", "--weeks=1", "--seed=3"]).await;
+        let Envelope::Success(sim) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(sim.result["weeks"].as_array().unwrap().len(), 1);
+        assert_eq!(sim.result["end"], "2026-12-13");
+        assert!(sim.result["totals"]["trips"].as_u64().unwrap() >= 2);
+        assert!(sim.result["expiring"].is_array());
+        assert!(sim.next_actions.iter().any(|a| a.command.starts_with("pvsc simulate")), "points to the matched run");
+        let run = cli().run(["pvsc", "simulate", "--db=:memory:"]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE, "--start is required");
+        let dir = std::env::temp_dir().join(format!("pvsc-sim-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        ok(&["pvsc", "catalog", "load", db.as_str()]).await;
+        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db.as_str()]).await;
+        let run = cli().run(["pvsc", "simulate", "--start=2026-12-07", "--weeks=1", db.as_str()]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE, "a store with a kitchen is refused");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
