@@ -5,6 +5,7 @@
 //! same functions can sit behind another surface, such as an MCP server.
 
 pub mod catalog;
+pub mod demo;
 pub mod dishes;
 pub mod error;
 pub mod kitchen;

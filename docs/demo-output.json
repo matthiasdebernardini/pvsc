@@ -1,0 +1,4156 @@
+{
+  "start": "2026-12-07",
+  "weeks": 4,
+  "seed": 42,
+  "today": "2027-01-04",
+  "two_trips": {
+    "start": "2026-12-07",
+    "end": "2027-01-03",
+    "weeks_simulated": 4,
+    "seed": 42,
+    "trips_per_week": 2,
+    "shop_days": [
+      "tue",
+      "sat"
+    ],
+    "modes": [
+      "economical",
+      "home",
+      "out",
+      "premium"
+    ],
+    "profile": {
+      "household": 1,
+      "diet": "omnivore",
+      "budget": 75.0,
+      "shop_days": [
+        "tue",
+        "sat"
+      ],
+      "cook_minutes": 20,
+      "busy_days": [],
+      "variety": "medium",
+      "waste": "high",
+      "energy": "low",
+      "meals_per_day": 2,
+      "tier": "low-cost"
+    },
+    "weeks": [
+      {
+        "week": "2026-12-07",
+        "mode": "economical",
+        "trips": [
+          {
+            "trip": "trip-2026-12-07-kroger",
+            "date": "2026-12-07",
+            "kind": "pcsv",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "black beans",
+                "packs": 1,
+                "cost": 0.89
+              },
+              {
+                "ingredient": "flour tortillas",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "lettuce",
+                "packs": 1,
+                "cost": 1.99
+              },
+              {
+                "ingredient": "salsa",
+                "packs": 1,
+                "cost": 2.29
+              }
+            ],
+            "total": 7.66,
+            "premium_total": 11.56
+          },
+          {
+            "trip": "trip-2026-12-08-kroger",
+            "date": "2026-12-08",
+            "kind": "pcsv",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "canned chickpeas",
+                "packs": 1,
+                "cost": 0.99
+              },
+              {
+                "ingredient": "eggs",
+                "packs": 1,
+                "cost": 3.29
+              },
+              {
+                "ingredient": "firm tofu",
+                "packs": 1,
+                "cost": 2.29
+              },
+              {
+                "ingredient": "couscous",
+                "packs": 1,
+                "cost": 2.29
+              },
+              {
+                "ingredient": "rice",
+                "packs": 1,
+                "cost": 2.19
+              },
+              {
+                "ingredient": "sourdough bread",
+                "packs": 1,
+                "cost": 3.99
+              },
+              {
+                "ingredient": "udon noodles",
+                "packs": 1,
+                "cost": 4.99
+              },
+              {
+                "ingredient": "cucumbers",
+                "packs": 1,
+                "cost": 0.79
+              },
+              {
+                "ingredient": "green onions",
+                "packs": 1,
+                "cost": 0.99
+              },
+              {
+                "ingredient": "coconut milk",
+                "packs": 1,
+                "cost": 1.79
+              },
+              {
+                "ingredient": "gochujang",
+                "packs": 1,
+                "cost": 5.49
+              },
+              {
+                "ingredient": "greek yogurt",
+                "packs": 1,
+                "cost": 4.49
+              },
+              {
+                "ingredient": "marinara",
+                "packs": 1,
+                "cost": 1.99
+              },
+              {
+                "ingredient": "soy sauce",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "white miso",
+                "packs": 1,
+                "cost": 6.99
+              }
+            ],
+            "total": 45.05,
+            "premium_total": 66.65
+          },
+          {
+            "trip": "trip-2026-12-12-kroger",
+            "date": "2026-12-12",
+            "kind": "weekend",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "pork belly",
+                "packs": 1,
+                "cost": 5.99
+              },
+              {
+                "ingredient": "salmon fillets",
+                "packs": 1,
+                "cost": 8.99
+              },
+              {
+                "ingredient": "potatoes",
+                "packs": 1,
+                "cost": 3.99
+              },
+              {
+                "ingredient": "spaghetti",
+                "packs": 1,
+                "cost": 1.25
+              },
+              {
+                "ingredient": "sweet potatoes",
+                "packs": 1,
+                "cost": 1.29
+              },
+              {
+                "ingredient": "bok choy",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "broccoli",
+                "packs": 2,
+                "cost": 3.58
+              },
+              {
+                "ingredient": "pesto",
+                "packs": 1,
+                "cost": 3.99
+              },
+              {
+                "ingredient": "ginger",
+                "packs": 1,
+                "cost": 1.0
+              }
+            ],
+            "total": 32.57,
+            "premium_total": 48.71
+          }
+        ],
+        "groceries": 85.28,
+        "premium_groceries": 126.92,
+        "eat_out": 0.0,
+        "cooked": 31.41,
+        "binned": 0.0,
+        "binned_lots": 0,
+        "meals": {
+          "eaten": 14
+        },
+        "eaten": {
+          "as_planned": 14
+        }
+      },
+      {
+        "week": "2026-12-14",
+        "mode": "home",
+        "trips": [
+          {
+            "trip": "trip-2026-12-15-kroger",
+            "date": "2026-12-15",
+            "kind": "pcsv",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "black beans",
+                "packs": 1,
+                "cost": 0.89
+              },
+              {
+                "ingredient": "canned chickpeas",
+                "packs": 1,
+                "cost": 0.99
+              },
+              {
+                "ingredient": "flour tortillas",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "cucumbers",
+                "packs": 1,
+                "cost": 0.79
+              },
+              {
+                "ingredient": "lettuce",
+                "packs": 1,
+                "cost": 1.99
+              }
+            ],
+            "total": 7.15,
+            "premium_total": 10.85
+          },
+          {
+            "trip": "trip-2026-12-19-kroger",
+            "date": "2026-12-19",
+            "kind": "weekend",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "chicken thighs",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "eggs",
+                "packs": 1,
+                "cost": 3.29
+              },
+              {
+                "ingredient": "pork bones",
+                "packs": 1,
+                "cost": 2.49
+              },
+              {
+                "ingredient": "bread flour",
+                "packs": 1,
+                "cost": 3.49
+              },
+              {
+                "ingredient": "sourdough bread",
+                "packs": 1,
+                "cost": 3.99
+              },
+              {
+                "ingredient": "carrots",
+                "packs": 1,
+                "cost": 1.69
+              },
+              {
+                "ingredient": "green onions",
+                "packs": 1,
+                "cost": 0.99
+              },
+              {
+                "ingredient": "garlic",
+                "packs": 1,
+                "cost": 1.99
+              },
+              {
+                "ingredient": "kombu",
+                "packs": 1,
+                "cost": 5.49
+              }
+            ],
+            "total": 25.91,
+            "premium_total": 40.91
+          }
+        ],
+        "groceries": 33.06,
+        "premium_groceries": 51.76,
+        "eat_out": 25.73,
+        "cooked": 35.34,
+        "binned": 2.99,
+        "binned_lots": 1,
+        "meals": {
+          "cancelled": 1,
+          "eaten": 13,
+          "out": 1
+        },
+        "eaten": {
+          "as_planned": 12,
+          "from_suggest": 1,
+          "out": 1
+        }
+      },
+      {
+        "week": "2026-12-21",
+        "mode": "out",
+        "trips": [
+          {
+            "trip": "trip-2026-12-26-kroger",
+            "date": "2026-12-26",
+            "kind": "weekend",
+            "store": "Kroger",
+            "lines": [
+              {
+                "ingredient": "eggs",
+                "packs": 1,
+                "cost": 3.29
+              },
+              {
+                "ingredient": "sourdough bread",
+                "packs": 1,
+                "cost": 3.99
+              }
+            ],
+            "total": 7.28,
+            "premium_total": 11.48
+          }
+        ],
+        "groceries": 7.28,
+        "premium_groceries": 11.48,
+        "eat_out": 269.35,
+        "cooked": 0.0,
+        "binned": 16.97,
+        "binned_lots": 5,
+        "meals": {
+          "out": 14
+        },
+        "eaten": {
+          "out": 14
+        }
+      },
+      {
+        "week": "2026-12-28",
+        "mode": "premium",
+        "trips": [
+          {
+            "trip": "trip-2026-12-29-whole-foods",
+            "date": "2026-12-29",
+            "kind": "pcsv",
+            "store": "Whole Foods",
+            "lines": [
+              {
+                "ingredient": "firm tofu",
+                "packs": 1,
+                "cost": 2.79
+              },
+              {
+                "ingredient": "green onions",
+                "packs": 1,
+                "cost": 1.49
+              },
+              {
+                "ingredient": "pesto",
+                "packs": 1,
+                "cost": 4.99
+              }
+            ],
+            "total": 9.27,
+            "premium_total": 9.27
+          },
+          {
+            "trip": "trip-2027-01-02-whole-foods",
+            "date": "2027-01-02",
+            "kind": "weekend",
+            "store": "Whole Foods",
+            "lines": [
+              {
+                "ingredient": "black beans",
+                "packs": 1,
+                "cost": 1.29
+              },
+              {
+                "ingredient": "pork belly",
+                "packs": 1,
+                "cost": 8.99
+              },
+              {
+                "ingredient": "salmon fillets",
+                "packs": 1,
+                "cost": 13.99
+              },
+              {
+                "ingredient": "flour tortillas",
+                "packs": 1,
+                "cost": 3.79
+              },
+              {
+                "ingredient": "sweet potatoes",
+                "packs": 1,
+                "cost": 1.99
+              },
+              {
+                "ingredient": "bok choy",
+                "packs": 1,
+                "cost": 3.49
+              },
+              {
+                "ingredient": "broccoli",
+                "packs": 1,
+                "cost": 2.99
+              },
+              {
+                "ingredient": "salsa",
+                "packs": 1,
+                "cost": 3.49
+              }
+            ],
+            "total": 40.02,
+            "premium_total": 40.02
+          }
+        ],
+        "groceries": 49.29,
+        "premium_groceries": 49.29,
+        "eat_out": 31.01,
+        "cooked": 36.88,
+        "binned": 4.99,
+        "binned_lots": 2,
+        "meals": {
+          "eaten": 13,
+          "out": 1
+        },
+        "eaten": {
+          "as_planned": 13,
+          "out": 1
+        }
+      }
+    ],
+    "totals": {
+      "trips": 8,
+      "groceries": 174.91,
+      "premium_groceries": 239.45,
+      "eat_out": 326.09,
+      "cooked": 103.63,
+      "binned": 24.95,
+      "spent": 501.0,
+      "binned_per_week": 6.24
+    },
+    "rules": {
+      "day": "bin what expired, plan the week (before any trip shops for it), shop on the first day and each shop day, eat each planned meal in time order, rate it",
+      "shop": "a Saturday or Sunday shop day buys the weekend list, any other the PCSV list; the first day shops too, since the kitchen starts empty",
+      "trips": "one trip a week keeps only the profile's first shop day, so its list covers the whole week; two keep the first two",
+      "cook": "a planned dish is cooked from the lots due first that fill its needs; when stock cannot make it the meal is cancelled and the person eats the first suggestion, or eats out when nothing is in stock",
+      "leftovers": "a high-effort dish keeps its own leftover, else one serving per person of what its lots have left; in an economical week every cooked meal keeps one",
+      "out": [
+        {
+          "time": "breakfast",
+          "price": 9.0
+        },
+        {
+          "time": "lunch",
+          "price": 15.0
+        },
+        {
+          "time": "dinner",
+          "price": 24.0
+        }
+      ],
+      "out_spread": 0.3,
+      "rating": "3 + 2 x the mean hidden taste (-1 to 1, fixed by the seed) of the ingredients the meal used, plus noise of up to half a point, rounded to 1 to 5; a meal out rates 3 or 4",
+      "seed": "one seed gives one run: the same lists, meals and ratings",
+      "honesty": "the simulator eats what the planner offers and makes up its ratings, so what it finds follows from these rules"
+    }
+  },
+  "one_trip": {
+    "weeks": [
+      {
+        "week": "2026-12-07",
+        "mode": "economical",
+        "trips": 2,
+        "groceries": 84.28,
+        "eat_out": 0.0,
+        "binned": 5.99,
+        "eaten": {
+          "as_planned": 11,
+          "from_suggest": 3
+        }
+      },
+      {
+        "week": "2026-12-14",
+        "mode": "home",
+        "trips": 1,
+        "groceries": 33.06,
+        "eat_out": 25.73,
+        "binned": 0.5,
+        "eaten": {
+          "as_planned": 9,
+          "from_suggest": 4,
+          "out": 1
+        }
+      },
+      {
+        "week": "2026-12-21",
+        "mode": "out",
+        "trips": 1,
+        "groceries": 7.27,
+        "eat_out": 269.35,
+        "binned": 13.37,
+        "eaten": {
+          "out": 14
+        }
+      },
+      {
+        "week": "2026-12-28",
+        "mode": "premium",
+        "trips": 1,
+        "groceries": 59.78,
+        "eat_out": 31.01,
+        "binned": 16.48,
+        "eaten": {
+          "as_planned": 12,
+          "from_suggest": 1,
+          "out": 1
+        }
+      }
+    ],
+    "totals": {
+      "trips": 5,
+      "groceries": 184.39,
+      "premium_groceries": 246.03,
+      "eat_out": 326.09,
+      "cooked": 94.08,
+      "binned": 36.34,
+      "spent": 510.48,
+      "binned_per_week": 9.09
+    }
+  },
+  "comparison": {
+    "finished_weeks": 4,
+    "weeks": [
+      {
+        "week": "2026-12-07",
+        "mode": "economical",
+        "binned": {
+          "two_trips": 0.0,
+          "one_trip": 5.99
+        },
+        "trips": {
+          "two_trips": 3,
+          "one_trip": 2
+        },
+        "from_suggest": {
+          "two_trips": 0,
+          "one_trip": 3
+        }
+      },
+      {
+        "week": "2026-12-14",
+        "mode": "home",
+        "binned": {
+          "two_trips": 2.99,
+          "one_trip": 0.5
+        },
+        "trips": {
+          "two_trips": 2,
+          "one_trip": 1
+        },
+        "from_suggest": {
+          "two_trips": 1,
+          "one_trip": 4
+        }
+      },
+      {
+        "week": "2026-12-21",
+        "mode": "out",
+        "binned": {
+          "two_trips": 16.97,
+          "one_trip": 13.37
+        },
+        "trips": {
+          "two_trips": 1,
+          "one_trip": 1
+        },
+        "from_suggest": {
+          "two_trips": 0,
+          "one_trip": 0
+        }
+      },
+      {
+        "week": "2026-12-28",
+        "mode": "premium",
+        "binned": {
+          "two_trips": 4.99,
+          "one_trip": 16.48
+        },
+        "trips": {
+          "two_trips": 2,
+          "one_trip": 1
+        },
+        "from_suggest": {
+          "two_trips": 0,
+          "one_trip": 1
+        }
+      }
+    ],
+    "binned": {
+      "two_trips": 24.95,
+      "one_trip": 36.34,
+      "one_trip_minus_two": 11.39
+    },
+    "groceries": {
+      "two_trips": 174.91,
+      "one_trip": 184.39
+    },
+    "trips": {
+      "two_trips": 8.0,
+      "one_trip": 5.0
+    },
+    "from_suggest": {
+      "two_trips": 1,
+      "one_trip": 8
+    },
+    "in_stock_after": {
+      "two_trips": 46.34,
+      "one_trip": 53.96
+    },
+    "honesty": "plain aggregates over simulated weeks: the simulator eats what the planner offers and follows its own rules, so this shows what those rules give, not what real kitchens do"
+  },
+  "next_week": {
+    "week": "2027-01-04",
+    "mode": "economical",
+    "mode_means": "no meals out; about 80% of home meals low effort, the rest high effort",
+    "meals_per_day": 2,
+    "times": [
+      "lunch",
+      "dinner"
+    ],
+    "busy_days": [],
+    "target": {
+      "meals": 14,
+      "out": 0,
+      "home": 14,
+      "low": 12,
+      "high": 2,
+      "low_share": 0.8
+    },
+    "planned": {
+      "meals": 14,
+      "out": 0,
+      "home": 14,
+      "low": 12,
+      "high": 2
+    },
+    "added": [
+      "meal-113",
+      "meal-114",
+      "meal-115",
+      "meal-116",
+      "meal-117",
+      "meal-118",
+      "meal-119",
+      "meal-120",
+      "meal-121",
+      "meal-122",
+      "meal-123",
+      "meal-124",
+      "meal-125",
+      "meal-126"
+    ],
+    "meals": [
+      {
+        "meal": "meal-113",
+        "date": "2027-01-04",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "big salad",
+        "effort": "low",
+        "minutes": 10,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-114",
+        "date": "2027-01-04",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "chickpea wrap",
+        "effort": "low",
+        "minutes": 10,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-115",
+        "date": "2027-01-05",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "coconut curry",
+        "effort": "low",
+        "minutes": 20,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-116",
+        "date": "2027-01-05",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "couscous plate",
+        "effort": "low",
+        "minutes": 15,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-117",
+        "date": "2027-01-06",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "eggs in tomato sauce",
+        "effort": "low",
+        "minutes": 15,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-118",
+        "date": "2027-01-06",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "eggs on toast",
+        "effort": "low",
+        "minutes": 10,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-119",
+        "date": "2027-01-07",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "fried rice",
+        "effort": "low",
+        "minutes": 20,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-120",
+        "date": "2027-01-07",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "gochujang tofu bowl",
+        "effort": "low",
+        "minutes": 20,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-121",
+        "date": "2027-01-08",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "miso udon soup",
+        "effort": "low",
+        "minutes": 10,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-122",
+        "date": "2027-01-08",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "noodle stir fry",
+        "effort": "low",
+        "minutes": 15,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-123",
+        "date": "2027-01-09",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "pasta marinara",
+        "effort": "low",
+        "minutes": 15,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-124",
+        "date": "2027-01-09",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "ramen from scratch",
+        "effort": "high",
+        "minutes": 240,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-125",
+        "date": "2027-01-10",
+        "time": "lunch",
+        "status": "planned",
+        "out": false,
+        "dish": "pesto pasta",
+        "effort": "low",
+        "minutes": 15,
+        "week": "2027-01-04"
+      },
+      {
+        "meal": "meal-126",
+        "date": "2027-01-10",
+        "time": "dinner",
+        "status": "planned",
+        "out": false,
+        "dish": "roast chicken and potatoes",
+        "effort": "high",
+        "minutes": 60,
+        "week": "2027-01-04"
+      }
+    ]
+  },
+  "questions": [
+    {
+      "question": "Follow the grocery loop",
+      "file": "queries/1-grocery-loop.cypher",
+      "params": {
+        "today": "2027-01-04"
+      },
+      "cypher": "// 1. Follow the grocery loop.\n// For each thing bought on a trip: the meals it fed, directly or through a\n// chain of leftovers of any length (a leftover is MADE_FROM the lots it came\n// from), how many of those meals came on or after the next trip, and what\n// happened to the rest: binned, binned as a leftover, or still in stock.\n// A path of unknown length: SQL would need a recursive query.\n//\n// Parameters:\n//   $today  the day to judge \"still in stock\" from, \"YYYY-MM-DD\"\n//\n// relate query --database data/pvsc.rl --read-only --param 'today=\"2027-01-04\"' < queries/1-grocery-loop.cypher\nMATCH (t:Trip)-[b:BOUGHT]->(l:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient)\nOPTIONAL MATCH (t)-[:NEXT]->(next:Trip)\nOPTIONAL MATCH path = (l)<-[:MADE_FROM*0..]-(:Lot)<-[:USED]-(m:Meal)\nWITH t, b, l, i, next, m,\n     [x IN nodes(path) WHERE x:Lot AND x.kind = 'leftover' | x.name] AS via\nORDER BY m.date, m.seq\nWITH t, b, l, i, next,\n     collect(CASE WHEN m IS NOT NULL THEN {meal: m.id, date: toString(m.date), time: m.time, via: via} END) AS fed,\n     count(CASE WHEN m IS NOT NULL AND next IS NOT NULL AND m.date >= next.date THEN 1 END) AS after_next_trip\nWITH t, b, l, i, next, fed, after_next_trip,\n     COUNT { MATCH (l)<-[:MADE_FROM*1..]-(d:Lot) WHERE d.binned > 0 } AS leftovers_binned\nRETURN t.id AS trip, toString(t.date) AS bought_on, i.name AS bought, l.id AS lot,\n       b.servings AS servings, b.price AS price,\n       size(fed) AS meals, fed, after_next_trip, toString(next.date) AS next_trip,\n       coalesce(l.binned, 0.0) AS binned, l.servings_left AS left,\n       CASE\n         WHEN size(fed) = 0 AND coalesce(l.binned, 0.0) > 0 THEN 'binned, never eaten'\n         WHEN size(fed) = 0 THEN 'not eaten yet'\n         WHEN coalesce(l.binned, 0.0) > 0 OR leftovers_binned > 0 THEN 'eaten, part binned'\n         WHEN l.servings_left > 0 AND l.use_by >= date($today) THEN 'eaten, some still in stock'\n         ELSE 'eaten'\n       END AS fate\nORDER BY bought_on, trip, bought\n",
+      "rows": [
+        {
+          "trip": "trip-2026-12-07-kroger",
+          "bought_on": "2026-12-07",
+          "bought": "black beans",
+          "lot": "lot-1",
+          "servings": 2.0,
+          "price": 0.89,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-07",
+              "meal": "meal-1",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-07",
+              "meal": "meal-2",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-08",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-07-kroger",
+          "bought_on": "2026-12-07",
+          "bought": "flour tortillas",
+          "lot": "lot-2",
+          "servings": 5.0,
+          "price": 2.49,
+          "meals": 5,
+          "fed": [
+            {
+              "date": "2026-12-07",
+              "meal": "meal-1",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-07",
+              "meal": "meal-2",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-08",
+              "meal": "meal-3",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-28",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-16",
+              "meal": "meal-29",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-08",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-07-kroger",
+          "bought_on": "2026-12-07",
+          "bought": "lettuce",
+          "lot": "lot-3",
+          "servings": 4.0,
+          "price": 1.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-07",
+              "meal": "meal-1",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-07",
+              "meal": "meal-2",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-08",
+              "meal": "meal-4",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-09",
+              "meal": "meal-5",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 2,
+          "next_trip": "2026-12-08",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-07-kroger",
+          "bought_on": "2026-12-07",
+          "bought": "salsa",
+          "lot": "lot-4",
+          "servings": 8.0,
+          "price": 2.29,
+          "meals": 6,
+          "fed": [
+            {
+              "date": "2026-12-07",
+              "meal": "meal-1",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-07",
+              "meal": "meal-2",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-09",
+              "meal": "meal-5",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-28",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-16",
+              "meal": "meal-29",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-69",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 4,
+          "next_trip": "2026-12-08",
+          "binned": 2.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "canned chickpeas",
+          "lot": "lot-5",
+          "servings": 2.0,
+          "price": 0.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-08",
+              "meal": "meal-3",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-08",
+              "meal": "meal-4",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "coconut milk",
+          "lot": "lot-14",
+          "servings": 3.0,
+          "price": 1.79,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-08",
+              "meal": "meal-4",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-32",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 1.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "couscous",
+          "lot": "lot-8",
+          "servings": 4.0,
+          "price": 2.29,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-09",
+              "meal": "meal-5",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-18",
+              "meal": "meal-33",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 2.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "cucumbers",
+          "lot": "lot-12",
+          "servings": 2.0,
+          "price": 0.79,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-08",
+              "meal": "meal-3",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-09",
+              "meal": "meal-6",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "eggs",
+          "lot": "lot-6",
+          "servings": 6.0,
+          "price": 3.29,
+          "meals": 6,
+          "fed": [
+            {
+              "date": "2026-12-09",
+              "meal": "meal-6",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-10",
+              "meal": "meal-7",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-10",
+              "meal": "meal-8",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-11",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-28",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-18",
+              "meal": "meal-33",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "firm tofu",
+          "lot": "lot-7",
+          "servings": 3.0,
+          "price": 2.29,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-09",
+              "meal": "meal-5",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-11",
+              "meal": "meal-9",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-11",
+              "meal": "meal-10",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "gochujang",
+          "lot": "lot-15",
+          "servings": 25.0,
+          "price": 5.49,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-11",
+              "meal": "meal-9",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-11",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-83",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-85",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 21.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "greek yogurt",
+          "lot": "lot-16",
+          "servings": 8.0,
+          "price": 4.49,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-08",
+              "meal": "meal-3",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-31",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-38",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 2,
+          "next_trip": "2026-12-12",
+          "binned": 5.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "green onions",
+          "lot": "lot-13",
+          "servings": 4.0,
+          "price": 0.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-10",
+              "meal": "meal-7",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-10",
+              "meal": "meal-8",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-11",
+              "meal": "meal-9",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-11",
+              "meal": "meal-10",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "marinara",
+          "lot": "lot-17",
+          "servings": 6.0,
+          "price": 1.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-09",
+              "meal": "meal-6",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-19",
+              "meal": "meal-35",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-86",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 2.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "rice",
+          "lot": "lot-9",
+          "servings": 20.0,
+          "price": 2.19,
+          "meals": 12,
+          "fed": [
+            {
+              "date": "2026-12-08",
+              "meal": "meal-4",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-10",
+              "meal": "meal-8",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-11",
+              "meal": "meal-9",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-12",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-27",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-32",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-28",
+              "meal": "meal-82",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-83",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-01",
+              "meal": "meal-89",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-02",
+              "meal": "meal-92",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 9,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 6.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "sourdough bread",
+          "lot": "lot-10",
+          "servings": 8.0,
+          "price": 3.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-09",
+              "meal": "meal-6",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-10",
+              "meal": "meal-7",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-12",
+          "binned": 6.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "soy sauce",
+          "lot": "lot-18",
+          "servings": 30.0,
+          "price": 2.49,
+          "meals": 7,
+          "fed": [
+            {
+              "date": "2026-12-10",
+              "meal": "meal-8",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-12",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-28",
+              "meal": "meal-82",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2027-01-02",
+              "meal": "meal-92",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 6,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 17.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "udon noodles",
+          "lot": "lot-11",
+          "servings": 5.0,
+          "price": 4.99,
+          "meals": 5,
+          "fed": [
+            {
+              "date": "2026-12-11",
+              "meal": "meal-10",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-11",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-16",
+              "meal": "meal-30",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-84",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-85",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 4,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "bought_on": "2026-12-08",
+          "bought": "white miso",
+          "lot": "lot-19",
+          "servings": 30.0,
+          "price": 6.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-11",
+              "meal": "meal-10",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-14",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-84",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2027-01-03",
+              "meal": "meal-94",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-12",
+          "binned": 0.0,
+          "left": 26.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "bok choy",
+          "lot": "lot-25",
+          "servings": 2.0,
+          "price": 2.49,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-12",
+              "meal": "meal-11",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-12",
+              "meal": "meal-12",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "broccoli",
+          "lot": "lot-26",
+          "servings": 6.0,
+          "price": 3.58,
+          "meals": 6,
+          "fed": [
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-14",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-26",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-27",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-28",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 2,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "ginger",
+          "lot": "lot-28",
+          "servings": 10.0,
+          "price": 1.0,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-12",
+              "meal": "meal-12",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2027-01-02",
+              "meal": "meal-92",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 4.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "pesto",
+          "lot": "lot-27",
+          "servings": 4.0,
+          "price": 3.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-27",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-16",
+              "meal": "meal-30",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-18",
+              "meal": "meal-33",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 3,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "pork belly",
+          "lot": "lot-20",
+          "servings": 3.0,
+          "price": 5.99,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-12",
+              "meal": "meal-12",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": [
+                "braised pork"
+              ]
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "potatoes",
+          "lot": "lot-22",
+          "servings": 10.0,
+          "price": 3.99,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-14",
+              "meal": "meal-26",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-38",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-88",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 2,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 6.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "salmon fillets",
+          "lot": "lot-21",
+          "servings": 3.0,
+          "price": 8.99,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-13",
+              "meal": "meal-14",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-26",
+              "time": "dinner",
+              "via": [
+                "miso salmon with sweet potatoes leftovers"
+              ]
+            },
+            {
+              "date": "2026-12-15",
+              "meal": "meal-27",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "spaghetti",
+          "lot": "lot-23",
+          "servings": 4.0,
+          "price": 1.25,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-13",
+              "meal": "meal-13",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-25",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-86",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-87",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 2,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "bought_on": "2026-12-12",
+          "bought": "sweet potatoes",
+          "lot": "lot-24",
+          "servings": 2.0,
+          "price": 1.29,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-13",
+              "meal": "meal-14",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-14",
+              "meal": "meal-26",
+              "time": "dinner",
+              "via": [
+                "miso salmon with sweet potatoes leftovers"
+              ]
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-15",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "bought_on": "2026-12-15",
+          "bought": "black beans",
+          "lot": "lot-31",
+          "servings": 2.0,
+          "price": 0.89,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-16",
+              "meal": "meal-29",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-16",
+              "meal": "meal-30",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-19",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "bought_on": "2026-12-15",
+          "bought": "canned chickpeas",
+          "lot": "lot-32",
+          "servings": 2.0,
+          "price": 0.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-17",
+              "meal": "meal-31",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-32",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-19",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "bought_on": "2026-12-15",
+          "bought": "cucumbers",
+          "lot": "lot-34",
+          "servings": 2.0,
+          "price": 0.79,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-16",
+              "meal": "meal-29",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-31",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-19",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "bought_on": "2026-12-15",
+          "bought": "flour tortillas",
+          "lot": "lot-33",
+          "servings": 5.0,
+          "price": 2.49,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-17",
+              "meal": "meal-31",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-69",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-19",
+          "binned": 3.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "bought_on": "2026-12-15",
+          "bought": "lettuce",
+          "lot": "lot-35",
+          "servings": 4.0,
+          "price": 1.99,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-16",
+              "meal": "meal-30",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-17",
+              "meal": "meal-32",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-18",
+              "meal": "meal-33",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-19",
+              "meal": "meal-35",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 1,
+          "next_trip": "2026-12-19",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "bread flour",
+          "lot": "lot-39",
+          "servings": 20.0,
+          "price": 3.49,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 15.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "carrots",
+          "lot": "lot-41",
+          "servings": 8.0,
+          "price": 1.69,
+          "meals": 8,
+          "fed": [
+            {
+              "date": "2026-12-20",
+              "meal": "meal-69",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-38",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-28",
+              "meal": "meal-81",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-28",
+              "meal": "meal-82",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-83",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-88",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2027-01-01",
+              "meal": "meal-89",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-02",
+              "meal": "meal-91",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 6,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "chicken thighs",
+          "lot": "lot-36",
+          "servings": 3.0,
+          "price": 2.49,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-20",
+              "meal": "meal-69",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-38",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "eggs",
+          "lot": "lot-37",
+          "servings": 6.0,
+          "price": 3.29,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-35",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "garlic",
+          "lot": "lot-43",
+          "servings": 30.0,
+          "price": 1.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-20",
+              "meal": "meal-69",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-20",
+              "meal": "meal-38",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 28.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "green onions",
+          "lot": "lot-42",
+          "servings": 4.0,
+          "price": 0.99,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "kombu",
+          "lot": "lot-44",
+          "servings": 6.0,
+          "price": 5.49,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 1.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "pork bones",
+          "lot": "lot-38",
+          "servings": 2.0,
+          "price": 2.49,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-36",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "bought_on": "2026-12-19",
+          "bought": "sourdough bread",
+          "lot": "lot-40",
+          "servings": 8.0,
+          "price": 3.99,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-19",
+              "meal": "meal-35",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-26",
+          "binned": 7.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-26-kroger",
+          "bought_on": "2026-12-26",
+          "bought": "eggs",
+          "lot": "lot-47",
+          "servings": 6.0,
+          "price": 3.29,
+          "meals": 6,
+          "fed": [
+            {
+              "date": "2026-12-28",
+              "meal": "meal-81",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-28",
+              "meal": "meal-82",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-86",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-87",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-88",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2027-01-01",
+              "meal": "meal-89",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 4,
+          "next_trip": "2026-12-29",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-26-kroger",
+          "bought_on": "2026-12-26",
+          "bought": "sourdough bread",
+          "lot": "lot-48",
+          "servings": 8.0,
+          "price": 3.99,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2026-12-28",
+              "meal": "meal-81",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2026-12-29",
+          "binned": 7.0,
+          "left": 0.0,
+          "fate": "eaten, part binned"
+        },
+        {
+          "trip": "trip-2026-12-29-whole-foods",
+          "bought_on": "2026-12-29",
+          "bought": "firm tofu",
+          "lot": "lot-49",
+          "servings": 3.0,
+          "price": 2.79,
+          "meals": 3,
+          "fed": [
+            {
+              "date": "2026-12-29",
+              "meal": "meal-83",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-29",
+              "meal": "meal-84",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-85",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2027-01-02",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-29-whole-foods",
+          "bought_on": "2026-12-29",
+          "bought": "green onions",
+          "lot": "lot-50",
+          "servings": 4.0,
+          "price": 1.49,
+          "meals": 4,
+          "fed": [
+            {
+              "date": "2026-12-29",
+              "meal": "meal-84",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-85",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2026-12-30",
+              "meal": "meal-86",
+              "time": "dinner",
+              "via": []
+            },
+            {
+              "date": "2026-12-31",
+              "meal": "meal-87",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2027-01-02",
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2026-12-29-whole-foods",
+          "bought_on": "2026-12-29",
+          "bought": "pesto",
+          "lot": "lot-51",
+          "servings": 4.0,
+          "price": 4.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2026-12-31",
+              "meal": "meal-87",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-01",
+              "meal": "meal-89",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": "2027-01-02",
+          "binned": 0.0,
+          "left": 2.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "black beans",
+          "lot": "lot-52",
+          "servings": 2.0,
+          "price": 1.29,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2027-01-03",
+              "meal": "meal-93",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 1.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "bok choy",
+          "lot": "lot-57",
+          "servings": 2.0,
+          "price": 3.49,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2027-01-02",
+              "meal": "meal-92",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "broccoli",
+          "lot": "lot-58",
+          "servings": 3.0,
+          "price": 2.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2027-01-03",
+              "meal": "meal-93",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-03",
+              "meal": "meal-94",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 1.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "flour tortillas",
+          "lot": "lot-55",
+          "servings": 5.0,
+          "price": 3.79,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2027-01-02",
+              "meal": "meal-91",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-03",
+              "meal": "meal-93",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 3.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "pork belly",
+          "lot": "lot-53",
+          "servings": 3.0,
+          "price": 8.99,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2027-01-02",
+              "meal": "meal-92",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "salmon fillets",
+          "lot": "lot-54",
+          "servings": 3.0,
+          "price": 13.99,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2027-01-02",
+              "meal": "meal-91",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-03",
+              "meal": "meal-94",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "salsa",
+          "lot": "lot-59",
+          "servings": 8.0,
+          "price": 3.49,
+          "meals": 2,
+          "fed": [
+            {
+              "date": "2027-01-02",
+              "meal": "meal-91",
+              "time": "lunch",
+              "via": []
+            },
+            {
+              "date": "2027-01-03",
+              "meal": "meal-93",
+              "time": "lunch",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 6.0,
+          "fate": "eaten, some still in stock"
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "bought_on": "2027-01-02",
+          "bought": "sweet potatoes",
+          "lot": "lot-56",
+          "servings": 2.0,
+          "price": 1.99,
+          "meals": 1,
+          "fed": [
+            {
+              "date": "2027-01-03",
+              "meal": "meal-94",
+              "time": "dinner",
+              "via": []
+            }
+          ],
+          "after_next_trip": 0,
+          "next_trip": null,
+          "binned": 0.0,
+          "left": 0.0,
+          "fate": "eaten"
+        }
+      ]
+    },
+    {
+      "question": "Use it up",
+      "file": "queries/2-use-it-up.cypher",
+      "params": {
+        "today": "2027-01-04",
+        "days": 2,
+        "store": "Kroger"
+      },
+      "cypher": "// 2. Use it up.\n// For each lot due within $days days of $today: what in stock goes with it\n// through strong pairing links (PAIRS_WITH exists only for strong pairs),\n// the PCSV slots still missing for a meal, and the one purchase at $store\n// that fills the most important missing slot, best paired with the lot,\n// then cheapest. `completes` is true when that one purchase makes a full\n// protein, carb, vegetable and sauce meal. Disliked ingredients are skipped.\n//\n// Parameters:\n//   $today  \"YYYY-MM-DD\"\n//   $days   how many days ahead counts as due, 2 in the app\n//   $store  \"Kroger\" or \"Whole Foods\"\n//\n// relate query --database data/pvsc.rl --read-only --param 'today=\"2027-01-04\"' --param days=2 --param 'store=\"Kroger\"' < queries/2-use-it-up.cypher\nMATCH (l:Lot)-[:IS|OF|PROVIDES*1..2]->(e:Ingredient)\nWHERE l.servings_left > 0 AND l.use_by >= date($today)\n  AND l.use_by <= date($today) + duration({days: $days})\nWITH l, e, coalesce(l.slot, e.slot) AS slot\nOPTIONAL CALL (l, e, slot) {\n  MATCH (e)-[r:PAIRS_WITH]-(o:Ingredient)<-[:IS|OF|PROVIDES*1..2]-(s:Lot)\n  WHERE s <> l AND s.servings_left > 0 AND s.use_by >= date($today)\n    AND coalesce(s.slot, o.slot) <> slot AND o.slot <> 'seasoning'\n    AND NOT EXISTS { MATCH (:Person)-[:DISLIKES]->(o) }\n  WITH o, coalesce(s.slot, o.slot) AS oslot, r.score AS score, min(s.use_by) AS due\n  ORDER BY score DESC, o.name\n  RETURN collect({ingredient: o.name, slot: oslot, score: score, use_by: toString(due)}) AS with_stock\n}\nWITH l, e, slot, with_stock,\n     [x IN ['protein', 'carb', 'vegetable', 'sauce']\n      WHERE x <> slot AND NOT x IN [w IN with_stock | w.slot]] AS missing\nOPTIONAL CALL (e, missing) {\n  MATCH (e)-[r:PAIRS_WITH]-(b:Ingredient)<-[:OF]-(p:Product)<-[:SELLS]-(:Store {name: $store})\n  WHERE size(missing) > 0 AND b.slot = missing[0]\n    AND NOT EXISTS { MATCH (:Person)-[:DISLIKES]->(b) }\n  RETURN {ingredient: b.name, slot: b.slot, score: r.score, product: p.brand, price: p.price} AS buy\n  ORDER BY r.score DESC, p.price, b.name\n  LIMIT 1\n}\nRETURN l.id AS lot, coalesce(l.name, e.name) AS use_up, slot, toString(l.use_by) AS use_by,\n       l.servings_left AS servings_left, with_stock, missing, buy,\n       buy IS NOT NULL AND size(missing) = 1 AS completes\nORDER BY use_by, lot\n",
+      "rows": [
+        {
+          "lot": "lot-51",
+          "use_up": "pesto",
+          "slot": "sauce",
+          "use_by": "2027-01-05",
+          "servings_left": 2.0,
+          "with_stock": [
+            {
+              "ingredient": "flour tortillas",
+              "score": 0.2446,
+              "slot": "carb",
+              "use_by": "2027-01-16"
+            },
+            {
+              "ingredient": "salmon fillets",
+              "score": 0.1952,
+              "slot": "protein",
+              "use_by": "2027-01-07"
+            },
+            {
+              "ingredient": "couscous",
+              "score": 0.1932,
+              "slot": "carb",
+              "use_by": "2027-12-08"
+            },
+            {
+              "ingredient": "broccoli",
+              "score": 0.1823,
+              "slot": "vegetable",
+              "use_by": "2027-01-07"
+            },
+            {
+              "ingredient": "potatoes",
+              "score": 0.1736,
+              "slot": "carb",
+              "use_by": "2027-01-11"
+            }
+          ],
+          "missing": [],
+          "buy": null,
+          "completes": false
+        },
+        {
+          "lot": "lot-60",
+          "use_up": "braised pork",
+          "slot": "protein",
+          "use_by": "2027-01-06",
+          "servings_left": 2.0,
+          "with_stock": [
+            {
+              "ingredient": "soy sauce",
+              "score": 0.3103,
+              "slot": "sauce",
+              "use_by": "2028-12-07"
+            },
+            {
+              "ingredient": "rice",
+              "score": 0.2457,
+              "slot": "carb",
+              "use_by": "2028-12-07"
+            },
+            {
+              "ingredient": "gochujang",
+              "score": 0.2436,
+              "slot": "sauce",
+              "use_by": "2027-12-08"
+            },
+            {
+              "ingredient": "potatoes",
+              "score": 0.216,
+              "slot": "carb",
+              "use_by": "2027-01-11"
+            }
+          ],
+          "missing": [
+            "vegetable"
+          ],
+          "buy": {
+            "ingredient": "green onions",
+            "price": 0.99,
+            "product": "Kroger",
+            "score": 0.3446,
+            "slot": "vegetable"
+          },
+          "completes": true
+        }
+      ]
+    },
+    {
+      "question": "Follow the dollar",
+      "file": "queries/3-follow-the-dollar.cypher",
+      "params": {},
+      "cypher": "// 3. Follow the dollar.\n// Each trip's spend carried through its lots, down every chain of leftovers\n// (a leftover is MADE_FROM servings of the lots it came from, and inherits\n// their dollars), to what was eaten, what was binned and what is still in\n// stock. A lot's dollars reach a leftover in the share it gave:\n// MADE_FROM.servings / source servings, multiplied along the chain. So for\n// every trip, eaten + binned + in_stock = paid. `meals` is every meal the\n// trip's dollars reached, with the meal's whole cost (what it inherited\n// included) and the part that came from this trip.\n//\n// Parameters: none.\n//\n// relate query --database data/pvsc.rl --read-only < queries/3-follow-the-dollar.cypher\nMATCH (t:Trip)-[:AT]->(s:Store)\nCALL (t) {\n  MATCH (t)-[:BOUGHT]->(l:Lot)\n  MATCH path = (l)<-[:MADE_FROM*0..]-(d:Lot)\n  WITH l, d, relationships(path) AS hops, nodes(path) AS chain\n  WITH l, d,\n       reduce(share = 1.0, k IN range(0, size(hops) - 1) | share * hops[k].servings / chain[k].servings)\n         * l.cost / d.servings AS per_serving\n  OPTIONAL CALL (d) {\n    MATCH (:Meal)-[u:USED]->(d)\n    RETURN sum(u.servings) AS used\n  }\n  RETURN sum(per_serving * coalesce(used, 0.0)) AS eaten,\n         sum(CASE WHEN d <> l THEN per_serving * coalesce(used, 0.0) ELSE 0.0 END) AS eaten_as_leftovers,\n         sum(per_serving * coalesce(d.binned, 0.0)) AS binned,\n         sum(per_serving * d.servings_left) AS in_stock\n}\nCALL (t) {\n  MATCH (t)-[:BOUGHT]->(l:Lot)\n  MATCH path = (l)<-[:MADE_FROM*0..]-(d:Lot)<-[u:USED]-(m:Meal)\n  WITH m, d, l, u, relationships(path) AS all_hops, nodes(path) AS chain\n  WITH m, l, u, d, all_hops[0..size(all_hops) - 1] AS hops, chain\n  WITH m, d <> l AS through_leftover,\n       u.servings * reduce(share = 1.0, k IN range(0, size(hops) - 1) | share * hops[k].servings / chain[k].servings)\n         * l.cost / d.servings AS dollars\n  WITH m, sum(dollars) AS from_trip, max(through_leftover) AS through_leftover\n  OPTIONAL MATCH (m)-[:OF_DISH]->(dish:Dish)\n  WITH m, dish, from_trip, through_leftover ORDER BY m.date, m.seq\n  RETURN collect({meal: m.id, date: toString(m.date), time: m.time, dish: dish.name,\n                  cost: round(m.cost, 2), from_this_trip: round(from_trip, 2),\n                  through_leftover: through_leftover}) AS meals\n}\nRETURN t.id AS trip, toString(t.date) AS date, t.kind AS kind, s.name AS store,\n       round(t.total, 2) AS paid, round(eaten, 2) AS eaten, round(eaten_as_leftovers, 2) AS eaten_as_leftovers,\n       round(binned, 2) AS binned, round(in_stock, 2) AS in_stock,\n       size(meals) AS meals_fed, meals\nORDER BY date, trip\n",
+      "rows": [
+        {
+          "trip": "trip-2026-12-07-kroger",
+          "date": "2026-12-07",
+          "kind": "pcsv",
+          "store": "Kroger",
+          "paid": 7.66,
+          "eaten": 7.09,
+          "eaten_as_leftovers": 0.0,
+          "binned": 0.57,
+          "in_stock": 0.0,
+          "meals_fed": 8,
+          "meals": [
+            {
+              "cost": 1.73,
+              "date": "2026-12-07",
+              "dish": "bean quesadilla",
+              "from_this_trip": 1.73,
+              "meal": "meal-1",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.73,
+              "date": "2026-12-07",
+              "dish": "big salad",
+              "from_this_trip": 1.73,
+              "meal": "meal-2",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.95,
+              "date": "2026-12-08",
+              "dish": "chickpea wrap",
+              "from_this_trip": 0.5,
+              "meal": "meal-3",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.7,
+              "date": "2026-12-08",
+              "dish": "coconut curry",
+              "from_this_trip": 0.5,
+              "meal": "meal-4",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.12,
+              "date": "2026-12-09",
+              "dish": "couscous plate",
+              "from_this_trip": 0.78,
+              "meal": "meal-5",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.93,
+              "date": "2026-12-15",
+              "dish": "tacos",
+              "from_this_trip": 0.78,
+              "meal": "meal-28",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.62,
+              "date": "2026-12-16",
+              "dish": "bean quesadilla",
+              "from_this_trip": 0.78,
+              "meal": "meal-29",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.89,
+              "date": "2026-12-20",
+              "dish": null,
+              "from_this_trip": 0.29,
+              "meal": "meal-69",
+              "through_leftover": false,
+              "time": "lunch"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-08-kroger",
+          "date": "2026-12-08",
+          "kind": "pcsv",
+          "store": "Kroger",
+          "paid": 45.05,
+          "eaten": 23.39,
+          "eaten_as_leftovers": 0.39,
+          "binned": 6.13,
+          "in_stock": 15.53,
+          "meals_fed": 30,
+          "meals": [
+            {
+              "cost": 1.95,
+              "date": "2026-12-08",
+              "dish": "chickpea wrap",
+              "from_this_trip": 1.45,
+              "meal": "meal-3",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.7,
+              "date": "2026-12-08",
+              "dish": "coconut curry",
+              "from_this_trip": 1.2,
+              "meal": "meal-4",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.12,
+              "date": "2026-12-09",
+              "dish": "couscous plate",
+              "from_this_trip": 1.34,
+              "meal": "meal-5",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.77,
+              "date": "2026-12-09",
+              "dish": "eggs in tomato sauce",
+              "from_this_trip": 1.77,
+              "meal": "meal-6",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.29,
+              "date": "2026-12-10",
+              "dish": "eggs on toast",
+              "from_this_trip": 1.29,
+              "meal": "meal-7",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 0.99,
+              "date": "2026-12-10",
+              "dish": "fried rice",
+              "from_this_trip": 0.99,
+              "meal": "meal-8",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.34,
+              "date": "2026-12-11",
+              "dish": "gochujang tofu bowl",
+              "from_this_trip": 1.34,
+              "meal": "meal-9",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.24,
+              "date": "2026-12-11",
+              "dish": "miso udon soup",
+              "from_this_trip": 2.24,
+              "meal": "meal-10",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 3.01,
+              "date": "2026-12-12",
+              "dish": "noodle stir fry",
+              "from_this_trip": 1.77,
+              "meal": "meal-11",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 3.53,
+              "date": "2026-12-12",
+              "dish": "braised pork belly",
+              "from_this_trip": 0.19,
+              "meal": "meal-12",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 3.53,
+              "date": "2026-12-13",
+              "dish": "pasta marinara",
+              "from_this_trip": 0.52,
+              "meal": "meal-13",
+              "through_leftover": true,
+              "time": "lunch"
+            },
+            {
+              "cost": 4.47,
+              "date": "2026-12-13",
+              "dish": "miso salmon with sweet potatoes",
+              "from_this_trip": 0.23,
+              "meal": "meal-14",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 4.2,
+              "date": "2026-12-14",
+              "dish": "pesto pasta",
+              "from_this_trip": 0.19,
+              "meal": "meal-25",
+              "through_leftover": true,
+              "time": "lunch"
+            },
+            {
+              "cost": 4.7,
+              "date": "2026-12-15",
+              "dish": "rice bowl",
+              "from_this_trip": 0.11,
+              "meal": "meal-27",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.93,
+              "date": "2026-12-15",
+              "dish": "tacos",
+              "from_this_trip": 0.55,
+              "meal": "meal-28",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.94,
+              "date": "2026-12-16",
+              "dish": "big salad",
+              "from_this_trip": 1.0,
+              "meal": "meal-30",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.95,
+              "date": "2026-12-17",
+              "dish": "chickpea wrap",
+              "from_this_trip": 0.56,
+              "meal": "meal-31",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.7,
+              "date": "2026-12-17",
+              "dish": "coconut curry",
+              "from_this_trip": 0.71,
+              "meal": "meal-32",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.62,
+              "date": "2026-12-18",
+              "dish": "couscous plate",
+              "from_this_trip": 1.12,
+              "meal": "meal-33",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.88,
+              "date": "2026-12-19",
+              "dish": "eggs in tomato sauce",
+              "from_this_trip": 0.33,
+              "meal": "meal-35",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 3.21,
+              "date": "2026-12-19",
+              "dish": "ramen from scratch",
+              "from_this_trip": 0.08,
+              "meal": "meal-36",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.07,
+              "date": "2026-12-20",
+              "dish": "roast chicken and potatoes",
+              "from_this_trip": 0.56,
+              "meal": "meal-38",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 0.95,
+              "date": "2026-12-28",
+              "dish": "fried rice",
+              "from_this_trip": 0.19,
+              "meal": "meal-82",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.47,
+              "date": "2026-12-29",
+              "dish": "gochujang tofu bowl",
+              "from_this_trip": 0.33,
+              "meal": "meal-83",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.53,
+              "date": "2026-12-29",
+              "dish": "miso udon soup",
+              "from_this_trip": 1.23,
+              "meal": "meal-84",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.52,
+              "date": "2026-12-30",
+              "dish": "noodle stir fry",
+              "from_this_trip": 1.22,
+              "meal": "meal-85",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.57,
+              "date": "2026-12-30",
+              "dish": "pasta marinara",
+              "from_this_trip": 0.33,
+              "meal": "meal-86",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.12,
+              "date": "2027-01-01",
+              "dish": "rice bowl",
+              "from_this_trip": 0.11,
+              "meal": "meal-89",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 5.03,
+              "date": "2027-01-02",
+              "dish": "braised pork belly",
+              "from_this_trip": 0.19,
+              "meal": "meal-92",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 6.89,
+              "date": "2027-01-03",
+              "dish": "miso salmon with sweet potatoes",
+              "from_this_trip": 0.23,
+              "meal": "meal-94",
+              "through_leftover": false,
+              "time": "dinner"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-12-kroger",
+          "date": "2026-12-12",
+          "kind": "weekend",
+          "store": "Kroger",
+          "paid": 32.57,
+          "eaten": 29.18,
+          "eaten_as_leftovers": 7.84,
+          "binned": 0.4,
+          "in_stock": 2.99,
+          "meals_fed": 15,
+          "meals": [
+            {
+              "cost": 3.01,
+              "date": "2026-12-12",
+              "dish": "noodle stir fry",
+              "from_this_trip": 1.25,
+              "meal": "meal-11",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 3.53,
+              "date": "2026-12-12",
+              "dish": "braised pork belly",
+              "from_this_trip": 3.34,
+              "meal": "meal-12",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 3.53,
+              "date": "2026-12-13",
+              "dish": "pasta marinara",
+              "from_this_trip": 3.01,
+              "meal": "meal-13",
+              "through_leftover": true,
+              "time": "lunch"
+            },
+            {
+              "cost": 4.47,
+              "date": "2026-12-13",
+              "dish": "miso salmon with sweet potatoes",
+              "from_this_trip": 4.24,
+              "meal": "meal-14",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 4.2,
+              "date": "2026-12-14",
+              "dish": "pesto pasta",
+              "from_this_trip": 4.0,
+              "meal": "meal-25",
+              "through_leftover": true,
+              "time": "lunch"
+            },
+            {
+              "cost": 4.64,
+              "date": "2026-12-14",
+              "dish": "potato hash",
+              "from_this_trip": 4.64,
+              "meal": "meal-26",
+              "through_leftover": true,
+              "time": "dinner"
+            },
+            {
+              "cost": 4.7,
+              "date": "2026-12-15",
+              "dish": "rice bowl",
+              "from_this_trip": 4.59,
+              "meal": "meal-27",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.93,
+              "date": "2026-12-15",
+              "dish": "tacos",
+              "from_this_trip": 0.6,
+              "meal": "meal-28",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.94,
+              "date": "2026-12-16",
+              "dish": "big salad",
+              "from_this_trip": 1.0,
+              "meal": "meal-30",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.62,
+              "date": "2026-12-18",
+              "dish": "couscous plate",
+              "from_this_trip": 1.0,
+              "meal": "meal-33",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.07,
+              "date": "2026-12-20",
+              "dish": "roast chicken and potatoes",
+              "from_this_trip": 0.4,
+              "meal": "meal-38",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.57,
+              "date": "2026-12-30",
+              "dish": "pasta marinara",
+              "from_this_trip": 0.31,
+              "meal": "meal-86",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.48,
+              "date": "2026-12-31",
+              "dish": "pesto pasta",
+              "from_this_trip": 0.31,
+              "meal": "meal-87",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.16,
+              "date": "2026-12-31",
+              "dish": "potato hash",
+              "from_this_trip": 0.4,
+              "meal": "meal-88",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 5.03,
+              "date": "2027-01-02",
+              "dish": "braised pork belly",
+              "from_this_trip": 0.1,
+              "meal": "meal-92",
+              "through_leftover": false,
+              "time": "dinner"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-15-kroger",
+          "date": "2026-12-15",
+          "kind": "pcsv",
+          "store": "Kroger",
+          "paid": 7.15,
+          "eaten": 5.66,
+          "eaten_as_leftovers": 0.0,
+          "binned": 1.49,
+          "in_stock": 0.0,
+          "meals_fed": 7,
+          "meals": [
+            {
+              "cost": 1.62,
+              "date": "2026-12-16",
+              "dish": "bean quesadilla",
+              "from_this_trip": 0.84,
+              "meal": "meal-29",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.94,
+              "date": "2026-12-16",
+              "dish": "big salad",
+              "from_this_trip": 0.94,
+              "meal": "meal-30",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.95,
+              "date": "2026-12-17",
+              "dish": "chickpea wrap",
+              "from_this_trip": 1.39,
+              "meal": "meal-31",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.7,
+              "date": "2026-12-17",
+              "dish": "coconut curry",
+              "from_this_trip": 0.99,
+              "meal": "meal-32",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.62,
+              "date": "2026-12-18",
+              "dish": "couscous plate",
+              "from_this_trip": 0.5,
+              "meal": "meal-33",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.88,
+              "date": "2026-12-19",
+              "dish": "eggs in tomato sauce",
+              "from_this_trip": 0.5,
+              "meal": "meal-35",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.89,
+              "date": "2026-12-20",
+              "dish": null,
+              "from_this_trip": 0.5,
+              "meal": "meal-69",
+              "through_leftover": false,
+              "time": "lunch"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-19-kroger",
+          "date": "2026-12-19",
+          "kind": "weekend",
+          "store": "Kroger",
+          "paid": 25.91,
+          "eaten": 7.66,
+          "eaten_as_leftovers": 0.0,
+          "binned": 12.86,
+          "in_stock": 5.39,
+          "meals_fed": 10,
+          "meals": [
+            {
+              "cost": 1.88,
+              "date": "2026-12-19",
+              "dish": "eggs in tomato sauce",
+              "from_this_trip": 1.05,
+              "meal": "meal-35",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 3.21,
+              "date": "2026-12-19",
+              "dish": "ramen from scratch",
+              "from_this_trip": 3.13,
+              "meal": "meal-36",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.89,
+              "date": "2026-12-20",
+              "dish": null,
+              "from_this_trip": 1.11,
+              "meal": "meal-69",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.07,
+              "date": "2026-12-20",
+              "dish": "roast chicken and potatoes",
+              "from_this_trip": 1.11,
+              "meal": "meal-38",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.26,
+              "date": "2026-12-28",
+              "dish": "eggs on toast",
+              "from_this_trip": 0.21,
+              "meal": "meal-81",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 0.95,
+              "date": "2026-12-28",
+              "dish": "fried rice",
+              "from_this_trip": 0.21,
+              "meal": "meal-82",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.47,
+              "date": "2026-12-29",
+              "dish": "gochujang tofu bowl",
+              "from_this_trip": 0.21,
+              "meal": "meal-83",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.16,
+              "date": "2026-12-31",
+              "dish": "potato hash",
+              "from_this_trip": 0.21,
+              "meal": "meal-88",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.12,
+              "date": "2027-01-01",
+              "dish": "rice bowl",
+              "from_this_trip": 0.21,
+              "meal": "meal-89",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 6.07,
+              "date": "2027-01-02",
+              "dish": "tacos",
+              "from_this_trip": 0.21,
+              "meal": "meal-91",
+              "through_leftover": false,
+              "time": "lunch"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-26-kroger",
+          "date": "2026-12-26",
+          "kind": "weekend",
+          "store": "Kroger",
+          "paid": 7.28,
+          "eaten": 3.79,
+          "eaten_as_leftovers": 0.0,
+          "binned": 3.49,
+          "in_stock": 0.0,
+          "meals_fed": 6,
+          "meals": [
+            {
+              "cost": 1.26,
+              "date": "2026-12-28",
+              "dish": "eggs on toast",
+              "from_this_trip": 1.05,
+              "meal": "meal-81",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 0.95,
+              "date": "2026-12-28",
+              "dish": "fried rice",
+              "from_this_trip": 0.55,
+              "meal": "meal-82",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 1.57,
+              "date": "2026-12-30",
+              "dish": "pasta marinara",
+              "from_this_trip": 0.55,
+              "meal": "meal-86",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.48,
+              "date": "2026-12-31",
+              "dish": "pesto pasta",
+              "from_this_trip": 0.55,
+              "meal": "meal-87",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.16,
+              "date": "2026-12-31",
+              "dish": "potato hash",
+              "from_this_trip": 0.55,
+              "meal": "meal-88",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.12,
+              "date": "2027-01-01",
+              "dish": "rice bowl",
+              "from_this_trip": 0.55,
+              "meal": "meal-89",
+              "through_leftover": false,
+              "time": "lunch"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2026-12-29-whole-foods",
+          "date": "2026-12-29",
+          "kind": "pcsv",
+          "store": "Whole Foods",
+          "paid": 9.27,
+          "eaten": 6.78,
+          "eaten_as_leftovers": 0.0,
+          "binned": 0.0,
+          "in_stock": 2.5,
+          "meals_fed": 6,
+          "meals": [
+            {
+              "cost": 1.47,
+              "date": "2026-12-29",
+              "dish": "gochujang tofu bowl",
+              "from_this_trip": 0.93,
+              "meal": "meal-83",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.53,
+              "date": "2026-12-29",
+              "dish": "miso udon soup",
+              "from_this_trip": 1.3,
+              "meal": "meal-84",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.52,
+              "date": "2026-12-30",
+              "dish": "noodle stir fry",
+              "from_this_trip": 1.3,
+              "meal": "meal-85",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 1.57,
+              "date": "2026-12-30",
+              "dish": "pasta marinara",
+              "from_this_trip": 0.37,
+              "meal": "meal-86",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.48,
+              "date": "2026-12-31",
+              "dish": "pesto pasta",
+              "from_this_trip": 1.62,
+              "meal": "meal-87",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 2.12,
+              "date": "2027-01-01",
+              "dish": "rice bowl",
+              "from_this_trip": 1.25,
+              "meal": "meal-89",
+              "through_leftover": false,
+              "time": "lunch"
+            }
+          ]
+        },
+        {
+          "trip": "trip-2027-01-02-whole-foods",
+          "date": "2027-01-02",
+          "kind": "weekend",
+          "store": "Whole Foods",
+          "paid": 40.02,
+          "eaten": 20.09,
+          "eaten_as_leftovers": 0.0,
+          "binned": 0.0,
+          "in_stock": 19.93,
+          "meals_fed": 4,
+          "meals": [
+            {
+              "cost": 6.07,
+              "date": "2027-01-02",
+              "dish": "tacos",
+              "from_this_trip": 5.86,
+              "meal": "meal-91",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 5.03,
+              "date": "2027-01-02",
+              "dish": "braised pork belly",
+              "from_this_trip": 4.74,
+              "meal": "meal-92",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.84,
+              "date": "2027-01-03",
+              "dish": "bean quesadilla",
+              "from_this_trip": 2.84,
+              "meal": "meal-93",
+              "through_leftover": false,
+              "time": "lunch"
+            },
+            {
+              "cost": 6.89,
+              "date": "2027-01-03",
+              "dish": "miso salmon with sweet potatoes",
+              "from_this_trip": 6.65,
+              "meal": "meal-94",
+              "through_leftover": false,
+              "time": "dinner"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question": "Cancel a meal",
+      "file": "queries/4-cancel-a-meal.cypher",
+      "params": {
+        "meal": "meal-121"
+      },
+      "cypher": "// 4. Cancel a meal.\n// What one planned meal holds: for each need of its dish (a named\n// ingredient, or any ingredient of a slot), the lots in stock and in date on\n// the meal's day that could fill it, and how many other planned meals need\n// that ingredient by name before the lot's use-by. A lot due within a week\n// of the meal that no other planned meal names (`use_sooner`) needs another\n// use once this meal is cancelled.\n// The demo cancels the meal inside a transaction it rolls back, and answers\n// the PCSV list before and after beside these rows: the purchases that drop\n// off, any that come on, and the dollars saved.\n//\n// Parameters:\n//   $meal  a planned meal id, like \"meal-121\"\n//\n// relate query --database data/pvsc.rl --read-only --param 'meal=\"meal-121\"' < queries/4-cancel-a-meal.cypher\nMATCH (m:Meal {id: $meal, status: 'planned'})-[:OF_DISH]->(d:Dish)-[n:NEEDS]->(x)\nOPTIONAL CALL (m, n, x) {\n  MATCH (l:Lot)-[:IS|OF|PROVIDES*1..2]->(i:Ingredient)\n  WHERE l.servings_left > 0 AND l.use_by >= m.date\n    AND CASE WHEN x:Slot THEN coalesce(l.slot, i.slot) = n.slot ELSE i = x END\n  WITH l, i,\n       COUNT { MATCH (o:Meal {status: 'planned'})-[:OF_DISH]->(:Dish)-[:NEEDS]->(i)\n               WHERE o <> m AND o.date <= l.use_by } AS other_meals\n  ORDER BY l.use_by, l.id\n  RETURN collect({lot: l.id, ingredient: coalesce(l.name, i.name), use_by: toString(l.use_by),\n                  servings_left: l.servings_left, other_planned_meals: other_meals,\n                  use_sooner: other_meals = 0 AND l.use_by < m.date + duration({days: 7})}) AS stock\n}\nRETURN m.id AS meal, toString(m.date) AS date, m.time AS time, d.name AS dish, n.slot AS slot,\n       CASE WHEN x:Slot THEN 'any ' + n.slot ELSE x.name END AS need,\n       n.servings AS servings_per_person, stock\nORDER BY slot, need\n",
+      "rows": [
+        {
+          "meal": "meal-121",
+          "date": "2027-01-08",
+          "time": "lunch",
+          "dish": "miso udon soup",
+          "slot": "carb",
+          "need": "udon noodles",
+          "servings_per_person": 1.0,
+          "stock": []
+        },
+        {
+          "meal": "meal-121",
+          "date": "2027-01-08",
+          "time": "lunch",
+          "dish": "miso udon soup",
+          "slot": "protein",
+          "need": "firm tofu",
+          "servings_per_person": 1.0,
+          "stock": []
+        },
+        {
+          "meal": "meal-121",
+          "date": "2027-01-08",
+          "time": "lunch",
+          "dish": "miso udon soup",
+          "slot": "sauce",
+          "need": "white miso",
+          "servings_per_person": 1.0,
+          "stock": [
+            {
+              "ingredient": "white miso",
+              "lot": "lot-19",
+              "other_planned_meals": 0,
+              "servings_left": 26.0,
+              "use_by": "2027-12-08",
+              "use_sooner": false
+            }
+          ]
+        },
+        {
+          "meal": "meal-121",
+          "date": "2027-01-08",
+          "time": "lunch",
+          "dish": "miso udon soup",
+          "slot": "vegetable",
+          "need": "green onions",
+          "servings_per_person": 1.0,
+          "stock": []
+        }
+      ],
+      "list": {
+        "trip": "2027-01-05",
+        "dropped": [
+          {
+            "ingredient": "green onions",
+            "packs_before": 2,
+            "packs_after": 0,
+            "dollars": 1.98
+          }
+        ],
+        "added": [
+          {
+            "ingredient": "carrots",
+            "packs_before": 1,
+            "packs_after": 0,
+            "dollars": 1.69
+          }
+        ],
+        "saved": 0.29,
+        "before": {
+          "basis": "planned",
+          "total": 16.54,
+          "message": "5 lines cover the planned meals before the next trip on 2027-01-09.",
+          "lines": [
+            {
+              "ingredient": "eggs",
+              "packs": 1,
+              "cost": 3.29
+            },
+            {
+              "ingredient": "firm tofu",
+              "packs": 1,
+              "cost": 2.29
+            },
+            {
+              "ingredient": "sourdough bread",
+              "packs": 1,
+              "cost": 3.99
+            },
+            {
+              "ingredient": "udon noodles",
+              "packs": 1,
+              "cost": 4.99
+            },
+            {
+              "ingredient": "green onions",
+              "packs": 2,
+              "cost": 1.98
+            }
+          ]
+        },
+        "after": {
+          "basis": "planned",
+          "total": 16.25,
+          "message": "5 lines cover the planned meals before the next trip on 2027-01-09.",
+          "lines": [
+            {
+              "ingredient": "eggs",
+              "packs": 1,
+              "cost": 3.29
+            },
+            {
+              "ingredient": "firm tofu",
+              "packs": 1,
+              "cost": 2.29
+            },
+            {
+              "ingredient": "sourdough bread",
+              "packs": 1,
+              "cost": 3.99
+            },
+            {
+              "ingredient": "udon noodles",
+              "packs": 1,
+              "cost": 4.99
+            },
+            {
+              "ingredient": "carrots",
+              "packs": 1,
+              "cost": 1.69
+            }
+          ]
+        }
+      },
+      "rolled_back": true
+    },
+    {
+      "question": "Why this suggestion",
+      "file": "queries/5-why-this-suggestion.cypher",
+      "params": {
+        "lots": [
+          "lot-61",
+          "lot-55",
+          "lot-51",
+          "lot-58",
+          "lot-43"
+        ]
+      },
+      "cypher": "// 5. Why this suggestion.\n// The path behind one meal `pvsc suggest` offered: its lots in use-by\n// order, what each leftover was made from (down its MADE_FROM chain to the\n// bought ingredients), and from the lot due first the shortest walk over\n// strong PAIRS_WITH links to each other ingredient of the meal, staying\n// inside the meal. A null path means no chain of strong links joins them.\n//\n// Parameters:\n//   $lots  the lot ids of one suggested meal, like [\"lot-61\",\"lot-55\",\"lot-51\",\"lot-58\",\"lot-43\"]\n//\n// relate query --database data/pvsc.rl --read-only --param 'lots=[\"lot-61\",\"lot-55\",\"lot-51\",\"lot-58\",\"lot-43\"]' < queries/5-why-this-suggestion.cypher\nMATCH (l:Lot)-[:IS|OF|PROVIDES*1..2]->(i:Ingredient)\nWHERE l.id IN $lots\nWITH l, i ORDER BY l.use_by, l.id\nWITH collect(l) AS lots, collect(i) AS ingredients\nWITH lots, ingredients, [x IN ingredients | x.name] AS names\nUNWIND range(0, size(lots) - 1) AS k\nWITH lots[k] AS l, ingredients[k] AS i, ingredients[0] AS first, lots[0] AS due_first, names\nOPTIONAL MATCH p = SHORTEST 1 (first) (()-[:PAIRS_WITH]-(n:Ingredient WHERE n.name IN names))+ (i)\nRETURN l.id AS lot, coalesce(l.name, i.name) AS name, i.name AS ingredient, coalesce(l.slot, i.slot) AS slot,\n       toString(l.use_by) AS use_by, l.kind AS kind,\n       [(l)-[:MADE_FROM*1..]->(:Lot)-[:IS]->(:Product)-[:OF]->(b:Ingredient) | b.name] AS made_from,\n       due_first.id AS due_first,\n       CASE WHEN i = first THEN [first.name] ELSE [x IN nodes(p) | x.name] END AS path,\n       [r IN relationships(p) | r.score] AS scores\nORDER BY use_by, lot\n",
+      "rows": [
+        {
+          "lot": "lot-51",
+          "name": "pesto",
+          "ingredient": "pesto",
+          "slot": "sauce",
+          "use_by": "2027-01-05",
+          "kind": "bought",
+          "made_from": [],
+          "due_first": "lot-51",
+          "path": [
+            "pesto"
+          ],
+          "scores": null
+        },
+        {
+          "lot": "lot-58",
+          "name": "broccoli",
+          "ingredient": "broccoli",
+          "slot": "vegetable",
+          "use_by": "2027-01-07",
+          "kind": "bought",
+          "made_from": [],
+          "due_first": "lot-51",
+          "path": [
+            "pesto",
+            "broccoli"
+          ],
+          "scores": [
+            0.1823
+          ]
+        },
+        {
+          "lot": "lot-61",
+          "name": "miso salmon with sweet potatoes leftovers",
+          "ingredient": "salmon fillets",
+          "slot": "protein",
+          "use_by": "2027-01-07",
+          "kind": "leftover",
+          "made_from": [
+            "salmon fillets",
+            "sweet potatoes"
+          ],
+          "due_first": "lot-51",
+          "path": [
+            "pesto",
+            "salmon fillets"
+          ],
+          "scores": [
+            0.1952
+          ]
+        },
+        {
+          "lot": "lot-55",
+          "name": "flour tortillas",
+          "ingredient": "flour tortillas",
+          "slot": "carb",
+          "use_by": "2027-01-16",
+          "kind": "bought",
+          "made_from": [],
+          "due_first": "lot-51",
+          "path": [
+            "pesto",
+            "flour tortillas"
+          ],
+          "scores": [
+            0.2446
+          ]
+        },
+        {
+          "lot": "lot-43",
+          "name": "garlic",
+          "ingredient": "garlic",
+          "slot": "seasoning",
+          "use_by": "2027-02-17",
+          "kind": "bought",
+          "made_from": [],
+          "due_first": "lot-51",
+          "path": [
+            "pesto",
+            "broccoli",
+            "garlic"
+          ],
+          "scores": [
+            0.1823,
+            0.2518
+          ]
+        }
+      ],
+      "suggestion": {
+        "protein": {
+          "days_left": 3,
+          "ingredient": "salmon fillets",
+          "leftover": "miso salmon with sweet potatoes leftovers",
+          "lift": -0.21,
+          "lot": "lot-61",
+          "use_by": "2027-01-07",
+          "servings_left": 1.0
+        },
+        "carb": {
+          "days_left": 12,
+          "ingredient": "flour tortillas",
+          "leftover": null,
+          "lift": 0.015,
+          "lot": "lot-55",
+          "use_by": "2027-01-16",
+          "servings_left": 3.0
+        },
+        "vegetable": {
+          "days_left": 3,
+          "ingredient": "broccoli",
+          "leftover": null,
+          "lift": -0.208,
+          "lot": "lot-58",
+          "prep": "sauteed",
+          "servings_left": 1.0,
+          "use_by": "2027-01-07"
+        },
+        "sauce": {
+          "days_left": 1,
+          "ingredient": "pesto",
+          "leftover": null,
+          "lift": -0.135,
+          "lot": "lot-51",
+          "use_by": "2027-01-05",
+          "servings_left": 2.0
+        },
+        "dish": null,
+        "seasoning": {
+          "lot": "lot-43",
+          "ingredient": "garlic",
+          "use_by": "2027-02-17",
+          "pairing": 0.2518
+        },
+        "minutes": 8,
+        "days_left": 1,
+        "pairing": 0.10368333333333334,
+        "liking": -0.1345,
+        "score": 0.3045624957264957,
+        "why": {
+          "due_first": {
+            "slot": "sauce",
+            "lot": "lot-51",
+            "ingredient": "pesto",
+            "use_by": "2027-01-05",
+            "days_left": 1
+          },
+          "links": [
+            {
+              "a": "salmon fillets",
+              "b": "pesto",
+              "label": "very high (>=p90)",
+              "score": 0.1952
+            },
+            {
+              "a": "flour tortillas",
+              "b": "pesto",
+              "label": "very high (>=p90)",
+              "score": 0.2446
+            },
+            {
+              "a": "broccoli",
+              "b": "pesto",
+              "label": "high",
+              "score": 0.1823
+            }
+          ],
+          "unlinked": [
+            [
+              "salmon fillets",
+              "flour tortillas"
+            ],
+            [
+              "salmon fillets",
+              "broccoli"
+            ],
+            [
+              "flour tortillas",
+              "broccoli"
+            ]
+          ],
+          "rotation_yielded": []
+        }
+      }
+    }
+  ],
+  "aggregates": "waste per week and liking per ingredient are plain aggregates (`pvsc log`, `pvsc likes`), not graph questions",
+  "expiring": [
+    {
+      "lot": "lot-51",
+      "name": "pesto",
+      "location": "Fridge",
+      "servings_left": 2.0,
+      "use_by": "2027-01-05",
+      "days_left": 1
+    },
+    {
+      "lot": "lot-60",
+      "name": "braised pork",
+      "location": "Fridge",
+      "servings_left": 2.0,
+      "use_by": "2027-01-06",
+      "days_left": 2
+    }
+  ]
+}

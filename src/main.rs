@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest};
+use pvsc::{Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -53,17 +53,21 @@ fn with_store<T>(req: &CommandRequest, f: impl FnOnce(&mut Store) -> pvsc::Resul
 }
 
 impl<T: Into<Json>> Stored<T> {
-    /// The value as the envelope's result, with `expiring` beside its fields.
-    fn output(self) -> CommandOutput {
+    /// The value with `expiring` beside its fields.
+    fn result(self) -> Json {
         let expiring = Json::Array(self.expiring.into_iter().map(Json::Object).collect());
-        let result = match self.value.into() {
+        match self.value.into() {
             Json::Object(mut map) => {
                 map.insert("expiring".into(), expiring);
                 Json::Object(map)
             }
             other => json!({"value": other, "expiring": expiring}),
-        };
-        CommandOutput::new(result)
+        }
+    }
+
+    /// The value as the envelope's result, with `expiring` beside its fields.
+    fn output(self) -> CommandOutput {
+        CommandOutput::new(self.result())
     }
 }
 
@@ -769,6 +773,74 @@ fn simulate_command() -> Command {
     })
 }
 
+/// Build the demo store at `path` from nothing: the two-trip run there, the
+/// one-trip run in memory. `expiring` is read on the demo's own day.
+fn run_demo(path: &str) -> pvsc::Result<Stored<Json>> {
+    let file = std::path::Path::new(path);
+    if path != ":memory:" && (file.extension().is_none_or(|e| e != "rl") || file.is_dir()) {
+        return Err(pvsc::Error::invalid(
+            format!("the demo rebuilds its store from nothing, and {path} is not a .rl file"),
+            "Pass --db=<path>.rl, like --db=data/pvsc.rl (the default).",
+        ));
+    }
+    if file.is_file() {
+        std::fs::remove_file(file)?;
+    }
+    let mut store = Store::open(path)?;
+    let mut one = Store::open(":memory:")?;
+    let out = demo::demo(&mut store, &mut one).and_then(|value| {
+        let today = value["today"].as_str().unwrap_or_default().to_string();
+        Ok(Stored { expiring: kitchen::expiring(&mut store, &today)?, value })
+    });
+    let closed = store.close().and(one.close());
+    let value = out?;
+    closed?;
+    Ok(value)
+}
+
+fn demo_command() -> Command {
+    Command::new(
+        "demo",
+        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars; plan the next week; then answer the graph questions (follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion), each with its Cypher from queries/. --out also writes the answer to a file.",
+    )
+    .usage("pvsc demo [--db=<path.rl>] [--out=<file.json>]")
+    .handler(|req| async move {
+        let path = db_path(&req);
+        let built = run_demo(&path).map_err(fail)?;
+        let result = built.result();
+        if let Some(out) = req.flag("out") {
+            let write = || -> std::io::Result<()> {
+                if let Some(dir) = std::path::Path::new(out).parent().filter(|d| !d.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(out, serde_json::to_string_pretty(&result).unwrap_or_default() + "\n")
+            };
+            write().map_err(|e| fail(e.into()))?;
+        }
+        let today = result["today"].clone();
+        Ok(CommandOutput::new(result.clone())
+            .next_action(
+                NextAction::new("pvsc kitchen --date=<date> --db=<path>", "The kitchen on the demo's day")
+                    .with_param("date", ActionParam::new().value(today.clone()))
+                    .with_param("path", ActionParam::new().value(path.as_str())),
+            )
+            .next_action(
+                NextAction::new("pvsc suggest --date=<date> --db=<path>", "The next meal from what is in stock")
+                    .with_param("date", ActionParam::new().value(today))
+                    .with_param("path", ActionParam::new().value(path.as_str())),
+            )
+            .next_action(
+                NextAction::new("pvsc log --db=<path>", "Spending by week over the simulated weeks")
+                    .with_param("path", ActionParam::new().value(path.as_str())),
+            )
+            .next_action(
+                NextAction::new("relate query --database <path> --read-only < <query>", "Ask a graph question yourself, read-only")
+                    .with_param("path", ActionParam::new().value(path.as_str()))
+                    .with_param("query", ActionParam::new().value(demo::FOLLOW_THE_DOLLAR.file)),
+            ))
+    })
+}
+
 fn pairings_command() -> Command {
     Command::new("pairings", "Ingredient pairings scored by the Epicure MCP").subcommand(
         Command::new(
@@ -826,6 +898,7 @@ fn cli() -> AgentCli {
         .command(bored_command())
         .command(likes_command())
         .command(simulate_command())
+        .command(demo_command())
         .skill()
 }
 
@@ -857,7 +930,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\"", "\"simulate\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\"", "\"simulate\"", "\"demo\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -1031,6 +1104,32 @@ mod tests {
         ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db.as_str()]).await;
         let run = cli().run(["pvsc", "simulate", "--start=2026-12-07", "--weeks=1", db.as_str()]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE, "a store with a kitchen is refused");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn demo_rebuilds_only_a_rl_file_and_writes_its_answer() {
+        let dir = std::env::temp_dir().join(format!("pvsc-demo-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = cli().run(["pvsc", "demo", &format!("--db={}", dir.display())]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE, "a directory is not rebuilt");
+        let notes = dir.join("notes.txt");
+        std::fs::write(&notes, "keep").unwrap();
+        let run = cli().run(["pvsc", "demo", &format!("--db={}", notes.display())]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE, "nor a file that is not .rl");
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), "keep");
+
+        let (db, out) = (dir.join("demo.rl"), dir.join("out/demo.json"));
+        std::fs::write(&db, "not a store").unwrap();
+        let run = cli().run(["pvsc", "demo", &format!("--db={}", db.display()), &format!("--out={}", out.display())]).await;
+        let Envelope::Success(demo) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(demo.result["today"], "2027-01-04");
+        assert!(demo.result["expiring"].is_array());
+        assert!(demo.next_actions.iter().any(|a| a.command.starts_with("relate query")));
+        let written: Json = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+        assert_eq!(written, demo.result, "--out writes the answer");
+        let status = ok(&["pvsc", "status", &format!("--db={}", db.display())]).await;
+        assert!(status["labels"].to_string().contains("\"Trip\""), "the old file was replaced by the demo store");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

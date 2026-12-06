@@ -63,6 +63,8 @@ The questions a table would not answer easily, all run by the demo with their Cy
 
 Waste per week and liking per ingredient are plain aggregates; the README says so rather than calling them graph questions.
 
+How the demo asks them (built 2026-12-06): each question's Cypher is one file in `queries/` with its parameters at the top; the binary includes the files, so the demo and `relate query --read-only < queries/<file>` run the same text. The questions are asked on the Monday after the four simulated weeks (2027-01-04), after the demo plans that week in the cycle's next mode, so the kitchen holds stock and a plan. Use it up names the purchase that fills the first missing slot (protein, carb, vegetable, sauce), best paired then cheapest, and says whether it completes the meal. Follow the dollar carries a trip's dollars down each leftover chain by the share each `MADE_FROM` took, so eaten + binned + in stock = paid per trip. Cancel a meal takes the first planned dish in the next trip's window whose cancel drops a purchase; the Cypher shows the stock the meal holds, and the list before and after comes from `shop::cancel_with_list` inside a Relate transaction that is rolled back (`Store::rolled_back`), so the committed store keeps the meal planned. Why this suggestion runs `suggest` and walks the shortest strong-link path from its lot due first to each other ingredient, inside the meal. Measured on 2026-12-06: the store is 536,576 bytes; two runs give the same nodes, links and properties and the same `docs/demo-output.json`, while the `.rl` bytes differ in 186 places (Relate's own bookkeeping).
+
 ## Store mode
 
 A single-file `.rl` bundle, `data/pvsc.rl`, committed to the repo.
@@ -125,7 +127,7 @@ One task per commit, its task id in the message, `echtpy ingest` after each comm
 | 10 | Trip 2, the weekend list: the three questions, one fun dish, overlap only when a purchase serves the fun dish and a later planned meal (done) | task_4cd0b658, task_7db395b5, task_2da7ada2, task_6f72c4b4 |
 | 11 | Ratings, dislikes, bored-of; shrunk liking feeds `suggest` (done) | task_fbfa6651 |
 | 12 | Simulator: empty kitchen, clock, 1 to 3 meals a day, week modes, the matched one-trip run (done) | task_70cc9e44, task_73370291, task_81812200, task_354eaeca, task_6f72c4b4 |
-| 13 | `pvsc demo`, the graph questions, the committed `data/pvsc.rl`, README (store mode and why, what AI wrote, third-party tools, what is simulated or estimated); the explainer page regenerated from the demo's output | all of the above |
+| 13 | `pvsc demo`, the graph questions, the committed `data/pvsc.rl`, README (store mode and why, what AI wrote, third-party tools, what is simulated or estimated); `docs/demo-output.json` for regenerating the explainer page later (done) | all of the above |
 | 14 | `pvsc prices refresh` from the Kroger API (Certification host for now); cut first | task_c055f58d |
 | 15 | Reviews: GPT Astra (Codex) and Gemini 4 Neon (agy, plan mode) on the build; one Claude review of the final diff | task_1634fb3e |
 

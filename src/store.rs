@@ -98,6 +98,15 @@ impl Store {
         Ok(())
     }
 
+    /// Run `f` inside a transaction and roll it back, whatever `f` answers:
+    /// a "what if" that leaves the store as it was.
+    pub fn rolled_back<T>(&mut self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+        self.conn.begin()?;
+        let out = f(self);
+        self.conn.rollback()?;
+        out
+    }
+
     /// The first row's first column, or `Null` when there is no row.
     pub fn scalar(&mut self, cypher: &str, params: Json) -> Result<Json> {
         let rows = self.rows(cypher, params)?;
@@ -192,6 +201,22 @@ mod tests {
             .rows("RETURN $a AS a, $b AS b, $c AS c, $d AS d", json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}}))
             .unwrap();
         assert_eq!(json!(row[0]), json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}}));
+    }
+
+    #[test]
+    fn a_rolled_back_transaction_writes_nothing() {
+        let mut store = Store::open(":memory:").unwrap();
+        let seen = store
+            .rolled_back(|s| {
+                s.run("CREATE (:Location {name: 'Shelf'})", Json::Null)?;
+                s.scalar("MATCH (l:Location {name: 'Shelf'}) RETURN count(l)", Json::Null)
+            })
+            .unwrap();
+        assert_eq!(seen, json!(1), "the transaction sees its own write");
+        assert_eq!(store.scalar("MATCH (l:Location {name: 'Shelf'}) RETURN count(l)", Json::Null).unwrap(), json!(0));
+        let err = store.rolled_back(|s| s.run("CREATE (:Location {name: 'Fridge'})", Json::Null));
+        assert_eq!(err.unwrap_err().code(), "STORE_ERROR", "a failing write still rolls back");
+        store.run("CREATE (:Location {name: 'Shelf'})", Json::Null).unwrap();
     }
 
     #[test]
