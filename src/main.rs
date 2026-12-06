@@ -569,6 +569,52 @@ fn shop_command() -> Command {
             Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")))
         }),
     )
+    .subcommand(
+        Command::new(
+            "weekend",
+            "Trip 2, the weekend list for a trip on --date (today when absent). It first answers the weekend's three questions and writes the plan they give (a rerun changes nothing more): what is on (on each --busy weekend day, comma-separated sat,sun, else the profile's busy days, a planned high-effort meal becomes an everyday dish), the one meal to look forward to (--fun=<dish>, planned on a free weekend day unless it already is: a free time first, dinner first, else in place of a planned home meal, high effort first; without --fun, the first high-effort meal already planned on a free day), and what must be used up (lots due before the next trip, with the planned meals that take them). Then the list, built as trip 1's over every planned meal from --date to the first shop day after Sunday, never for the fun dish alone: overlap names the lines that feed the fun dish and a planned meal after it, fun_only the ones that feed it alone, and a warning comes when nothing is planned after it. --store and --buy as for pcsv; --buy marks the trip weekend.",
+        )
+        .usage("pvsc shop weekend [--date=<YYYY-MM-DD>] [--busy=<days>] [--fun=<dish>] [--store=<store>] [--buy] [--db=<path>]")
+        .handler(|req| async move {
+            let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
+            let (busy, fun) = (req.flag("busy"), req.flag("fun"));
+            let buy = req.flag_on("buy")?;
+            let list = with_store(&req, |s| {
+                let day = kitchen::date_or_today(s, date.as_deref())?;
+                shop::weekend(s, &day, busy, fun, shop, buy)
+            })
+            .map_err(|e| e.next_action(NextAction::new("pvsc dishes --effort=high", "List the weekend dishes")))?;
+            let v = &list.value;
+            let (day, store) = (v["trip"]["date"].clone(), v["trip"]["store"].clone());
+            let (empty, bought, no_fun, alone) = (v["empty"] == true, !v["bought"].is_null(), v["fun"].is_null(), !v["warning"].is_null());
+            let (trip, next_week) = (v["trip"]["id"].clone(), v["weekend"]["next_week"].clone());
+            let mut out = list.output();
+            if bought {
+                out = out
+                    .next_action(NextAction::new("pvsc trip <trip>", "See the trip and its total").with_param("trip", ActionParam::new().value(trip)))
+                    .next_action(NextAction::new("pvsc kitchen", "List the kitchen"));
+            } else if !empty {
+                out = out.next_action(
+                    NextAction::new("pvsc shop weekend --buy --date=<date> --store=<store>", "Buy this list")
+                        .with_param("date", ActionParam::new().value(day))
+                        .with_param("store", ActionParam::new().value(store)),
+                );
+            }
+            if no_fun {
+                out = out.next_action(
+                    NextAction::new("pvsc shop weekend --fun=<dish>", "Plan one meal to look forward to")
+                        .with_param("dish", ActionParam::new().required(true).description("A dish from `pvsc dishes --effort=high`")),
+                );
+            }
+            if alone {
+                out = out.next_action(
+                    NextAction::new("pvsc plan week --date=<date>", "Plan the days after the weekend, so the list also covers them")
+                        .with_param("date", ActionParam::new().value(next_week)),
+                );
+            }
+            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")))
+        }),
+    )
 }
 
 fn log_command() -> Command {
@@ -668,7 +714,7 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\""] {
+        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\""] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -760,6 +806,29 @@ mod tests {
         assert_eq!(after["empty"], true, "{after}");
         let run = cli().run(["pvsc", "shop", "pcsv", "--store=aldi", db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn shop_weekend_plans_the_fun_dish_and_buys_a_weekend_trip() {
+        let dir = std::env::temp_dir().join(format!("pvsc-weekend-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-14", db]).await;
+        let list = ok(&["pvsc", "shop", "weekend", "--date=2026-12-12", "--busy=sun", "--fun=ramen from scratch", db]).await;
+        assert_eq!(list["fun"]["date"], "2026-12-12", "Sunday is busy");
+        assert_eq!(list["trip"]["kind"], "weekend");
+        assert!(!list["overlap"].as_array().unwrap().is_empty());
+        assert_eq!(list["expiring"], json!([]));
+        assert_eq!(list["weekend"]["next_week"], "2026-12-14");
+        let bought = ok(&["pvsc", "shop", "weekend", "--buy", "--date=2026-12-12", "--busy=sun", db]).await;
+        assert_eq!(bought["fun"]["dish"], "ramen from scratch", "already planned");
+        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        let run = cli().run(["pvsc", "shop", "weekend", "--busy=mon", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
+        let run = cli().run(["pvsc", "shop", "weekend", "--fun=lasagne", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

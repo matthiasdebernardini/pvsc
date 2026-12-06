@@ -169,7 +169,7 @@ fn week_meals(store: &mut Store, start: &str) -> Result<Vec<Row>> {
 
 /// The dishes of one effort the profile allows (diet, dislikes, and for low
 /// effort the profile's minutes), least planned first, then least recent.
-fn dishes_for(store: &mut Store, effort: &str, max: i64, excluded: &[String]) -> Result<Vec<String>> {
+pub fn dishes_for(store: &mut Store, effort: &str, max: i64, excluded: &[String]) -> Result<Vec<String>> {
     let rows = store.rows(
         "MATCH (d:Dish {effort: $effort}) WHERE ($effort = 'high' OR d.minutes <= $max)
            AND NOT EXISTS { MATCH (d)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN $excluded }
