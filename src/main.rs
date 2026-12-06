@@ -2,11 +2,11 @@
 //! Every command answers one JSON envelope with `next_actions`.
 
 use agcli::{
-    AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction,
+    ActionParam, AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction,
     StreamEvent,
 };
 use pvsc::store::DEFAULT_DB;
-use pvsc::{Store, catalog, pairings};
+use pvsc::{Store, catalog, kitchen, pairings};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -75,6 +75,8 @@ fn catalog_command() -> Command {
             let mut out = rows_output(rows);
             if empty {
                 out = out.next_action(NextAction::new("pvsc catalog load", "Load the catalogue and pairings into the store"));
+            } else {
+                out = out.next_action(add_action(None));
             }
             Ok(out)
         })
@@ -92,9 +94,89 @@ fn catalog_command() -> Command {
                         Ok((counts, paired))
                     })?;
                     Ok(CommandOutput::new(json!({"catalog": counts, "pairings": paired}))
-                        .next_action(NextAction::new("pvsc catalog", "List the catalogue")))
+                        .next_action(NextAction::new("pvsc catalog", "List the catalogue"))
+                        .next_action(add_action(None)))
                 }),
         )
+}
+
+fn add_action(ingredient: Option<&str>) -> NextAction {
+    let param = match ingredient {
+        Some(name) => ActionParam::new().value(name),
+        None => ActionParam::new().required(true).description("An ingredient name from `pvsc catalog`"),
+    };
+    NextAction::new("pvsc kitchen add <ingredient> [--qty=<units>]", "Put a lot of an ingredient in the kitchen")
+        .with_param("ingredient", param)
+}
+
+fn use_action(lot: Option<&Json>) -> NextAction {
+    let param = match lot {
+        Some(id) => ActionParam::new().value(id.clone()),
+        None => ActionParam::new().required(true).description("A lot id from `pvsc kitchen`"),
+    };
+    NextAction::new("pvsc kitchen use <lot> [--servings=<n>]", "Take servings out of a lot").with_param("lot", param)
+}
+
+fn kitchen_command() -> Command {
+    Command::new("kitchen", "List what is in the kitchen: every lot with servings left, by location and use-by date")
+        .usage("pvsc kitchen [--location=<location>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+        .handler(|req| async move {
+            let location = req.flag("location").map(str::to_string);
+            let date = req.flag("date").map(str::to_string);
+            let rows = with_store(&req, |s| {
+                let today = kitchen::date_or_today(s, date.as_deref())?;
+                kitchen::list(s, &today, location.as_deref())
+            })?;
+            Ok(rows_output(rows)
+                .next_action(NextAction::new("pvsc soon", "What to eat soon, oldest use-by first"))
+                .next_action(add_action(None)))
+        })
+        .subcommand(
+            Command::new("add", "Put a lot in the kitchen: Kroger by default, kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there")
+                .usage("pvsc kitchen add <ingredient> [--qty=<units>] [--store=<store>] [--location=<location>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+                .handler(|req| async move {
+                    let qty = req.flag_parse::<f64>("qty")?;
+                    let ingredient = req.require_arg(0, "ingredient")?.to_string();
+                    let (store, location, date) = (req.flag("store"), req.flag("location"), req.flag("date"));
+                    let lot = with_store(&req, |s| {
+                        kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date })
+                    })?;
+                    let id = lot.get("lot").cloned();
+                    Ok(CommandOutput::new(Json::Object(lot))
+                        .next_action(NextAction::new("pvsc kitchen", "List the kitchen"))
+                        .next_action(use_action(id.as_ref())))
+                }),
+        )
+        .subcommand(
+            Command::new("use", "Take servings out of a lot (one when --servings is absent)")
+                .usage("pvsc kitchen use <lot> [--servings=<n>] [--db=<path>]")
+                .handler(|req| async move {
+                    let servings = req.flag_parse::<f64>("servings")?;
+                    let id = req.require_arg(0, "lot")?.to_string();
+                    let lot = with_store(&req, |s| kitchen::use_lot(s, &id, servings))?;
+                    Ok(CommandOutput::new(Json::Object(lot))
+                        .next_action(NextAction::new("pvsc soon", "What to eat soon")))
+                }),
+        )
+}
+
+fn soon_command() -> Command {
+    Command::new("soon", "What to eat soon: lots whose use-by date is within --days (default 3) or past, oldest first")
+        .usage("pvsc soon [--days=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+        .handler(|req| async move {
+            let days = req.flag_parse::<i64>("days")?.unwrap_or(kitchen::SOON_DAYS);
+            let date = req.flag("date").map(str::to_string);
+            let rows = with_store(&req, |s| {
+                let today = kitchen::date_or_today(s, date.as_deref())?;
+                kitchen::soon(s, &today, days)
+            })?;
+            let first = rows.first().and_then(|r| r.get("lot")).cloned();
+            let mut out = rows_output(rows);
+            if let Some(id) = first {
+                out = out.next_action(use_action(Some(&id)));
+            }
+            Ok(out.next_action(NextAction::new("pvsc kitchen", "List the whole kitchen")))
+        })
 }
 
 fn pairings_command() -> Command {
@@ -138,6 +220,8 @@ fn cli() -> AgentCli {
         .command(status_command())
         .command(catalog_command())
         .command(pairings_command())
+        .command(kitchen_command())
+        .command(soon_command())
         .skill()
 }
 

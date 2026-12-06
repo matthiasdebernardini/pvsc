@@ -6,6 +6,7 @@
 
 pub mod catalog;
 pub mod error;
+pub mod kitchen;
 pub mod pairings;
 pub mod store;
 

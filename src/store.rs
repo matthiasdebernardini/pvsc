@@ -16,6 +16,7 @@ pub const DEFAULT_DB: &str = "data/pvsc.rl";
 pub type Row = Map<String, Json>;
 
 /// Uniqueness constraints: one statement each, safe to run on every open.
+/// `open` also makes the four fixed `Location` nodes.
 const SCHEMA: &[&str] = &[
     "CREATE CONSTRAINT ingredient_name IF NOT EXISTS FOR (n:Ingredient) REQUIRE n.name IS UNIQUE",
     "CREATE CONSTRAINT product_id IF NOT EXISTS FOR (n:Product) REQUIRE n.id IS UNIQUE",
@@ -51,6 +52,10 @@ impl Store {
         for statement in SCHEMA {
             store.conn.query(statement)?;
         }
+        store.run(
+            "UNWIND $names AS name MERGE (:Location {name: name})",
+            serde_json::json!({"names": crate::catalog::LOCATIONS}),
+        )?;
         Ok(store)
     }
 
