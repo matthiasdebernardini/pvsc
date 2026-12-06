@@ -1,9 +1,13 @@
 //! The `pvsc` command line: parses arguments with agcli and calls the library.
 //! Every command answers one JSON envelope with `next_actions`.
 
-use agcli::{AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction};
+use agcli::{
+    AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction,
+    StreamEvent,
+};
 use pvsc::store::DEFAULT_DB;
-use pvsc::Store;
+use pvsc::{Store, catalog, pairings};
+use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
 fn db_path(req: &CommandRequest) -> String {
@@ -45,10 +49,95 @@ fn status_command() -> Command {
         })
 }
 
+/// Read a whole file, naming it in the error.
+fn read_file(path: &str) -> Result<String, CommandError> {
+    std::fs::read_to_string(path).map_err(|e| {
+        CommandError::new(
+            ErrorCode::new("FILE_UNREADABLE"),
+            format!("cannot read {path}: {e}"),
+            "Run pvsc from the repository root, or pass the file's path.",
+        )
+        .exit_code(ExitCode::NOT_FOUND)
+    })
+}
+
+fn rows_output(rows: Vec<pvsc::store::Row>) -> CommandOutput {
+    CommandOutput::list(rows.into_iter().map(Json::Object).collect())
+}
+
+fn catalog_command() -> Command {
+    Command::new("catalog", "List the catalogue: ingredients by PCSV slot, each with its Kroger and Whole Foods product")
+        .usage("pvsc catalog [--slot=<slot>] [--db=<path>]")
+        .handler(|req| async move {
+            let slot = req.flag("slot").map(str::to_string);
+            let rows = with_store(&req, |s| catalog::list(s, slot.as_deref()))?;
+            let empty = rows.is_empty();
+            let mut out = rows_output(rows);
+            if empty {
+                out = out.next_action(NextAction::new("pvsc catalog load", "Load the catalogue and pairings into the store"));
+            }
+            Ok(out)
+        })
+        .subcommand(
+            Command::new("load", "Load data/catalog.csv and data/pairings.csv into the store; safe to rerun")
+                .usage("pvsc catalog load [--catalog=<csv>] [--pairings=<csv>] [--db=<path>]")
+                .handler(|req| async move {
+                    let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG);
+                    let pairings_path = req.flag("pairings").unwrap_or(pairings::DEFAULT_PAIRINGS);
+                    let ingredients = catalog::parse(&read_file(catalog_path)?).map_err(fail)?;
+                    let saved = pairings::parse_csv(&read_file(pairings_path)?).map_err(fail)?;
+                    let (counts, paired) = with_store(&req, |s| {
+                        let counts = catalog::load(s, &ingredients)?;
+                        let paired = pairings::load(s, &saved)?;
+                        Ok((counts, paired))
+                    })?;
+                    Ok(CommandOutput::new(json!({"catalog": counts, "pairings": paired}))
+                        .next_action(NextAction::new("pvsc catalog", "List the catalogue")))
+                }),
+        )
+}
+
+fn pairings_command() -> Command {
+    Command::new("pairings", "Ingredient pairings scored by the Epicure MCP").subcommand(
+        Command::new(
+            "refresh",
+            "Score every cross-slot pair of catalogue ingredients with Epicure's pairing_score and save data/pairings.csv. Resumes: pairs already in the file are skipped; delete the file to score all again.",
+        )
+        .usage("pvsc pairings refresh [--catalog=<csv>] [--out=<csv>] [--delay-ms=<ms>]")
+        .stream_handler(|req, out| async move {
+            let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG).to_string();
+            let out_path = req.flag("out").unwrap_or(pairings::DEFAULT_PAIRINGS).to_string();
+            let delay = std::time::Duration::from_millis(req.flag_parse::<u64>("delay-ms")?.unwrap_or(500));
+            let ingredients = catalog::parse(&read_file(&catalog_path)?).map_err(fail)?;
+            let report = pairings::refresh(&ingredients, std::path::Path::new(&out_path), pairings::EPICURE_URL, delay, |done, todo| {
+                if done % 25 == 0 || done == todo {
+                    // A reader that went away does not stop the run: the file keeps every answer.
+                    let _ = out.emit(&StreamEvent::Progress {
+                        name: "pairings".into(),
+                        percent: Some((done * 100 / todo.max(1)) as u8),
+                        message: Some(format!("{done} of {todo} pairs")),
+                    });
+                }
+            })
+            .map_err(|e| fail(e).next_action(NextAction::new("pvsc pairings refresh", "Rerun to resume where it stopped")))?;
+            Ok(CommandOutput::new(json!({
+                "file": out_path,
+                "pairs": report.pairs,
+                "already_saved": report.already_saved,
+                "scored": report.scored,
+                "unknown_to_epicure": report.unknown,
+            }))
+            .next_action(NextAction::new("pvsc catalog load", "Load the new pairings into the store")))
+        }),
+    )
+}
+
 fn cli() -> AgentCli {
     AgentCli::new("pvsc", "Plan meals and groceries with PCSV (Protein, Carbohydrate, Sauce, Vegetable) on a Relate graph. Every command takes --db=<path> (else PVSC_DB, else data/pvsc.rl).")
         .version(env!("CARGO_PKG_VERSION"))
         .command(status_command())
+        .command(catalog_command())
+        .command(pairings_command())
         .skill()
 }
 

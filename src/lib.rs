@@ -4,7 +4,9 @@
 //! The CLI in `main.rs` only parses arguments and calls this library, so the
 //! same functions can sit behind another surface, such as an MCP server.
 
+pub mod catalog;
 pub mod error;
+pub mod pairings;
 pub mod store;
 
 pub use error::{Error, Result};

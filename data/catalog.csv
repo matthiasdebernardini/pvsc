@@ -1,0 +1,115 @@
+ingredient,slot,animal,preps,minutes,home,fridge_days,freezer_days,pantry_days,ferments_days,epicure,store,brand,tier,unit,servings,price,on_sale,price_source,price_date
+chicken thighs,protein,meat,,15,Fridge,2,270,,,chicken,Kroger,Kroger,value,lb,3,2.49,true,estimate,2026-12-06
+chicken thighs,protein,meat,,15,Fridge,2,270,,,chicken,Whole Foods,365 by Whole Foods Market,premium,lb,3,4.99,false,estimate,2026-12-06
+ground beef,protein,meat,,10,Fridge,2,120,,,ground beef,Kroger,Kroger,value,lb,4,4.99,false,estimate,2026-12-06
+ground beef,protein,meat,,10,Fridge,2,120,,,ground beef,Whole Foods,365 by Whole Foods Market,premium,lb,4,7.99,false,estimate,2026-12-06
+eggs,protein,egg,,5,Fridge,35,,,,egg,Kroger,Kroger,value,dozen,6,3.29,false,estimate,2026-12-06
+eggs,protein,egg,,5,Fridge,35,,,,egg,Whole Foods,365 by Whole Foods Market,premium,dozen,6,5.49,false,estimate,2026-12-06
+firm tofu,protein,,,10,Fridge,7,150,,,tofu,Kroger,Simple Truth,standard,14 oz block,3,2.29,false,estimate,2026-12-06
+firm tofu,protein,,,10,Fridge,7,150,,,tofu,Whole Foods,365 by Whole Foods Market,premium,14 oz block,3,2.79,false,estimate,2026-12-06
+canned chickpeas,protein,,,5,Pantry,4,,730,,chickpea,Kroger,Kroger,value,15 oz can,2,0.99,false,estimate,2026-12-06
+canned chickpeas,protein,,,5,Pantry,4,,730,,chickpea,Whole Foods,365 by Whole Foods Market,premium,15 oz can,2,1.49,false,estimate,2026-12-06
+black beans,protein,,,5,Pantry,4,,730,,black bean,Kroger,Kroger,value,15 oz can,2,0.89,true,estimate,2026-12-06
+black beans,protein,,,5,Pantry,4,,730,,black bean,Whole Foods,365 by Whole Foods Market,premium,15 oz can,2,1.29,false,estimate,2026-12-06
+salmon fillets,protein,fish,,12,Freezer,2,90,,,salmon,Kroger,Kroger,standard,lb,3,8.99,false,estimate,2026-12-06
+salmon fillets,protein,fish,,12,Freezer,2,90,,,salmon,Whole Foods,Whole Foods Market,premium,lb,3,13.99,false,estimate,2026-12-06
+frozen shrimp,protein,fish,,6,Freezer,2,180,,,shrimp,Kroger,Kroger,value,lb,3,7.49,true,estimate,2026-12-06
+frozen shrimp,protein,fish,,6,Freezer,2,180,,,shrimp,Whole Foods,365 by Whole Foods Market,premium,lb,3,10.99,false,estimate,2026-12-06
+pork bones,protein,meat,,480,Freezer,2,180,,,pork,Kroger,Kroger,value,lb,2,2.49,false,estimate,2026-12-06
+pork bones,protein,meat,,480,Freezer,2,180,,,pork,Whole Foods,Whole Foods Market,premium,lb,2,3.99,false,estimate,2026-12-06
+pork belly,protein,meat,,120,Fridge,3,180,,,pork,Kroger,Kroger,standard,lb,3,5.99,false,estimate,2026-12-06
+pork belly,protein,meat,,120,Fridge,3,180,,,pork,Whole Foods,Whole Foods Market,premium,lb,3,8.99,false,estimate,2026-12-06
+rice,carb,,,20,Pantry,,,730,,rice,Kroger,Kroger,value,2 lb bag,20,2.19,false,estimate,2026-12-06
+rice,carb,,,20,Pantry,,,730,,rice,Whole Foods,365 by Whole Foods Market,premium,2 lb bag,20,3.99,false,estimate,2026-12-06
+spaghetti,carb,,,12,Pantry,,,730,,pasta,Kroger,Kroger,value,16 oz box,4,1.25,true,estimate,2026-12-06
+spaghetti,carb,,,12,Pantry,,,730,,pasta,Whole Foods,365 by Whole Foods Market,premium,16 oz box,4,1.79,false,estimate,2026-12-06
+flour tortillas,carb,,,2,Pantry,21,180,14,,tortilla,Kroger,Kroger,value,10 count,5,2.49,false,estimate,2026-12-06
+flour tortillas,carb,,,2,Pantry,21,180,14,,tortilla,Whole Foods,365 by Whole Foods Market,premium,10 count,5,3.79,false,estimate,2026-12-06
+potatoes,carb,,,20,Pantry,,,30,,potato,Kroger,Kroger,value,5 lb bag,10,3.99,false,estimate,2026-12-06
+potatoes,carb,,,20,Pantry,,,30,,potato,Whole Foods,365 by Whole Foods Market,premium,5 lb bag,10,5.99,false,estimate,2026-12-06
+sweet potatoes,carb,,,20,Pantry,,,28,,sweet potato,Kroger,Kroger,value,lb,2,1.29,false,estimate,2026-12-06
+sweet potatoes,carb,,,20,Pantry,,,28,,sweet potato,Whole Foods,Whole Foods Market,premium,lb,2,1.99,false,estimate,2026-12-06
+sourdough bread,carb,,,2,Pantry,,90,5,,bread,Kroger,Private Selection,standard,loaf,8,3.99,false,estimate,2026-12-06
+sourdough bread,carb,,,2,Pantry,,90,5,,bread,Whole Foods,Whole Foods Market Bakery,premium,loaf,8,5.99,false,estimate,2026-12-06
+couscous,carb,,,8,Pantry,,,365,,couscous,Kroger,Kroger,value,10 oz box,4,2.29,false,estimate,2026-12-06
+couscous,carb,,,8,Pantry,,,365,,couscous,Whole Foods,365 by Whole Foods Market,premium,10 oz box,4,2.99,false,estimate,2026-12-06
+udon noodles,carb,,,3,Freezer,,90,,,noodle,Kroger,Hakubaku,standard,5 serving pack,5,4.99,false,estimate,2026-12-06
+udon noodles,carb,,,3,Freezer,,90,,,noodle,Whole Foods,Whole Foods Market,premium,5 serving pack,5,6.99,false,estimate,2026-12-06
+bread flour,carb,,,60,Pantry,,,240,,flour,Kroger,Kroger,value,5 lb bag,20,3.49,false,estimate,2026-12-06
+bread flour,carb,,,60,Pantry,,,240,,flour,Whole Foods,365 by Whole Foods Market,premium,5 lb bag,20,5.49,false,estimate,2026-12-06
+soy sauce,sauce,,,0,Pantry,730,,730,,soy sauce,Kroger,Kroger,value,15 oz bottle,30,2.49,false,estimate,2026-12-06
+soy sauce,sauce,,,0,Pantry,730,,730,,soy sauce,Whole Foods,365 by Whole Foods Market,premium,15 oz bottle,30,3.69,false,estimate,2026-12-06
+salsa,sauce,,,0,Fridge,14,,365,,salsa,Kroger,Kroger,value,16 oz jar,8,2.29,true,estimate,2026-12-06
+salsa,sauce,,,0,Fridge,14,,365,,salsa,Whole Foods,365 by Whole Foods Market,premium,16 oz jar,8,3.49,false,estimate,2026-12-06
+greek yogurt,sauce,dairy,,0,Fridge,14,,,,yogurt,Kroger,Kroger,value,32 oz tub,8,4.49,false,estimate,2026-12-06
+greek yogurt,sauce,dairy,,0,Fridge,14,,,,yogurt,Whole Foods,365 by Whole Foods Market,premium,32 oz tub,8,5.99,false,estimate,2026-12-06
+pesto,sauce,dairy,,0,Fridge,7,180,,,pesto,Kroger,Private Selection,standard,6 oz jar,4,3.99,false,estimate,2026-12-06
+pesto,sauce,dairy,,0,Fridge,7,180,,,pesto,Whole Foods,365 by Whole Foods Market,premium,6 oz jar,4,4.99,false,estimate,2026-12-06
+gochujang,sauce,,,0,Fridge,365,,,,gochujang,Kroger,Kroger,standard,17 oz tub,25,5.49,false,estimate,2026-12-06
+gochujang,sauce,,,0,Fridge,365,,,,gochujang,Whole Foods,Mother-in-Law's,premium,17 oz tub,25,8.99,false,estimate,2026-12-06
+tahini,sauce,,,0,Pantry,180,,180,,tahini,Kroger,Simple Truth,standard,16 oz jar,16,6.49,false,estimate,2026-12-06
+tahini,sauce,,,0,Pantry,180,,180,,tahini,Whole Foods,365 by Whole Foods Market,premium,16 oz jar,16,7.99,false,estimate,2026-12-06
+sriracha,sauce,,,0,Pantry,365,,180,,sriracha,Kroger,Huy Fong,standard,17 oz bottle,40,4.79,false,estimate,2026-12-06
+sriracha,sauce,,,0,Pantry,365,,180,,sriracha,Whole Foods,365 by Whole Foods Market,premium,17 oz bottle,40,5.49,false,estimate,2026-12-06
+marinara,sauce,,,5,Pantry,5,,365,,marinara sauce,Kroger,Kroger,value,24 oz jar,6,1.99,true,estimate,2026-12-06
+marinara,sauce,,,5,Pantry,5,,365,,marinara sauce,Whole Foods,365 by Whole Foods Market,premium,24 oz jar,6,3.99,false,estimate,2026-12-06
+coconut milk,sauce,,,5,Pantry,4,,730,,coconut milk,Kroger,Kroger,value,13.5 oz can,3,1.79,false,estimate,2026-12-06
+coconut milk,sauce,,,5,Pantry,4,,730,,coconut milk,Whole Foods,365 by Whole Foods Market,premium,13.5 oz can,3,2.49,false,estimate,2026-12-06
+white miso,sauce,,,0,Fridge,365,,,,miso,Kroger,Hikari,standard,17 oz tub,30,6.99,false,estimate,2026-12-06
+white miso,sauce,,,0,Fridge,365,,,,miso,Whole Foods,Miso Master,premium,16 oz tub,30,8.99,false,estimate,2026-12-06
+lettuce,vegetable,,fresh,0,Fridge,7,,,,lettuce,Kroger,Kroger,value,head,4,1.99,false,estimate,2026-12-06
+lettuce,vegetable,,fresh,0,Fridge,7,,,,lettuce,Whole Foods,Whole Foods Market,premium,head,4,2.99,false,estimate,2026-12-06
+broccoli,vegetable,,roasted|sauteed|fresh,0,Fridge,5,300,,,broccoli,Kroger,Kroger,value,lb,3,1.79,true,estimate,2026-12-06
+broccoli,vegetable,,roasted|sauteed|fresh,0,Fridge,5,300,,,broccoli,Whole Foods,Whole Foods Market,premium,lb,3,2.99,false,estimate,2026-12-06
+baby spinach,vegetable,,fresh|sauteed,0,Fridge,5,,,,spinach,Kroger,Kroger,value,5 oz box,2,2.49,false,estimate,2026-12-06
+baby spinach,vegetable,,fresh|sauteed,0,Fridge,5,,,,spinach,Whole Foods,365 by Whole Foods Market,premium,5 oz box,2,3.49,false,estimate,2026-12-06
+bell peppers,vegetable,,sauteed|roasted|fresh,0,Fridge,10,,,,bell pepper,Kroger,Kroger,value,3 pack,3,3.49,false,estimate,2026-12-06
+bell peppers,vegetable,,sauteed|roasted|fresh,0,Fridge,10,,,,bell pepper,Whole Foods,Whole Foods Market,premium,3 pack,3,4.99,false,estimate,2026-12-06
+carrots,vegetable,,roasted|fresh|sauteed,0,Fridge,28,,,,carrot,Kroger,Kroger,value,2 lb bag,8,1.69,false,estimate,2026-12-06
+carrots,vegetable,,roasted|fresh|sauteed,0,Fridge,28,,,,carrot,Whole Foods,365 by Whole Foods Market,premium,2 lb bag,8,2.49,false,estimate,2026-12-06
+green cabbage,vegetable,,sauteed|fresh|roasted,0,Fridge,30,,,,cabbage,Kroger,Kroger,value,head,6,2.29,false,estimate,2026-12-06
+green cabbage,vegetable,,sauteed|fresh|roasted,0,Fridge,30,,,,cabbage,Whole Foods,Whole Foods Market,premium,head,6,3.49,false,estimate,2026-12-06
+zucchini,vegetable,,sauteed|roasted,0,Fridge,6,,,,zucchini,Kroger,Kroger,value,lb,2,1.49,false,estimate,2026-12-06
+zucchini,vegetable,,sauteed|roasted,0,Fridge,6,,,,zucchini,Whole Foods,Whole Foods Market,premium,lb,2,2.49,false,estimate,2026-12-06
+cucumbers,vegetable,,fresh,0,Fridge,7,,,,cucumber,Kroger,Kroger,value,each,2,0.79,false,estimate,2026-12-06
+cucumbers,vegetable,,fresh,0,Fridge,7,,,,cucumber,Whole Foods,Whole Foods Market,premium,each,2,1.29,false,estimate,2026-12-06
+mushrooms,vegetable,,sauteed|roasted,0,Fridge,6,,,,mushroom,Kroger,Kroger,value,8 oz box,2,2.29,true,estimate,2026-12-06
+mushrooms,vegetable,,sauteed|roasted,0,Fridge,6,,,,mushroom,Whole Foods,365 by Whole Foods Market,premium,8 oz box,2,3.29,false,estimate,2026-12-06
+green onions,vegetable,,fresh,0,Fridge,10,,,,scallion,Kroger,Kroger,value,bunch,4,0.99,false,estimate,2026-12-06
+green onions,vegetable,,fresh,0,Fridge,10,,,,scallion,Whole Foods,Whole Foods Market,premium,bunch,4,1.49,false,estimate,2026-12-06
+bok choy,vegetable,,sauteed,0,Fridge,4,,,,bok choy,Kroger,Kroger,value,lb,2,2.49,false,estimate,2026-12-06
+bok choy,vegetable,,sauteed,0,Fridge,4,,,,bok choy,Whole Foods,Whole Foods Market,premium,lb,2,3.49,false,estimate,2026-12-06
+frozen peas,vegetable,,sauteed,0,Freezer,,300,,,pea,Kroger,Kroger,value,12 oz bag,4,1.29,false,estimate,2026-12-06
+frozen peas,vegetable,,sauteed,0,Freezer,,300,,,pea,Whole Foods,365 by Whole Foods Market,premium,16 oz bag,5,1.99,false,estimate,2026-12-06
+kimchi,vegetable,,pickled,0,Ferments,,,,120,kimchi,Kroger,Kroger,standard,16 oz jar,8,5.99,false,estimate,2026-12-06
+kimchi,vegetable,,pickled,0,Ferments,,,,120,kimchi,Whole Foods,Mother-in-Law's,premium,16 oz jar,8,8.49,false,estimate,2026-12-06
+pickled beets,vegetable,,pickled,0,Ferments,,,365,60,pickled beet,Kroger,Kroger,value,15 oz jar,5,2.49,false,estimate,2026-12-06
+pickled beets,vegetable,,pickled,0,Ferments,,,365,60,pickled beet,Whole Foods,365 by Whole Foods Market,premium,16 oz jar,5,3.99,false,estimate,2026-12-06
+sauerkraut,vegetable,,pickled,0,Ferments,,,,180,sauerkraut,Kroger,Kroger,value,32 oz jar,12,2.99,false,estimate,2026-12-06
+sauerkraut,vegetable,,pickled,0,Ferments,,,,180,sauerkraut,Whole Foods,Wildbrine,premium,18 oz jar,7,6.99,false,estimate,2026-12-06
+pickled red onions,vegetable,,pickled,0,Ferments,,,,21,pickled onion,Kroger,Kroger,value,red onion lb,6,1.49,false,estimate,2026-12-06
+pickled red onions,vegetable,,pickled,0,Ferments,,,,21,pickled onion,Whole Foods,Whole Foods Market,premium,red onion lb,6,2.49,false,estimate,2026-12-06
+salt,seasoning,,,0,Pantry,,,3650,,salt,Kroger,Kroger,value,26 oz canister,500,0.99,false,estimate,2026-12-06
+salt,seasoning,,,0,Pantry,,,3650,,salt,Whole Foods,365 by Whole Foods Market,premium,26 oz canister,500,2.49,false,estimate,2026-12-06
+black pepper,seasoning,,,0,Pantry,,,1095,,black pepper,Kroger,Kroger,value,3 oz grinder,100,2.99,false,estimate,2026-12-06
+black pepper,seasoning,,,0,Pantry,,,1095,,black pepper,Whole Foods,365 by Whole Foods Market,premium,3 oz grinder,100,4.49,false,estimate,2026-12-06
+garlic,seasoning,,,0,Pantry,,,60,,garlic,Kroger,Kroger,value,3 bulb pack,30,1.99,false,estimate,2026-12-06
+garlic,seasoning,,,0,Pantry,,,60,,garlic,Whole Foods,Whole Foods Market,premium,3 bulb pack,30,2.99,false,estimate,2026-12-06
+ginger,seasoning,,,0,Fridge,30,180,,,ginger,Kroger,Kroger,value,quarter lb,10,1.00,false,estimate,2026-12-06
+ginger,seasoning,,,0,Fridge,30,180,,,ginger,Whole Foods,Whole Foods Market,premium,quarter lb,10,1.50,false,estimate,2026-12-06
+ground cumin,seasoning,,,0,Pantry,,,1095,,cumin,Kroger,Kroger,value,2 oz jar,60,1.99,false,estimate,2026-12-06
+ground cumin,seasoning,,,0,Pantry,,,1095,,cumin,Whole Foods,365 by Whole Foods Market,premium,2 oz jar,60,3.99,false,estimate,2026-12-06
+smoked paprika,seasoning,,,0,Pantry,,,1095,,smoked paprika,Kroger,Kroger,value,2 oz jar,60,2.49,false,estimate,2026-12-06
+smoked paprika,seasoning,,,0,Pantry,,,1095,,smoked paprika,Whole Foods,365 by Whole Foods Market,premium,2 oz jar,60,4.29,false,estimate,2026-12-06
+chili flakes,seasoning,,,0,Pantry,,,1095,,red pepper flakes,Kroger,Kroger,value,1.5 oz jar,60,1.99,false,estimate,2026-12-06
+chili flakes,seasoning,,,0,Pantry,,,1095,,red pepper flakes,Whole Foods,365 by Whole Foods Market,premium,1.5 oz jar,60,3.49,false,estimate,2026-12-06
+dried dill,seasoning,,,0,Pantry,,,1095,,dill,Kroger,Kroger,value,0.5 oz jar,30,2.29,false,estimate,2026-12-06
+dried dill,seasoning,,,0,Pantry,,,1095,,dill,Whole Foods,365 by Whole Foods Market,premium,0.5 oz jar,30,3.99,false,estimate,2026-12-06
+dried thyme,seasoning,,,0,Pantry,,,1095,,thyme,Kroger,Kroger,value,0.7 oz jar,40,1.99,false,estimate,2026-12-06
+dried thyme,seasoning,,,0,Pantry,,,1095,,thyme,Whole Foods,365 by Whole Foods Market,premium,0.7 oz jar,40,3.49,false,estimate,2026-12-06
+limes,seasoning,,,0,Fridge,21,,7,,lime,Kroger,Kroger,value,each,2,0.39,false,estimate,2026-12-06
+limes,seasoning,,,0,Fridge,21,,7,,lime,Whole Foods,Whole Foods Market,premium,each,2,0.69,false,estimate,2026-12-06
+sesame oil,seasoning,,,0,Pantry,,,365,,sesame oil,Kroger,Kroger,standard,5 oz bottle,30,3.49,false,estimate,2026-12-06
+sesame oil,seasoning,,,0,Pantry,,,365,,sesame oil,Whole Foods,365 by Whole Foods Market,premium,8.4 oz bottle,50,5.99,false,estimate,2026-12-06
+kombu,seasoning,,,0,Pantry,,,365,,kombu,Kroger,Emerald Cove,standard,1.76 oz pack,6,5.49,false,estimate,2026-12-06
+kombu,seasoning,,,0,Pantry,,,365,,kombu,Whole Foods,Eden,premium,2.1 oz pack,7,7.99,false,estimate,2026-12-06

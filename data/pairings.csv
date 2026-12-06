@@ -1,0 +1,1285 @@
+a,b,score,label,source
+chicken thighs,rice,0.1674,high,epicure
+chicken thighs,spaghetti,0.1792,high,epicure
+chicken thighs,flour tortillas,0.2578,very high (>=p90),epicure
+chicken thighs,potatoes,0.2127,very high (>=p90),epicure
+chicken thighs,sweet potatoes,0.177,high,epicure
+chicken thighs,sourdough bread,0.2258,very high (>=p90),epicure
+chicken thighs,couscous,0.1314,high,epicure
+chicken thighs,udon noodles,0.1829,high,epicure
+chicken thighs,bread flour,0.0912,moderate,epicure
+chicken thighs,soy sauce,0.1069,moderate,epicure
+chicken thighs,salsa,0.1439,high,epicure
+chicken thighs,greek yogurt,0.0941,moderate,epicure
+chicken thighs,pesto,0.1261,moderate,epicure
+chicken thighs,gochujang,0.1484,high,epicure
+chicken thighs,tahini,0.1389,high,epicure
+chicken thighs,sriracha,0.1842,high,epicure
+chicken thighs,marinara,0.1237,moderate,epicure
+chicken thighs,coconut milk,0.0788,low,epicure
+chicken thighs,white miso,0.088,moderate,epicure
+chicken thighs,lettuce,0.2405,very high (>=p90),epicure
+chicken thighs,broccoli,0.2252,very high (>=p90),epicure
+chicken thighs,baby spinach,0.2017,very high (>=p90),epicure
+chicken thighs,bell peppers,0.2694,very high (>=p90),epicure
+chicken thighs,carrots,0.2749,very high (>=p90),epicure
+chicken thighs,green cabbage,0.113,moderate,epicure
+chicken thighs,zucchini,0.2446,very high (>=p90),epicure
+chicken thighs,cucumbers,0.173,high,epicure
+chicken thighs,mushrooms,0.2284,very high (>=p90),epicure
+chicken thighs,green onions,0.2904,very high (>=p90),epicure
+chicken thighs,bok choy,0.1593,high,epicure
+chicken thighs,frozen peas,0.2075,very high (>=p90),epicure
+chicken thighs,kimchi,0.0706,low,epicure
+chicken thighs,pickled beets,0.0812,moderate,epicure
+chicken thighs,sauerkraut,0.1524,high,epicure
+chicken thighs,pickled red onions,0.1185,moderate,epicure
+chicken thighs,salt,0.2032,very high (>=p90),epicure
+chicken thighs,black pepper,0.3011,very high (>=p90),epicure
+chicken thighs,garlic,0.3444,very high (>=p90),epicure
+chicken thighs,ginger,0.1716,high,epicure
+chicken thighs,ground cumin,0.3073,very high (>=p90),epicure
+chicken thighs,smoked paprika,0.2245,very high (>=p90),epicure
+chicken thighs,chili flakes,0.2739,very high (>=p90),epicure
+chicken thighs,dried dill,0.1377,high,epicure
+chicken thighs,dried thyme,0.221,very high (>=p90),epicure
+chicken thighs,limes,0.2664,very high (>=p90),epicure
+chicken thighs,sesame oil,0.1608,high,epicure
+chicken thighs,kombu,0.1693,high,epicure
+ground beef,rice,0.2094,very high (>=p90),epicure
+ground beef,spaghetti,0.1269,moderate,epicure
+ground beef,flour tortillas,0.1773,high,epicure
+ground beef,potatoes,0.3089,very high (>=p90),epicure
+ground beef,sweet potatoes,0.0738,low,epicure
+ground beef,sourdough bread,0.2034,very high (>=p90),epicure
+ground beef,couscous,0.0744,low,epicure
+ground beef,udon noodles,0.2396,very high (>=p90),epicure
+ground beef,bread flour,0.0813,moderate,epicure
+ground beef,soy sauce,0.1608,high,epicure
+ground beef,salsa,0.2474,very high (>=p90),epicure
+ground beef,greek yogurt,0.1225,moderate,epicure
+ground beef,pesto,0.1279,moderate,epicure
+ground beef,gochujang,0.2346,very high (>=p90),epicure
+ground beef,tahini,0.0664,low,epicure
+ground beef,sriracha,0.1277,moderate,epicure
+ground beef,marinara,0.1231,moderate,epicure
+ground beef,coconut milk,0.0824,moderate,epicure
+ground beef,white miso,0.0608,low,epicure
+ground beef,lettuce,0.2256,very high (>=p90),epicure
+ground beef,broccoli,0.1595,high,epicure
+ground beef,baby spinach,0.1889,high,epicure
+ground beef,bell peppers,0.2908,very high (>=p90),epicure
+ground beef,carrots,0.2949,very high (>=p90),epicure
+ground beef,green cabbage,0.2864,very high (>=p90),epicure
+ground beef,zucchini,0.1903,very high (>=p90),epicure
+ground beef,cucumbers,0.2142,very high (>=p90),epicure
+ground beef,mushrooms,0.2965,very high (>=p90),epicure
+ground beef,green onions,0.2025,very high (>=p90),epicure
+ground beef,bok choy,0.095,moderate,epicure
+ground beef,frozen peas,0.2192,very high (>=p90),epicure
+ground beef,kimchi,0.1148,moderate,epicure
+ground beef,pickled beets,0.054,low,epicure
+ground beef,sauerkraut,0.1932,very high (>=p90),epicure
+ground beef,pickled red onions,0.09,moderate,epicure
+ground beef,salt,0.2568,very high (>=p90),epicure
+ground beef,black pepper,0.358,very high (>=p90),epicure
+ground beef,garlic,0.3149,very high (>=p90),epicure
+ground beef,ginger,0.1227,moderate,epicure
+ground beef,ground cumin,0.2857,very high (>=p90),epicure
+ground beef,smoked paprika,0.1492,high,epicure
+ground beef,chili flakes,0.2446,very high (>=p90),epicure
+ground beef,dried dill,0.1455,high,epicure
+ground beef,dried thyme,0.1934,very high (>=p90),epicure
+ground beef,limes,0.1294,moderate,epicure
+ground beef,sesame oil,0.1904,very high (>=p90),epicure
+ground beef,kombu,0.1214,moderate,epicure
+eggs,rice,0.1792,high,epicure
+eggs,spaghetti,0.1734,high,epicure
+eggs,flour tortillas,0.1095,moderate,epicure
+eggs,potatoes,0.1815,high,epicure
+eggs,sweet potatoes,0.1688,high,epicure
+eggs,sourdough bread,0.2492,very high (>=p90),epicure
+eggs,couscous,0.0357,low,epicure
+eggs,udon noodles,0.134,high,epicure
+eggs,bread flour,0.5085,very high (>=p90),epicure
+eggs,soy sauce,0.0738,low,epicure
+eggs,salsa,0.0473,low,epicure
+eggs,greek yogurt,0.2428,very high (>=p90),epicure
+eggs,pesto,0.0999,moderate,epicure
+eggs,gochujang,0.0488,low,epicure
+eggs,tahini,0.1194,moderate,epicure
+eggs,sriracha,0.0794,moderate,epicure
+eggs,marinara,0.0704,low,epicure
+eggs,coconut milk,0.0994,moderate,epicure
+eggs,white miso,0.0957,moderate,epicure
+eggs,lettuce,0.2264,very high (>=p90),epicure
+eggs,broccoli,0.1177,moderate,epicure
+eggs,baby spinach,0.1904,very high (>=p90),epicure
+eggs,bell peppers,0.0896,moderate,epicure
+eggs,carrots,0.1012,moderate,epicure
+eggs,green cabbage,0.1641,high,epicure
+eggs,zucchini,0.1316,high,epicure
+eggs,cucumbers,0.0901,moderate,epicure
+eggs,mushrooms,0.0746,low,epicure
+eggs,green onions,0.1231,moderate,epicure
+eggs,bok choy,0.0266,low,epicure
+eggs,frozen peas,0.0751,low,epicure
+eggs,kimchi,0.1808,high,epicure
+eggs,pickled beets,0.1685,high,epicure
+eggs,sauerkraut,0.1484,high,epicure
+eggs,pickled red onions,0.1161,moderate,epicure
+eggs,salt,0.1927,very high (>=p90),epicure
+eggs,black pepper,0.0927,moderate,epicure
+eggs,garlic,-0.0176,very low (<=p10),epicure
+eggs,ginger,0.0166,very low (<=p10),epicure
+eggs,ground cumin,0.0259,low,epicure
+eggs,smoked paprika,0.1038,moderate,epicure
+eggs,chili flakes,0.058,low,epicure
+eggs,dried dill,0.1626,high,epicure
+eggs,dried thyme,0.1329,high,epicure
+eggs,limes,0.0589,low,epicure
+eggs,sesame oil,0.0906,moderate,epicure
+eggs,kombu,0.1487,high,epicure
+firm tofu,rice,0.2981,very high (>=p90),epicure
+firm tofu,spaghetti,0.0515,low,epicure
+firm tofu,flour tortillas,0.0099,very low (<=p10),epicure
+firm tofu,potatoes,0.1398,high,epicure
+firm tofu,sweet potatoes,0.1541,high,epicure
+firm tofu,sourdough bread,0.0942,moderate,epicure
+firm tofu,couscous,0.0076,very low (<=p10),epicure
+firm tofu,udon noodles,0.2387,very high (>=p90),epicure
+firm tofu,bread flour,0.0736,low,epicure
+firm tofu,soy sauce,0.3712,very high (>=p90),epicure
+firm tofu,salsa,0.0175,very low (<=p10),epicure
+firm tofu,greek yogurt,0.1136,moderate,epicure
+firm tofu,pesto,0.136,high,epicure
+firm tofu,gochujang,0.2252,very high (>=p90),epicure
+firm tofu,tahini,0.0924,moderate,epicure
+firm tofu,sriracha,0.1237,moderate,epicure
+firm tofu,marinara,0.0873,moderate,epicure
+firm tofu,coconut milk,0.1849,high,epicure
+firm tofu,white miso,0.283,very high (>=p90),epicure
+firm tofu,lettuce,0.1821,high,epicure
+firm tofu,broccoli,0.1951,very high (>=p90),epicure
+firm tofu,baby spinach,0.1881,high,epicure
+firm tofu,bell peppers,0.137,high,epicure
+firm tofu,carrots,0.2669,very high (>=p90),epicure
+firm tofu,green cabbage,0.2334,very high (>=p90),epicure
+firm tofu,zucchini,0.128,moderate,epicure
+firm tofu,cucumbers,0.2782,very high (>=p90),epicure
+firm tofu,mushrooms,0.1761,high,epicure
+firm tofu,green onions,0.4974,very high (>=p90),epicure
+firm tofu,bok choy,0.3444,very high (>=p90),epicure
+firm tofu,frozen peas,0.2126,very high (>=p90),epicure
+firm tofu,kimchi,0.2652,very high (>=p90),epicure
+firm tofu,pickled beets,0.066,low,epicure
+firm tofu,sauerkraut,0.0783,low,epicure
+firm tofu,pickled red onions,0.0807,moderate,epicure
+firm tofu,salt,0.2799,very high (>=p90),epicure
+firm tofu,black pepper,0.1609,high,epicure
+firm tofu,garlic,0.2936,very high (>=p90),epicure
+firm tofu,ginger,0.4198,very high (>=p90),epicure
+firm tofu,ground cumin,0.0986,moderate,epicure
+firm tofu,smoked paprika,0.0846,moderate,epicure
+firm tofu,chili flakes,0.0659,low,epicure
+firm tofu,dried dill,0.1187,moderate,epicure
+firm tofu,dried thyme,0.0427,low,epicure
+firm tofu,limes,0.1583,high,epicure
+firm tofu,sesame oil,0.4237,very high (>=p90),epicure
+firm tofu,kombu,0.2111,very high (>=p90),epicure
+canned chickpeas,rice,0.1518,high,epicure
+canned chickpeas,spaghetti,0.176,high,epicure
+canned chickpeas,flour tortillas,0.2056,very high (>=p90),epicure
+canned chickpeas,potatoes,0.2452,very high (>=p90),epicure
+canned chickpeas,sweet potatoes,0.2481,very high (>=p90),epicure
+canned chickpeas,sourdough bread,0.205,very high (>=p90),epicure
+canned chickpeas,couscous,0.2396,very high (>=p90),epicure
+canned chickpeas,udon noodles,0.0992,moderate,epicure
+canned chickpeas,bread flour,0.1547,high,epicure
+canned chickpeas,soy sauce,0.0217,low,epicure
+canned chickpeas,salsa,0.2259,very high (>=p90),epicure
+canned chickpeas,greek yogurt,0.2655,very high (>=p90),epicure
+canned chickpeas,pesto,0.233,very high (>=p90),epicure
+canned chickpeas,gochujang,0.0766,low,epicure
+canned chickpeas,tahini,0.3351,very high (>=p90),epicure
+canned chickpeas,sriracha,0.1632,high,epicure
+canned chickpeas,marinara,0.1136,moderate,epicure
+canned chickpeas,coconut milk,0.2627,very high (>=p90),epicure
+canned chickpeas,white miso,0.1555,high,epicure
+canned chickpeas,lettuce,0.2317,very high (>=p90),epicure
+canned chickpeas,broccoli,0.2256,very high (>=p90),epicure
+canned chickpeas,baby spinach,0.308,very high (>=p90),epicure
+canned chickpeas,bell peppers,0.2844,very high (>=p90),epicure
+canned chickpeas,carrots,0.2959,very high (>=p90),epicure
+canned chickpeas,green cabbage,0.1916,very high (>=p90),epicure
+canned chickpeas,zucchini,0.2541,very high (>=p90),epicure
+canned chickpeas,cucumbers,0.171,high,epicure
+canned chickpeas,mushrooms,0.1948,very high (>=p90),epicure
+canned chickpeas,green onions,0.0956,moderate,epicure
+canned chickpeas,bok choy,0.0262,low,epicure
+canned chickpeas,frozen peas,0.2828,very high (>=p90),epicure
+canned chickpeas,kimchi,0.0955,moderate,epicure
+canned chickpeas,pickled beets,0.2644,very high (>=p90),epicure
+canned chickpeas,sauerkraut,0.0915,moderate,epicure
+canned chickpeas,pickled red onions,0.1005,moderate,epicure
+canned chickpeas,salt,0.193,very high (>=p90),epicure
+canned chickpeas,black pepper,0.27,very high (>=p90),epicure
+canned chickpeas,garlic,0.3082,very high (>=p90),epicure
+canned chickpeas,ginger,0.1399,high,epicure
+canned chickpeas,ground cumin,0.3032,very high (>=p90),epicure
+canned chickpeas,smoked paprika,0.2313,very high (>=p90),epicure
+canned chickpeas,chili flakes,0.255,very high (>=p90),epicure
+canned chickpeas,dried dill,0.2334,very high (>=p90),epicure
+canned chickpeas,dried thyme,0.2197,very high (>=p90),epicure
+canned chickpeas,limes,0.1346,high,epicure
+canned chickpeas,sesame oil,0.0667,low,epicure
+canned chickpeas,kombu,0.1276,moderate,epicure
+black beans,rice,0.1705,high,epicure
+black beans,spaghetti,0.1213,moderate,epicure
+black beans,flour tortillas,0.2771,very high (>=p90),epicure
+black beans,potatoes,0.0827,moderate,epicure
+black beans,sweet potatoes,0.1462,high,epicure
+black beans,sourdough bread,0.1208,moderate,epicure
+black beans,couscous,0.1269,moderate,epicure
+black beans,udon noodles,0.1078,moderate,epicure
+black beans,bread flour,-0.0044,very low (<=p10),epicure
+black beans,soy sauce,0.0458,low,epicure
+black beans,salsa,0.2918,very high (>=p90),epicure
+black beans,greek yogurt,0.1885,high,epicure
+black beans,pesto,0.129,moderate,epicure
+black beans,gochujang,0.1059,moderate,epicure
+black beans,tahini,0.1073,moderate,epicure
+black beans,sriracha,0.2245,very high (>=p90),epicure
+black beans,marinara,0.1666,high,epicure
+black beans,coconut milk,0.1405,high,epicure
+black beans,white miso,0.1802,high,epicure
+black beans,lettuce,0.1661,high,epicure
+black beans,broccoli,0.1023,moderate,epicure
+black beans,baby spinach,0.1866,high,epicure
+black beans,bell peppers,0.16,high,epicure
+black beans,carrots,0.1248,moderate,epicure
+black beans,green cabbage,0.117,moderate,epicure
+black beans,zucchini,0.2232,very high (>=p90),epicure
+black beans,cucumbers,0.1054,moderate,epicure
+black beans,mushrooms,0.1112,moderate,epicure
+black beans,green onions,0.0638,low,epicure
+black beans,bok choy,0.1971,very high (>=p90),epicure
+black beans,frozen peas,0.1174,moderate,epicure
+black beans,kimchi,0.0887,moderate,epicure
+black beans,pickled beets,0.1042,moderate,epicure
+black beans,sauerkraut,0.1266,moderate,epicure
+black beans,pickled red onions,0.1542,high,epicure
+black beans,salt,0.1439,high,epicure
+black beans,black pepper,0.138,high,epicure
+black beans,garlic,0.2163,very high (>=p90),epicure
+black beans,ginger,0.0591,low,epicure
+black beans,ground cumin,0.2238,very high (>=p90),epicure
+black beans,smoked paprika,0.1466,high,epicure
+black beans,chili flakes,0.2663,very high (>=p90),epicure
+black beans,dried dill,0.0997,moderate,epicure
+black beans,dried thyme,0.1543,high,epicure
+black beans,limes,0.2153,very high (>=p90),epicure
+black beans,sesame oil,0.0866,moderate,epicure
+black beans,kombu,0.1384,high,epicure
+salmon fillets,rice,0.1881,high,epicure
+salmon fillets,spaghetti,0.1434,high,epicure
+salmon fillets,flour tortillas,0.1447,high,epicure
+salmon fillets,potatoes,0.2316,very high (>=p90),epicure
+salmon fillets,sweet potatoes,0.0933,moderate,epicure
+salmon fillets,sourdough bread,0.1826,high,epicure
+salmon fillets,couscous,0.178,high,epicure
+salmon fillets,udon noodles,0.1652,high,epicure
+salmon fillets,bread flour,0.0621,low,epicure
+salmon fillets,soy sauce,0.2595,very high (>=p90),epicure
+salmon fillets,salsa,0.0686,low,epicure
+salmon fillets,greek yogurt,0.1064,moderate,epicure
+salmon fillets,pesto,0.1952,very high (>=p90),epicure
+salmon fillets,gochujang,0.184,high,epicure
+salmon fillets,tahini,0.1264,moderate,epicure
+salmon fillets,sriracha,0.1443,high,epicure
+salmon fillets,marinara,0.0999,moderate,epicure
+salmon fillets,coconut milk,0.0932,moderate,epicure
+salmon fillets,white miso,0.2366,very high (>=p90),epicure
+salmon fillets,lettuce,0.2559,very high (>=p90),epicure
+salmon fillets,broccoli,0.1412,high,epicure
+salmon fillets,baby spinach,0.2094,very high (>=p90),epicure
+salmon fillets,bell peppers,0.1637,high,epicure
+salmon fillets,carrots,0.2416,very high (>=p90),epicure
+salmon fillets,green cabbage,0.2222,very high (>=p90),epicure
+salmon fillets,zucchini,0.1756,high,epicure
+salmon fillets,cucumbers,0.2275,very high (>=p90),epicure
+salmon fillets,mushrooms,0.1636,high,epicure
+salmon fillets,green onions,0.1725,high,epicure
+salmon fillets,bok choy,0.1601,high,epicure
+salmon fillets,frozen peas,0.158,high,epicure
+salmon fillets,kimchi,0.1176,moderate,epicure
+salmon fillets,pickled beets,0.1652,high,epicure
+salmon fillets,sauerkraut,0.1088,moderate,epicure
+salmon fillets,pickled red onions,0.0407,low,epicure
+salmon fillets,salt,0.1287,moderate,epicure
+salmon fillets,black pepper,0.2338,very high (>=p90),epicure
+salmon fillets,garlic,0.1966,very high (>=p90),epicure
+salmon fillets,ginger,0.1287,moderate,epicure
+salmon fillets,ground cumin,0.1535,high,epicure
+salmon fillets,smoked paprika,0.1004,moderate,epicure
+salmon fillets,chili flakes,0.1637,high,epicure
+salmon fillets,dried dill,0.2423,very high (>=p90),epicure
+salmon fillets,dried thyme,0.2311,very high (>=p90),epicure
+salmon fillets,limes,0.2193,very high (>=p90),epicure
+salmon fillets,sesame oil,0.1589,high,epicure
+salmon fillets,kombu,0.1659,high,epicure
+frozen shrimp,rice,0.2898,very high (>=p90),epicure
+frozen shrimp,spaghetti,0.2291,very high (>=p90),epicure
+frozen shrimp,flour tortillas,0.1553,high,epicure
+frozen shrimp,potatoes,0.2217,very high (>=p90),epicure
+frozen shrimp,sweet potatoes,0.122,moderate,epicure
+frozen shrimp,sourdough bread,0.1708,high,epicure
+frozen shrimp,couscous,0.0396,low,epicure
+frozen shrimp,udon noodles,0.3094,very high (>=p90),epicure
+frozen shrimp,bread flour,0.0838,moderate,epicure
+frozen shrimp,soy sauce,0.2816,very high (>=p90),epicure
+frozen shrimp,salsa,0.1615,high,epicure
+frozen shrimp,greek yogurt,0.0591,low,epicure
+frozen shrimp,pesto,0.0997,moderate,epicure
+frozen shrimp,gochujang,0.2963,very high (>=p90),epicure
+frozen shrimp,tahini,0.0886,moderate,epicure
+frozen shrimp,sriracha,0.1731,high,epicure
+frozen shrimp,marinara,0.1169,moderate,epicure
+frozen shrimp,coconut milk,0.1985,very high (>=p90),epicure
+frozen shrimp,white miso,0.1742,high,epicure
+frozen shrimp,lettuce,0.2625,very high (>=p90),epicure
+frozen shrimp,broccoli,0.2554,very high (>=p90),epicure
+frozen shrimp,baby spinach,0.1746,high,epicure
+frozen shrimp,bell peppers,0.2903,very high (>=p90),epicure
+frozen shrimp,carrots,0.3031,very high (>=p90),epicure
+frozen shrimp,green cabbage,0.2816,very high (>=p90),epicure
+frozen shrimp,zucchini,0.1937,very high (>=p90),epicure
+frozen shrimp,cucumbers,0.2451,very high (>=p90),epicure
+frozen shrimp,mushrooms,0.237,very high (>=p90),epicure
+frozen shrimp,green onions,0.3655,very high (>=p90),epicure
+frozen shrimp,bok choy,0.2716,very high (>=p90),epicure
+frozen shrimp,frozen peas,0.2347,very high (>=p90),epicure
+frozen shrimp,kimchi,0.2375,very high (>=p90),epicure
+frozen shrimp,pickled beets,0.0521,low,epicure
+frozen shrimp,sauerkraut,0.0976,moderate,epicure
+frozen shrimp,pickled red onions,0.0708,low,epicure
+frozen shrimp,salt,0.3036,very high (>=p90),epicure
+frozen shrimp,black pepper,0.3523,very high (>=p90),epicure
+frozen shrimp,garlic,0.401,very high (>=p90),epicure
+frozen shrimp,ginger,0.2918,very high (>=p90),epicure
+frozen shrimp,ground cumin,0.2473,very high (>=p90),epicure
+frozen shrimp,smoked paprika,0.1094,moderate,epicure
+frozen shrimp,chili flakes,0.2965,very high (>=p90),epicure
+frozen shrimp,dried dill,0.1489,high,epicure
+frozen shrimp,dried thyme,0.0977,moderate,epicure
+frozen shrimp,limes,0.2782,very high (>=p90),epicure
+frozen shrimp,sesame oil,0.2342,very high (>=p90),epicure
+frozen shrimp,kombu,0.1877,high,epicure
+pork bones,rice,0.2457,very high (>=p90),epicure
+pork bones,spaghetti,0.0396,low,epicure
+pork bones,flour tortillas,0.1367,high,epicure
+pork bones,potatoes,0.216,very high (>=p90),epicure
+pork bones,sweet potatoes,0.1259,moderate,epicure
+pork bones,sourdough bread,0.0623,low,epicure
+pork bones,couscous,0.0232,low,epicure
+pork bones,udon noodles,0.2658,very high (>=p90),epicure
+pork bones,bread flour,0.0759,low,epicure
+pork bones,soy sauce,0.3103,very high (>=p90),epicure
+pork bones,salsa,0.1179,moderate,epicure
+pork bones,greek yogurt,0.0183,very low (<=p10),epicure
+pork bones,pesto,0.0497,low,epicure
+pork bones,gochujang,0.2436,very high (>=p90),epicure
+pork bones,tahini,0.051,low,epicure
+pork bones,sriracha,0.1741,high,epicure
+pork bones,marinara,0.0697,low,epicure
+pork bones,coconut milk,0.1325,high,epicure
+pork bones,white miso,0.1723,high,epicure
+pork bones,lettuce,0.1881,high,epicure
+pork bones,broccoli,0.0671,low,epicure
+pork bones,baby spinach,0.0997,moderate,epicure
+pork bones,bell peppers,0.2378,very high (>=p90),epicure
+pork bones,carrots,0.2665,very high (>=p90),epicure
+pork bones,green cabbage,0.2978,very high (>=p90),epicure
+pork bones,zucchini,0.1527,high,epicure
+pork bones,cucumbers,0.2301,very high (>=p90),epicure
+pork bones,mushrooms,0.1798,high,epicure
+pork bones,green onions,0.3446,very high (>=p90),epicure
+pork bones,bok choy,0.2667,very high (>=p90),epicure
+pork bones,frozen peas,0.1384,high,epicure
+pork bones,kimchi,0.1782,high,epicure
+pork bones,pickled beets,0.1019,moderate,epicure
+pork bones,sauerkraut,0.099,moderate,epicure
+pork bones,pickled red onions,0.0666,low,epicure
+pork bones,salt,0.2757,very high (>=p90),epicure
+pork bones,black pepper,0.2319,very high (>=p90),epicure
+pork bones,garlic,0.2954,very high (>=p90),epicure
+pork bones,ginger,0.3683,very high (>=p90),epicure
+pork bones,ground cumin,0.1787,high,epicure
+pork bones,smoked paprika,0.1598,high,epicure
+pork bones,chili flakes,0.0879,moderate,epicure
+pork bones,dried dill,0.116,moderate,epicure
+pork bones,dried thyme,0.1233,moderate,epicure
+pork bones,limes,0.175,high,epicure
+pork bones,sesame oil,0.3077,very high (>=p90),epicure
+pork bones,kombu,0.1896,high,epicure
+pork belly,rice,0.2457,very high (>=p90),epicure
+pork belly,spaghetti,0.0396,low,epicure
+pork belly,flour tortillas,0.1367,high,epicure
+pork belly,potatoes,0.216,very high (>=p90),epicure
+pork belly,sweet potatoes,0.1259,moderate,epicure
+pork belly,sourdough bread,0.0623,low,epicure
+pork belly,couscous,0.0232,low,epicure
+pork belly,udon noodles,0.2658,very high (>=p90),epicure
+pork belly,bread flour,0.0759,low,epicure
+pork belly,soy sauce,0.3103,very high (>=p90),epicure
+pork belly,salsa,0.1179,moderate,epicure
+pork belly,greek yogurt,0.0183,very low (<=p10),epicure
+pork belly,pesto,0.0497,low,epicure
+pork belly,gochujang,0.2436,very high (>=p90),epicure
+pork belly,tahini,0.051,low,epicure
+pork belly,sriracha,0.1741,high,epicure
+pork belly,marinara,0.0697,low,epicure
+pork belly,coconut milk,0.1325,high,epicure
+pork belly,white miso,0.1723,high,epicure
+pork belly,lettuce,0.1881,high,epicure
+pork belly,broccoli,0.0671,low,epicure
+pork belly,baby spinach,0.0997,moderate,epicure
+pork belly,bell peppers,0.2378,very high (>=p90),epicure
+pork belly,carrots,0.2665,very high (>=p90),epicure
+pork belly,green cabbage,0.2978,very high (>=p90),epicure
+pork belly,zucchini,0.1527,high,epicure
+pork belly,cucumbers,0.2301,very high (>=p90),epicure
+pork belly,mushrooms,0.1798,high,epicure
+pork belly,green onions,0.3446,very high (>=p90),epicure
+pork belly,bok choy,0.2667,very high (>=p90),epicure
+pork belly,frozen peas,0.1384,high,epicure
+pork belly,kimchi,0.1782,high,epicure
+pork belly,pickled beets,0.1019,moderate,epicure
+pork belly,sauerkraut,0.099,moderate,epicure
+pork belly,pickled red onions,0.0666,low,epicure
+pork belly,salt,0.2757,very high (>=p90),epicure
+pork belly,black pepper,0.2319,very high (>=p90),epicure
+pork belly,garlic,0.2954,very high (>=p90),epicure
+pork belly,ginger,0.3683,very high (>=p90),epicure
+pork belly,ground cumin,0.1787,high,epicure
+pork belly,smoked paprika,0.1598,high,epicure
+pork belly,chili flakes,0.0879,moderate,epicure
+pork belly,dried dill,0.116,moderate,epicure
+pork belly,dried thyme,0.1233,moderate,epicure
+pork belly,limes,0.175,high,epicure
+pork belly,sesame oil,0.3077,very high (>=p90),epicure
+pork belly,kombu,0.1896,high,epicure
+rice,soy sauce,0.2646,very high (>=p90),epicure
+rice,salsa,0.0874,moderate,epicure
+rice,greek yogurt,0.1023,moderate,epicure
+rice,pesto,0.1009,moderate,epicure
+rice,gochujang,0.1885,high,epicure
+rice,tahini,0.0623,low,epicure
+rice,sriracha,0.1217,moderate,epicure
+rice,marinara,0.1385,high,epicure
+rice,coconut milk,0.2092,very high (>=p90),epicure
+rice,white miso,0.1566,high,epicure
+rice,lettuce,0.1275,moderate,epicure
+rice,broccoli,0.1819,high,epicure
+rice,baby spinach,0.2375,very high (>=p90),epicure
+rice,bell peppers,0.2386,very high (>=p90),epicure
+rice,carrots,0.2676,very high (>=p90),epicure
+rice,green cabbage,0.2929,very high (>=p90),epicure
+rice,zucchini,0.1775,high,epicure
+rice,cucumbers,0.1859,high,epicure
+rice,mushrooms,0.195,very high (>=p90),epicure
+rice,green onions,0.2396,very high (>=p90),epicure
+rice,bok choy,0.2069,very high (>=p90),epicure
+rice,frozen peas,0.3373,very high (>=p90),epicure
+rice,kimchi,0.2049,very high (>=p90),epicure
+rice,pickled beets,0.1296,moderate,epicure
+rice,sauerkraut,0.1212,moderate,epicure
+rice,pickled red onions,-0.0246,very low (<=p10),epicure
+rice,salt,0.3025,very high (>=p90),epicure
+rice,black pepper,0.2084,very high (>=p90),epicure
+rice,garlic,0.2686,very high (>=p90),epicure
+rice,ginger,0.2275,very high (>=p90),epicure
+rice,ground cumin,0.1728,high,epicure
+rice,smoked paprika,0.1108,moderate,epicure
+rice,chili flakes,0.1569,high,epicure
+rice,dried dill,0.123,moderate,epicure
+rice,dried thyme,0.1266,moderate,epicure
+rice,limes,0.1638,high,epicure
+rice,sesame oil,0.2265,very high (>=p90),epicure
+rice,kombu,0.1868,high,epicure
+spaghetti,soy sauce,0.1264,moderate,epicure
+spaghetti,salsa,0.1831,high,epicure
+spaghetti,greek yogurt,0.1298,moderate,epicure
+spaghetti,pesto,0.2328,very high (>=p90),epicure
+spaghetti,gochujang,0.0977,moderate,epicure
+spaghetti,tahini,0.1511,high,epicure
+spaghetti,sriracha,0.1712,high,epicure
+spaghetti,marinara,0.2358,very high (>=p90),epicure
+spaghetti,coconut milk,0.0394,low,epicure
+spaghetti,white miso,0.1442,high,epicure
+spaghetti,lettuce,0.1885,high,epicure
+spaghetti,broccoli,0.1937,very high (>=p90),epicure
+spaghetti,baby spinach,0.3187,very high (>=p90),epicure
+spaghetti,bell peppers,0.2149,very high (>=p90),epicure
+spaghetti,carrots,0.2552,very high (>=p90),epicure
+spaghetti,green cabbage,0.1405,high,epicure
+spaghetti,zucchini,0.2829,very high (>=p90),epicure
+spaghetti,cucumbers,0.15,high,epicure
+spaghetti,mushrooms,0.2987,very high (>=p90),epicure
+spaghetti,green onions,0.1264,moderate,epicure
+spaghetti,bok choy,0.0968,moderate,epicure
+spaghetti,frozen peas,0.2385,very high (>=p90),epicure
+spaghetti,kimchi,0.0987,moderate,epicure
+spaghetti,pickled beets,0.1343,high,epicure
+spaghetti,sauerkraut,0.0905,moderate,epicure
+spaghetti,pickled red onions,0.0836,moderate,epicure
+spaghetti,salt,0.1854,high,epicure
+spaghetti,black pepper,0.2004,very high (>=p90),epicure
+spaghetti,garlic,0.2067,very high (>=p90),epicure
+spaghetti,ginger,0.013,very low (<=p10),epicure
+spaghetti,ground cumin,0.1392,high,epicure
+spaghetti,smoked paprika,0.1405,high,epicure
+spaghetti,chili flakes,0.2942,very high (>=p90),epicure
+spaghetti,dried dill,0.2347,very high (>=p90),epicure
+spaghetti,dried thyme,0.2826,very high (>=p90),epicure
+spaghetti,limes,0.1198,moderate,epicure
+spaghetti,sesame oil,0.0994,moderate,epicure
+spaghetti,kombu,0.0906,moderate,epicure
+flour tortillas,soy sauce,0.0536,low,epicure
+flour tortillas,salsa,0.3623,very high (>=p90),epicure
+flour tortillas,greek yogurt,0.0807,moderate,epicure
+flour tortillas,pesto,0.2446,very high (>=p90),epicure
+flour tortillas,gochujang,0.114,moderate,epicure
+flour tortillas,tahini,0.1336,high,epicure
+flour tortillas,sriracha,0.265,very high (>=p90),epicure
+flour tortillas,marinara,0.1159,moderate,epicure
+flour tortillas,coconut milk,0.093,moderate,epicure
+flour tortillas,white miso,0.0687,low,epicure
+flour tortillas,lettuce,0.186,high,epicure
+flour tortillas,broccoli,0.1043,moderate,epicure
+flour tortillas,baby spinach,0.1109,moderate,epicure
+flour tortillas,bell peppers,0.3373,very high (>=p90),epicure
+flour tortillas,carrots,0.0735,low,epicure
+flour tortillas,green cabbage,0.14,high,epicure
+flour tortillas,zucchini,0.1858,high,epicure
+flour tortillas,cucumbers,0.1493,high,epicure
+flour tortillas,mushrooms,0.1658,high,epicure
+flour tortillas,green onions,0.1047,moderate,epicure
+flour tortillas,bok choy,0.0066,very low (<=p10),epicure
+flour tortillas,frozen peas,0.1356,high,epicure
+flour tortillas,kimchi,0.1014,moderate,epicure
+flour tortillas,pickled beets,0.1136,moderate,epicure
+flour tortillas,sauerkraut,0.0828,moderate,epicure
+flour tortillas,pickled red onions,0.1252,moderate,epicure
+flour tortillas,salt,0.1237,moderate,epicure
+flour tortillas,black pepper,0.3067,very high (>=p90),epicure
+flour tortillas,garlic,0.2382,very high (>=p90),epicure
+flour tortillas,ginger,0.0079,very low (<=p10),epicure
+flour tortillas,ground cumin,0.2572,very high (>=p90),epicure
+flour tortillas,smoked paprika,0.2385,very high (>=p90),epicure
+flour tortillas,chili flakes,0.2446,very high (>=p90),epicure
+flour tortillas,dried dill,0.135,high,epicure
+flour tortillas,dried thyme,0.2009,very high (>=p90),epicure
+flour tortillas,limes,0.2423,very high (>=p90),epicure
+flour tortillas,sesame oil,0.0586,low,epicure
+flour tortillas,kombu,0.0913,moderate,epicure
+potatoes,soy sauce,0.2041,very high (>=p90),epicure
+potatoes,salsa,0.1519,high,epicure
+potatoes,greek yogurt,0.1536,high,epicure
+potatoes,pesto,0.1736,high,epicure
+potatoes,gochujang,0.1112,moderate,epicure
+potatoes,tahini,0.021,low,epicure
+potatoes,sriracha,0.1601,high,epicure
+potatoes,marinara,0.0153,very low (<=p10),epicure
+potatoes,coconut milk,0.1065,moderate,epicure
+potatoes,white miso,0.1065,moderate,epicure
+potatoes,lettuce,0.1978,very high (>=p90),epicure
+potatoes,broccoli,0.1201,moderate,epicure
+potatoes,baby spinach,0.2689,very high (>=p90),epicure
+potatoes,bell peppers,0.3011,very high (>=p90),epicure
+potatoes,carrots,0.3519,very high (>=p90),epicure
+potatoes,green cabbage,0.2967,very high (>=p90),epicure
+potatoes,zucchini,0.1977,very high (>=p90),epicure
+potatoes,cucumbers,0.1325,high,epicure
+potatoes,mushrooms,0.2535,very high (>=p90),epicure
+potatoes,green onions,0.1876,high,epicure
+potatoes,bok choy,0.1449,high,epicure
+potatoes,frozen peas,0.3229,very high (>=p90),epicure
+potatoes,kimchi,0.1728,high,epicure
+potatoes,pickled beets,0.215,very high (>=p90),epicure
+potatoes,sauerkraut,0.2459,very high (>=p90),epicure
+potatoes,pickled red onions,0.055,low,epicure
+potatoes,salt,0.3194,very high (>=p90),epicure
+potatoes,black pepper,0.3703,very high (>=p90),epicure
+potatoes,garlic,0.3551,very high (>=p90),epicure
+potatoes,ginger,0.1867,high,epicure
+potatoes,ground cumin,0.2347,very high (>=p90),epicure
+potatoes,smoked paprika,0.2193,very high (>=p90),epicure
+potatoes,chili flakes,0.1443,high,epicure
+potatoes,dried dill,0.2504,very high (>=p90),epicure
+potatoes,dried thyme,0.3354,very high (>=p90),epicure
+potatoes,limes,0.125,moderate,epicure
+potatoes,sesame oil,0.1387,high,epicure
+potatoes,kombu,0.1089,moderate,epicure
+sweet potatoes,soy sauce,0.1487,high,epicure
+sweet potatoes,salsa,0.0785,low,epicure
+sweet potatoes,greek yogurt,0.1977,very high (>=p90),epicure
+sweet potatoes,pesto,0.1362,high,epicure
+sweet potatoes,gochujang,0.1125,moderate,epicure
+sweet potatoes,tahini,0.1473,high,epicure
+sweet potatoes,sriracha,0.0843,moderate,epicure
+sweet potatoes,marinara,0.1432,high,epicure
+sweet potatoes,coconut milk,0.1995,very high (>=p90),epicure
+sweet potatoes,white miso,0.1203,moderate,epicure
+sweet potatoes,lettuce,0.2464,very high (>=p90),epicure
+sweet potatoes,broccoli,0.2097,very high (>=p90),epicure
+sweet potatoes,baby spinach,0.2026,very high (>=p90),epicure
+sweet potatoes,bell peppers,0.1081,moderate,epicure
+sweet potatoes,carrots,0.2049,very high (>=p90),epicure
+sweet potatoes,green cabbage,0.2562,very high (>=p90),epicure
+sweet potatoes,zucchini,0.1365,high,epicure
+sweet potatoes,cucumbers,0.1838,high,epicure
+sweet potatoes,mushrooms,0.0886,moderate,epicure
+sweet potatoes,green onions,0.1366,high,epicure
+sweet potatoes,bok choy,0.0576,low,epicure
+sweet potatoes,frozen peas,0.1424,high,epicure
+sweet potatoes,kimchi,0.1771,high,epicure
+sweet potatoes,pickled beets,0.1687,high,epicure
+sweet potatoes,sauerkraut,0.0527,low,epicure
+sweet potatoes,pickled red onions,0.1165,moderate,epicure
+sweet potatoes,salt,0.1974,very high (>=p90),epicure
+sweet potatoes,black pepper,0.1477,high,epicure
+sweet potatoes,garlic,0.198,very high (>=p90),epicure
+sweet potatoes,ginger,0.2013,very high (>=p90),epicure
+sweet potatoes,ground cumin,0.2246,very high (>=p90),epicure
+sweet potatoes,smoked paprika,0.1452,high,epicure
+sweet potatoes,chili flakes,0.1348,high,epicure
+sweet potatoes,dried dill,0.0888,moderate,epicure
+sweet potatoes,dried thyme,0.1152,moderate,epicure
+sweet potatoes,limes,0.1189,moderate,epicure
+sweet potatoes,sesame oil,0.0655,low,epicure
+sweet potatoes,kombu,0.0934,moderate,epicure
+sourdough bread,soy sauce,0.052,low,epicure
+sourdough bread,salsa,0.1006,moderate,epicure
+sourdough bread,greek yogurt,0.1708,high,epicure
+sourdough bread,pesto,0.2001,very high (>=p90),epicure
+sourdough bread,gochujang,0.1208,moderate,epicure
+sourdough bread,tahini,0.2425,very high (>=p90),epicure
+sourdough bread,sriracha,0.1503,high,epicure
+sourdough bread,marinara,0.2126,very high (>=p90),epicure
+sourdough bread,coconut milk,0.1,moderate,epicure
+sourdough bread,white miso,0.1409,high,epicure
+sourdough bread,lettuce,0.2106,very high (>=p90),epicure
+sourdough bread,broccoli,0.0812,moderate,epicure
+sourdough bread,baby spinach,0.2697,very high (>=p90),epicure
+sourdough bread,bell peppers,0.2583,very high (>=p90),epicure
+sourdough bread,carrots,0.2257,very high (>=p90),epicure
+sourdough bread,green cabbage,0.2088,very high (>=p90),epicure
+sourdough bread,zucchini,0.2736,very high (>=p90),epicure
+sourdough bread,cucumbers,0.1613,high,epicure
+sourdough bread,mushrooms,0.3253,very high (>=p90),epicure
+sourdough bread,green onions,0.0968,moderate,epicure
+sourdough bread,bok choy,-0.0131,very low (<=p10),epicure
+sourdough bread,frozen peas,0.2405,very high (>=p90),epicure
+sourdough bread,kimchi,0.1588,high,epicure
+sourdough bread,pickled beets,0.1541,high,epicure
+sourdough bread,sauerkraut,0.1519,high,epicure
+sourdough bread,pickled red onions,0.1535,high,epicure
+sourdough bread,salt,0.203,very high (>=p90),epicure
+sourdough bread,black pepper,0.2761,very high (>=p90),epicure
+sourdough bread,garlic,0.2369,very high (>=p90),epicure
+sourdough bread,ginger,0.0084,very low (<=p10),epicure
+sourdough bread,ground cumin,0.1967,very high (>=p90),epicure
+sourdough bread,smoked paprika,0.1703,high,epicure
+sourdough bread,chili flakes,0.3063,very high (>=p90),epicure
+sourdough bread,dried dill,0.275,very high (>=p90),epicure
+sourdough bread,dried thyme,0.3206,very high (>=p90),epicure
+sourdough bread,limes,0.1788,high,epicure
+sourdough bread,sesame oil,0.0709,low,epicure
+sourdough bread,kombu,0.0936,moderate,epicure
+couscous,soy sauce,0.0781,low,epicure
+couscous,salsa,0.1332,high,epicure
+couscous,greek yogurt,0.162,high,epicure
+couscous,pesto,0.1932,very high (>=p90),epicure
+couscous,gochujang,0.0807,moderate,epicure
+couscous,tahini,0.2957,very high (>=p90),epicure
+couscous,sriracha,0.1581,high,epicure
+couscous,marinara,0.1896,high,epicure
+couscous,coconut milk,0.1023,moderate,epicure
+couscous,white miso,0.0798,moderate,epicure
+couscous,lettuce,0.2065,very high (>=p90),epicure
+couscous,broccoli,0.0859,moderate,epicure
+couscous,baby spinach,0.2143,very high (>=p90),epicure
+couscous,bell peppers,0.1109,moderate,epicure
+couscous,carrots,0.1442,high,epicure
+couscous,green cabbage,0.1245,moderate,epicure
+couscous,zucchini,0.2495,very high (>=p90),epicure
+couscous,cucumbers,0.241,very high (>=p90),epicure
+couscous,mushrooms,0.1822,high,epicure
+couscous,green onions,0.0692,low,epicure
+couscous,bok choy,0.1188,moderate,epicure
+couscous,frozen peas,0.1978,very high (>=p90),epicure
+couscous,kimchi,0.0815,moderate,epicure
+couscous,pickled beets,0.1916,very high (>=p90),epicure
+couscous,sauerkraut,-0.0131,very low (<=p10),epicure
+couscous,pickled red onions,0.087,moderate,epicure
+couscous,salt,0.1387,high,epicure
+couscous,black pepper,0.17,high,epicure
+couscous,garlic,0.1431,high,epicure
+couscous,ginger,0.0739,low,epicure
+couscous,ground cumin,0.2049,very high (>=p90),epicure
+couscous,smoked paprika,0.2006,very high (>=p90),epicure
+couscous,chili flakes,0.1834,high,epicure
+couscous,dried dill,0.2258,very high (>=p90),epicure
+couscous,dried thyme,0.3086,very high (>=p90),epicure
+couscous,limes,0.2052,very high (>=p90),epicure
+couscous,sesame oil,0.0627,low,epicure
+couscous,kombu,0.1275,moderate,epicure
+udon noodles,soy sauce,0.3174,very high (>=p90),epicure
+udon noodles,salsa,0.0742,low,epicure
+udon noodles,greek yogurt,0.0057,very low (<=p10),epicure
+udon noodles,pesto,0.0834,moderate,epicure
+udon noodles,gochujang,0.2729,very high (>=p90),epicure
+udon noodles,tahini,0.013,very low (<=p10),epicure
+udon noodles,sriracha,0.2168,very high (>=p90),epicure
+udon noodles,marinara,0.0266,low,epicure
+udon noodles,coconut milk,0.0676,low,epicure
+udon noodles,white miso,0.1828,high,epicure
+udon noodles,lettuce,0.2358,very high (>=p90),epicure
+udon noodles,broccoli,0.1788,high,epicure
+udon noodles,baby spinach,0.2027,very high (>=p90),epicure
+udon noodles,bell peppers,0.179,high,epicure
+udon noodles,carrots,0.3064,very high (>=p90),epicure
+udon noodles,green cabbage,0.2368,very high (>=p90),epicure
+udon noodles,zucchini,0.2084,very high (>=p90),epicure
+udon noodles,cucumbers,0.2316,very high (>=p90),epicure
+udon noodles,mushrooms,0.2393,very high (>=p90),epicure
+udon noodles,green onions,0.3422,very high (>=p90),epicure
+udon noodles,bok choy,0.3147,very high (>=p90),epicure
+udon noodles,frozen peas,0.1923,very high (>=p90),epicure
+udon noodles,kimchi,0.2866,very high (>=p90),epicure
+udon noodles,pickled beets,0.0932,moderate,epicure
+udon noodles,sauerkraut,0.0821,moderate,epicure
+udon noodles,pickled red onions,0.0512,low,epicure
+udon noodles,salt,0.2263,very high (>=p90),epicure
+udon noodles,black pepper,0.1725,high,epicure
+udon noodles,garlic,0.2417,very high (>=p90),epicure
+udon noodles,ginger,0.2398,very high (>=p90),epicure
+udon noodles,ground cumin,0.0929,moderate,epicure
+udon noodles,smoked paprika,0.0544,low,epicure
+udon noodles,chili flakes,0.1818,high,epicure
+udon noodles,dried dill,0.0353,low,epicure
+udon noodles,dried thyme,0.1231,moderate,epicure
+udon noodles,limes,0.0796,moderate,epicure
+udon noodles,sesame oil,0.3468,very high (>=p90),epicure
+udon noodles,kombu,0.2969,very high (>=p90),epicure
+bread flour,soy sauce,0.099,moderate,epicure
+bread flour,salsa,0.0621,low,epicure
+bread flour,greek yogurt,0.2827,very high (>=p90),epicure
+bread flour,pesto,0.0313,low,epicure
+bread flour,gochujang,-0.0029,very low (<=p10),epicure
+bread flour,tahini,0.1567,high,epicure
+bread flour,sriracha,0.0191,very low (<=p10),epicure
+bread flour,marinara,0.0484,low,epicure
+bread flour,coconut milk,0.1004,moderate,epicure
+bread flour,white miso,0.0477,low,epicure
+bread flour,lettuce,0.0776,low,epicure
+bread flour,broccoli,0.0626,low,epicure
+bread flour,baby spinach,0.1802,high,epicure
+bread flour,bell peppers,0.1028,moderate,epicure
+bread flour,carrots,0.1251,moderate,epicure
+bread flour,green cabbage,0.115,moderate,epicure
+bread flour,zucchini,0.105,moderate,epicure
+bread flour,cucumbers,-0.0289,very low (<=p10),epicure
+bread flour,mushrooms,0.0796,moderate,epicure
+bread flour,green onions,0.0689,low,epicure
+bread flour,bok choy,0.0237,low,epicure
+bread flour,frozen peas,0.0715,low,epicure
+bread flour,kimchi,-0.0045,very low (<=p10),epicure
+bread flour,pickled beets,0.1617,high,epicure
+bread flour,sauerkraut,0.1021,moderate,epicure
+bread flour,pickled red onions,0.0844,moderate,epicure
+bread flour,salt,0.2291,very high (>=p90),epicure
+bread flour,black pepper,0.173,high,epicure
+bread flour,garlic,0.0847,moderate,epicure
+bread flour,ginger,0.0693,low,epicure
+bread flour,ground cumin,0.0697,low,epicure
+bread flour,smoked paprika,0.0798,moderate,epicure
+bread flour,chili flakes,0.16,high,epicure
+bread flour,dried dill,0.1268,moderate,epicure
+bread flour,dried thyme,0.1665,high,epicure
+bread flour,limes,0.0832,moderate,epicure
+bread flour,sesame oil,0.0257,low,epicure
+bread flour,kombu,0.094,moderate,epicure
+soy sauce,lettuce,0.2056,very high (>=p90),epicure
+soy sauce,broccoli,0.2492,very high (>=p90),epicure
+soy sauce,baby spinach,0.1238,moderate,epicure
+soy sauce,bell peppers,0.2041,very high (>=p90),epicure
+soy sauce,carrots,0.3156,very high (>=p90),epicure
+soy sauce,green cabbage,0.2967,very high (>=p90),epicure
+soy sauce,zucchini,0.0864,moderate,epicure
+soy sauce,cucumbers,0.2777,very high (>=p90),epicure
+soy sauce,mushrooms,0.2065,very high (>=p90),epicure
+soy sauce,green onions,0.4844,very high (>=p90),epicure
+soy sauce,bok choy,0.3089,very high (>=p90),epicure
+soy sauce,frozen peas,0.1134,moderate,epicure
+soy sauce,kimchi,0.277,very high (>=p90),epicure
+soy sauce,pickled beets,0.0439,low,epicure
+soy sauce,sauerkraut,0.1447,high,epicure
+soy sauce,pickled red onions,0.1089,moderate,epicure
+soy sauce,salt,0.3552,very high (>=p90),epicure
+soy sauce,black pepper,0.2074,very high (>=p90),epicure
+soy sauce,garlic,0.2629,very high (>=p90),epicure
+soy sauce,ginger,0.4586,very high (>=p90),epicure
+soy sauce,ground cumin,0.1559,high,epicure
+soy sauce,smoked paprika,0.1141,moderate,epicure
+soy sauce,chili flakes,0.0838,moderate,epicure
+soy sauce,dried dill,0.1977,very high (>=p90),epicure
+soy sauce,dried thyme,0.0958,moderate,epicure
+soy sauce,limes,0.1244,moderate,epicure
+soy sauce,sesame oil,0.5006,very high (>=p90),epicure
+soy sauce,kombu,0.234,very high (>=p90),epicure
+salsa,lettuce,0.1719,high,epicure
+salsa,broccoli,0.1478,high,epicure
+salsa,baby spinach,0.1708,high,epicure
+salsa,bell peppers,0.3092,very high (>=p90),epicure
+salsa,carrots,0.15,high,epicure
+salsa,green cabbage,0.1048,moderate,epicure
+salsa,zucchini,0.2137,very high (>=p90),epicure
+salsa,cucumbers,0.1232,moderate,epicure
+salsa,mushrooms,0.1769,high,epicure
+salsa,green onions,0.1109,moderate,epicure
+salsa,bok choy,0.1206,moderate,epicure
+salsa,frozen peas,0.1731,high,epicure
+salsa,kimchi,0.005,very low (<=p10),epicure
+salsa,pickled beets,0.0599,low,epicure
+salsa,sauerkraut,0.0726,low,epicure
+salsa,pickled red onions,0.173,high,epicure
+salsa,salt,0.1653,high,epicure
+salsa,black pepper,0.2006,very high (>=p90),epicure
+salsa,garlic,0.1734,high,epicure
+salsa,ginger,0.0391,low,epicure
+salsa,ground cumin,0.272,very high (>=p90),epicure
+salsa,smoked paprika,0.1967,very high (>=p90),epicure
+salsa,chili flakes,0.2918,very high (>=p90),epicure
+salsa,dried dill,0.097,moderate,epicure
+salsa,dried thyme,0.2431,very high (>=p90),epicure
+salsa,limes,0.1982,very high (>=p90),epicure
+salsa,sesame oil,0.0657,low,epicure
+salsa,kombu,0.0719,low,epicure
+greek yogurt,lettuce,0.1865,high,epicure
+greek yogurt,broccoli,0.079,low,epicure
+greek yogurt,baby spinach,0.2592,very high (>=p90),epicure
+greek yogurt,bell peppers,0.1118,moderate,epicure
+greek yogurt,carrots,0.1392,high,epicure
+greek yogurt,green cabbage,0.1131,moderate,epicure
+greek yogurt,zucchini,0.2098,very high (>=p90),epicure
+greek yogurt,cucumbers,0.1514,high,epicure
+greek yogurt,mushrooms,0.1303,moderate,epicure
+greek yogurt,green onions,0.0574,low,epicure
+greek yogurt,bok choy,0.0067,very low (<=p10),epicure
+greek yogurt,frozen peas,0.0834,moderate,epicure
+greek yogurt,kimchi,0.0715,low,epicure
+greek yogurt,pickled beets,0.2812,very high (>=p90),epicure
+greek yogurt,sauerkraut,0.0488,low,epicure
+greek yogurt,pickled red onions,0.133,high,epicure
+greek yogurt,salt,0.1453,high,epicure
+greek yogurt,black pepper,0.1741,high,epicure
+greek yogurt,garlic,0.172,high,epicure
+greek yogurt,ginger,0.0998,moderate,epicure
+greek yogurt,ground cumin,0.2133,very high (>=p90),epicure
+greek yogurt,smoked paprika,0.1894,high,epicure
+greek yogurt,chili flakes,0.165,high,epicure
+greek yogurt,dried dill,0.2303,very high (>=p90),epicure
+greek yogurt,dried thyme,0.1373,high,epicure
+greek yogurt,limes,0.2898,very high (>=p90),epicure
+greek yogurt,sesame oil,0.0099,very low (<=p10),epicure
+greek yogurt,kombu,0.1643,high,epicure
+pesto,lettuce,0.2464,very high (>=p90),epicure
+pesto,broccoli,0.1823,high,epicure
+pesto,baby spinach,0.2299,very high (>=p90),epicure
+pesto,bell peppers,0.177,high,epicure
+pesto,carrots,0.1503,high,epicure
+pesto,green cabbage,0.1285,moderate,epicure
+pesto,zucchini,0.3051,very high (>=p90),epicure
+pesto,cucumbers,0.1001,moderate,epicure
+pesto,mushrooms,0.276,very high (>=p90),epicure
+pesto,green onions,0.1003,moderate,epicure
+pesto,bok choy,0.0493,low,epicure
+pesto,frozen peas,0.2063,very high (>=p90),epicure
+pesto,kimchi,0.069,low,epicure
+pesto,pickled beets,0.1698,high,epicure
+pesto,sauerkraut,0.1206,moderate,epicure
+pesto,pickled red onions,0.1126,moderate,epicure
+pesto,salt,0.1888,high,epicure
+pesto,black pepper,0.2338,very high (>=p90),epicure
+pesto,garlic,0.1667,high,epicure
+pesto,ginger,0.0644,low,epicure
+pesto,ground cumin,0.1154,moderate,epicure
+pesto,smoked paprika,0.2466,very high (>=p90),epicure
+pesto,chili flakes,0.2419,very high (>=p90),epicure
+pesto,dried dill,0.1756,high,epicure
+pesto,dried thyme,0.2265,very high (>=p90),epicure
+pesto,limes,0.027,low,epicure
+pesto,sesame oil,0.0565,low,epicure
+pesto,kombu,0.0688,low,epicure
+gochujang,lettuce,0.2142,very high (>=p90),epicure
+gochujang,broccoli,0.139,high,epicure
+gochujang,baby spinach,0.1286,moderate,epicure
+gochujang,bell peppers,0.1663,high,epicure
+gochujang,carrots,0.2633,very high (>=p90),epicure
+gochujang,green cabbage,0.1979,very high (>=p90),epicure
+gochujang,zucchini,0.1446,high,epicure
+gochujang,cucumbers,0.2319,very high (>=p90),epicure
+gochujang,mushrooms,0.1696,high,epicure
+gochujang,green onions,0.2258,very high (>=p90),epicure
+gochujang,bok choy,0.3139,very high (>=p90),epicure
+gochujang,frozen peas,0.0972,moderate,epicure
+gochujang,kimchi,0.4415,very high (>=p90),epicure
+gochujang,pickled beets,0.0446,low,epicure
+gochujang,sauerkraut,0.1689,high,epicure
+gochujang,pickled red onions,0.0386,low,epicure
+gochujang,salt,0.1426,high,epicure
+gochujang,black pepper,0.1536,high,epicure
+gochujang,garlic,0.2205,very high (>=p90),epicure
+gochujang,ginger,0.2263,very high (>=p90),epicure
+gochujang,ground cumin,0.1253,moderate,epicure
+gochujang,smoked paprika,0.126,moderate,epicure
+gochujang,chili flakes,0.1375,high,epicure
+gochujang,dried dill,0.0089,very low (<=p10),epicure
+gochujang,dried thyme,0.0448,low,epicure
+gochujang,limes,0.0946,moderate,epicure
+gochujang,sesame oil,0.3165,very high (>=p90),epicure
+gochujang,kombu,0.2759,very high (>=p90),epicure
+tahini,lettuce,0.1827,high,epicure
+tahini,broccoli,0.1005,moderate,epicure
+tahini,baby spinach,0.1242,moderate,epicure
+tahini,bell peppers,0.0912,moderate,epicure
+tahini,carrots,0.1945,very high (>=p90),epicure
+tahini,green cabbage,0.1196,moderate,epicure
+tahini,zucchini,0.214,very high (>=p90),epicure
+tahini,cucumbers,0.1928,very high (>=p90),epicure
+tahini,mushrooms,0.0867,moderate,epicure
+tahini,green onions,0.0896,moderate,epicure
+tahini,bok choy,0.0528,low,epicure
+tahini,frozen peas,0.1396,high,epicure
+tahini,kimchi,0.0275,low,epicure
+tahini,pickled beets,0.2543,very high (>=p90),epicure
+tahini,sauerkraut,0.0483,low,epicure
+tahini,pickled red onions,0.1238,moderate,epicure
+tahini,salt,0.1039,moderate,epicure
+tahini,black pepper,0.134,high,epicure
+tahini,garlic,0.1306,high,epicure
+tahini,ginger,0.1183,moderate,epicure
+tahini,ground cumin,0.2291,very high (>=p90),epicure
+tahini,smoked paprika,0.228,very high (>=p90),epicure
+tahini,chili flakes,0.2765,very high (>=p90),epicure
+tahini,dried dill,0.2463,very high (>=p90),epicure
+tahini,dried thyme,0.1936,very high (>=p90),epicure
+tahini,limes,0.2099,very high (>=p90),epicure
+tahini,sesame oil,0.0963,moderate,epicure
+tahini,kombu,0.1769,high,epicure
+sriracha,lettuce,0.1838,high,epicure
+sriracha,broccoli,0.1746,high,epicure
+sriracha,baby spinach,0.1828,high,epicure
+sriracha,bell peppers,0.1843,high,epicure
+sriracha,carrots,0.109,moderate,epicure
+sriracha,green cabbage,0.1881,high,epicure
+sriracha,zucchini,0.2029,very high (>=p90),epicure
+sriracha,cucumbers,0.159,high,epicure
+sriracha,mushrooms,0.1608,high,epicure
+sriracha,green onions,0.1729,high,epicure
+sriracha,bok choy,0.1742,high,epicure
+sriracha,frozen peas,0.114,moderate,epicure
+sriracha,kimchi,0.1687,high,epicure
+sriracha,pickled beets,0.166,high,epicure
+sriracha,sauerkraut,0.111,moderate,epicure
+sriracha,pickled red onions,0.0993,moderate,epicure
+sriracha,salt,0.1436,high,epicure
+sriracha,black pepper,0.1782,high,epicure
+sriracha,garlic,0.2082,very high (>=p90),epicure
+sriracha,ginger,0.1026,moderate,epicure
+sriracha,ground cumin,0.1218,moderate,epicure
+sriracha,smoked paprika,0.2243,very high (>=p90),epicure
+sriracha,chili flakes,0.2381,very high (>=p90),epicure
+sriracha,dried dill,0.1364,high,epicure
+sriracha,dried thyme,0.12,moderate,epicure
+sriracha,limes,0.1825,high,epicure
+sriracha,sesame oil,0.165,high,epicure
+sriracha,kombu,0.2177,very high (>=p90),epicure
+marinara,lettuce,0.1178,moderate,epicure
+marinara,broccoli,0.1484,high,epicure
+marinara,baby spinach,0.2119,very high (>=p90),epicure
+marinara,bell peppers,0.1717,high,epicure
+marinara,carrots,0.0892,moderate,epicure
+marinara,green cabbage,0.0844,moderate,epicure
+marinara,zucchini,0.3128,very high (>=p90),epicure
+marinara,cucumbers,0.0867,moderate,epicure
+marinara,mushrooms,0.2884,very high (>=p90),epicure
+marinara,green onions,0.1173,moderate,epicure
+marinara,bok choy,0.0776,low,epicure
+marinara,frozen peas,0.1337,high,epicure
+marinara,kimchi,0.0084,very low (<=p10),epicure
+marinara,pickled beets,0.102,moderate,epicure
+marinara,sauerkraut,0.0637,low,epicure
+marinara,pickled red onions,0.1004,moderate,epicure
+marinara,salt,0.1644,high,epicure
+marinara,black pepper,0.1368,high,epicure
+marinara,garlic,0.1434,high,epicure
+marinara,ginger,0.0858,moderate,epicure
+marinara,ground cumin,0.057,low,epicure
+marinara,smoked paprika,0.1956,very high (>=p90),epicure
+marinara,chili flakes,0.2387,very high (>=p90),epicure
+marinara,dried dill,0.154,high,epicure
+marinara,dried thyme,0.1697,high,epicure
+marinara,limes,0.086,moderate,epicure
+marinara,sesame oil,0.0453,low,epicure
+marinara,kombu,0.0745,low,epicure
+coconut milk,lettuce,0.108,moderate,epicure
+coconut milk,broccoli,0.1197,moderate,epicure
+coconut milk,baby spinach,0.1945,very high (>=p90),epicure
+coconut milk,bell peppers,0.1236,moderate,epicure
+coconut milk,carrots,0.1361,high,epicure
+coconut milk,green cabbage,0.1425,high,epicure
+coconut milk,zucchini,0.1045,moderate,epicure
+coconut milk,cucumbers,0.1507,high,epicure
+coconut milk,mushrooms,0.1468,high,epicure
+coconut milk,green onions,0.1432,high,epicure
+coconut milk,bok choy,0.2068,very high (>=p90),epicure
+coconut milk,frozen peas,0.1362,high,epicure
+coconut milk,kimchi,0.0612,low,epicure
+coconut milk,pickled beets,0.1594,high,epicure
+coconut milk,sauerkraut,0.0674,low,epicure
+coconut milk,pickled red onions,0.1363,high,epicure
+coconut milk,salt,0.1885,high,epicure
+coconut milk,black pepper,0.1985,very high (>=p90),epicure
+coconut milk,garlic,0.2647,very high (>=p90),epicure
+coconut milk,ginger,0.2619,very high (>=p90),epicure
+coconut milk,ground cumin,0.1934,very high (>=p90),epicure
+coconut milk,smoked paprika,0.134,high,epicure
+coconut milk,chili flakes,0.1782,high,epicure
+coconut milk,dried dill,0.1607,high,epicure
+coconut milk,dried thyme,0.115,moderate,epicure
+coconut milk,limes,0.2802,very high (>=p90),epicure
+coconut milk,sesame oil,0.0437,low,epicure
+coconut milk,kombu,0.0725,low,epicure
+white miso,lettuce,0.1347,high,epicure
+white miso,broccoli,0.177,high,epicure
+white miso,baby spinach,0.2423,very high (>=p90),epicure
+white miso,bell peppers,0.1012,moderate,epicure
+white miso,carrots,0.2686,very high (>=p90),epicure
+white miso,green cabbage,0.2532,very high (>=p90),epicure
+white miso,zucchini,0.1879,high,epicure
+white miso,cucumbers,0.1698,high,epicure
+white miso,mushrooms,0.2027,very high (>=p90),epicure
+white miso,green onions,0.2777,very high (>=p90),epicure
+white miso,bok choy,0.2456,very high (>=p90),epicure
+white miso,frozen peas,0.1925,very high (>=p90),epicure
+white miso,kimchi,0.292,very high (>=p90),epicure
+white miso,pickled beets,0.2158,very high (>=p90),epicure
+white miso,sauerkraut,0.0763,low,epicure
+white miso,pickled red onions,0.0644,low,epicure
+white miso,salt,0.1533,high,epicure
+white miso,black pepper,0.1323,high,epicure
+white miso,garlic,0.1817,high,epicure
+white miso,ginger,0.1941,very high (>=p90),epicure
+white miso,ground cumin,0.1099,moderate,epicure
+white miso,smoked paprika,0.1529,high,epicure
+white miso,chili flakes,0.1747,high,epicure
+white miso,dried dill,0.106,moderate,epicure
+white miso,dried thyme,0.1093,moderate,epicure
+white miso,limes,0.1621,high,epicure
+white miso,sesame oil,0.2432,very high (>=p90),epicure
+white miso,kombu,0.2842,very high (>=p90),epicure
+lettuce,salt,0.2079,very high (>=p90),epicure
+lettuce,black pepper,0.2461,very high (>=p90),epicure
+lettuce,garlic,0.2665,very high (>=p90),epicure
+lettuce,ginger,0.1534,high,epicure
+lettuce,ground cumin,0.2128,very high (>=p90),epicure
+lettuce,smoked paprika,0.1529,high,epicure
+lettuce,chili flakes,0.2102,very high (>=p90),epicure
+lettuce,dried dill,0.1604,high,epicure
+lettuce,dried thyme,0.1558,high,epicure
+lettuce,limes,0.1168,moderate,epicure
+lettuce,sesame oil,0.2521,very high (>=p90),epicure
+lettuce,kombu,0.222,very high (>=p90),epicure
+broccoli,salt,0.1466,high,epicure
+broccoli,black pepper,0.2008,very high (>=p90),epicure
+broccoli,garlic,0.2518,very high (>=p90),epicure
+broccoli,ginger,0.1841,high,epicure
+broccoli,ground cumin,0.1666,high,epicure
+broccoli,smoked paprika,0.1491,high,epicure
+broccoli,chili flakes,0.2529,very high (>=p90),epicure
+broccoli,dried dill,0.1525,high,epicure
+broccoli,dried thyme,0.1567,high,epicure
+broccoli,limes,0.0967,moderate,epicure
+broccoli,sesame oil,0.2616,very high (>=p90),epicure
+broccoli,kombu,0.2303,very high (>=p90),epicure
+baby spinach,salt,0.2654,very high (>=p90),epicure
+baby spinach,black pepper,0.2463,very high (>=p90),epicure
+baby spinach,garlic,0.2531,very high (>=p90),epicure
+baby spinach,ginger,0.1511,high,epicure
+baby spinach,ground cumin,0.2414,very high (>=p90),epicure
+baby spinach,smoked paprika,0.2233,very high (>=p90),epicure
+baby spinach,chili flakes,0.2608,very high (>=p90),epicure
+baby spinach,dried dill,0.1766,high,epicure
+baby spinach,dried thyme,0.2483,very high (>=p90),epicure
+baby spinach,limes,0.1452,high,epicure
+baby spinach,sesame oil,0.2184,very high (>=p90),epicure
+baby spinach,kombu,0.1155,moderate,epicure
+bell peppers,salt,0.3586,very high (>=p90),epicure
+bell peppers,black pepper,0.3942,very high (>=p90),epicure
+bell peppers,garlic,0.4212,very high (>=p90),epicure
+bell peppers,ginger,0.1627,high,epicure
+bell peppers,ground cumin,0.3536,very high (>=p90),epicure
+bell peppers,smoked paprika,0.2452,very high (>=p90),epicure
+bell peppers,chili flakes,0.3824,very high (>=p90),epicure
+bell peppers,dried dill,0.2769,very high (>=p90),epicure
+bell peppers,dried thyme,0.2645,very high (>=p90),epicure
+bell peppers,limes,0.1697,high,epicure
+bell peppers,sesame oil,0.2252,very high (>=p90),epicure
+bell peppers,kombu,0.0975,moderate,epicure
+carrots,salt,0.3098,very high (>=p90),epicure
+carrots,black pepper,0.3057,very high (>=p90),epicure
+carrots,garlic,0.2729,very high (>=p90),epicure
+carrots,ginger,0.2509,very high (>=p90),epicure
+carrots,ground cumin,0.2947,very high (>=p90),epicure
+carrots,smoked paprika,0.1662,high,epicure
+carrots,chili flakes,0.2669,very high (>=p90),epicure
+carrots,dried dill,0.187,high,epicure
+carrots,dried thyme,0.2467,very high (>=p90),epicure
+carrots,limes,0.1424,high,epicure
+carrots,sesame oil,0.3036,very high (>=p90),epicure
+carrots,kombu,0.1857,high,epicure
+green cabbage,salt,0.2252,very high (>=p90),epicure
+green cabbage,black pepper,0.2412,very high (>=p90),epicure
+green cabbage,garlic,0.2512,very high (>=p90),epicure
+green cabbage,ginger,0.2219,very high (>=p90),epicure
+green cabbage,ground cumin,0.2548,very high (>=p90),epicure
+green cabbage,smoked paprika,0.1389,high,epicure
+green cabbage,chili flakes,0.1834,high,epicure
+green cabbage,dried dill,0.175,high,epicure
+green cabbage,dried thyme,0.202,very high (>=p90),epicure
+green cabbage,limes,0.1769,high,epicure
+green cabbage,sesame oil,0.2989,very high (>=p90),epicure
+green cabbage,kombu,0.2086,very high (>=p90),epicure
+zucchini,salt,0.2147,very high (>=p90),epicure
+zucchini,black pepper,0.3085,very high (>=p90),epicure
+zucchini,garlic,0.2676,very high (>=p90),epicure
+zucchini,ginger,0.1157,moderate,epicure
+zucchini,ground cumin,0.16,high,epicure
+zucchini,smoked paprika,0.1821,high,epicure
+zucchini,chili flakes,0.2994,very high (>=p90),epicure
+zucchini,dried dill,0.2171,very high (>=p90),epicure
+zucchini,dried thyme,0.2631,very high (>=p90),epicure
+zucchini,limes,0.2172,very high (>=p90),epicure
+zucchini,sesame oil,0.1517,high,epicure
+zucchini,kombu,0.0797,moderate,epicure
+cucumbers,salt,0.2025,very high (>=p90),epicure
+cucumbers,black pepper,0.2057,very high (>=p90),epicure
+cucumbers,garlic,0.3026,very high (>=p90),epicure
+cucumbers,ginger,0.1958,very high (>=p90),epicure
+cucumbers,ground cumin,0.2717,very high (>=p90),epicure
+cucumbers,smoked paprika,0.0194,very low (<=p10),epicure
+cucumbers,chili flakes,0.1344,high,epicure
+cucumbers,dried dill,0.2765,very high (>=p90),epicure
+cucumbers,dried thyme,0.1255,moderate,epicure
+cucumbers,limes,0.2065,very high (>=p90),epicure
+cucumbers,sesame oil,0.3926,very high (>=p90),epicure
+cucumbers,kombu,0.2523,very high (>=p90),epicure
+mushrooms,salt,0.2644,very high (>=p90),epicure
+mushrooms,black pepper,0.3177,very high (>=p90),epicure
+mushrooms,garlic,0.2909,very high (>=p90),epicure
+mushrooms,ginger,0.154,high,epicure
+mushrooms,ground cumin,0.1591,high,epicure
+mushrooms,smoked paprika,0.2239,very high (>=p90),epicure
+mushrooms,chili flakes,0.3105,very high (>=p90),epicure
+mushrooms,dried dill,0.193,very high (>=p90),epicure
+mushrooms,dried thyme,0.3163,very high (>=p90),epicure
+mushrooms,limes,0.1229,moderate,epicure
+mushrooms,sesame oil,0.1713,high,epicure
+mushrooms,kombu,0.1487,high,epicure
+green onions,salt,0.334,very high (>=p90),epicure
+green onions,black pepper,0.2914,very high (>=p90),epicure
+green onions,garlic,0.3548,very high (>=p90),epicure
+green onions,ginger,0.4059,very high (>=p90),epicure
+green onions,ground cumin,0.2232,very high (>=p90),epicure
+green onions,smoked paprika,0.1053,moderate,epicure
+green onions,chili flakes,0.2323,very high (>=p90),epicure
+green onions,dried dill,0.0999,moderate,epicure
+green onions,dried thyme,0.1935,very high (>=p90),epicure
+green onions,limes,0.1835,high,epicure
+green onions,sesame oil,0.449,very high (>=p90),epicure
+green onions,kombu,0.1846,high,epicure
+bok choy,salt,0.1628,high,epicure
+bok choy,black pepper,0.0853,moderate,epicure
+bok choy,garlic,0.2347,very high (>=p90),epicure
+bok choy,ginger,0.3309,very high (>=p90),epicure
+bok choy,ground cumin,0.0632,low,epicure
+bok choy,smoked paprika,0.1046,moderate,epicure
+bok choy,chili flakes,0.1268,moderate,epicure
+bok choy,dried dill,-0.0287,very low (<=p10),epicure
+bok choy,dried thyme,0.0568,low,epicure
+bok choy,limes,0.0426,low,epicure
+bok choy,sesame oil,0.3524,very high (>=p90),epicure
+bok choy,kombu,0.2536,very high (>=p90),epicure
+frozen peas,salt,0.2864,very high (>=p90),epicure
+frozen peas,black pepper,0.2155,very high (>=p90),epicure
+frozen peas,garlic,0.2581,very high (>=p90),epicure
+frozen peas,ginger,0.1672,high,epicure
+frozen peas,ground cumin,0.1538,high,epicure
+frozen peas,smoked paprika,0.1718,high,epicure
+frozen peas,chili flakes,0.2199,very high (>=p90),epicure
+frozen peas,dried dill,0.2078,very high (>=p90),epicure
+frozen peas,dried thyme,0.1561,high,epicure
+frozen peas,limes,0.0817,moderate,epicure
+frozen peas,sesame oil,0.1477,high,epicure
+frozen peas,kombu,0.095,moderate,epicure
+kimchi,salt,0.1952,very high (>=p90),epicure
+kimchi,black pepper,0.1362,high,epicure
+kimchi,garlic,0.1905,very high (>=p90),epicure
+kimchi,ginger,0.1777,high,epicure
+kimchi,ground cumin,0.1103,moderate,epicure
+kimchi,smoked paprika,0.1069,moderate,epicure
+kimchi,chili flakes,0.0965,moderate,epicure
+kimchi,dried dill,0.0628,low,epicure
+kimchi,dried thyme,0.0411,low,epicure
+kimchi,limes,0.0504,low,epicure
+kimchi,sesame oil,0.302,very high (>=p90),epicure
+kimchi,kombu,0.2102,very high (>=p90),epicure
+pickled beets,salt,0.1448,high,epicure
+pickled beets,black pepper,0.2136,very high (>=p90),epicure
+pickled beets,garlic,0.1418,high,epicure
+pickled beets,ginger,0.0903,moderate,epicure
+pickled beets,ground cumin,0.1125,moderate,epicure
+pickled beets,smoked paprika,0.1832,high,epicure
+pickled beets,chili flakes,0.1603,high,epicure
+pickled beets,dried dill,0.3574,very high (>=p90),epicure
+pickled beets,dried thyme,0.1762,high,epicure
+pickled beets,limes,0.1461,high,epicure
+pickled beets,sesame oil,0.0784,low,epicure
+pickled beets,kombu,0.1245,moderate,epicure
+sauerkraut,salt,0.1295,moderate,epicure
+sauerkraut,black pepper,0.2096,very high (>=p90),epicure
+sauerkraut,garlic,0.1916,very high (>=p90),epicure
+sauerkraut,ginger,0.0197,very low (<=p10),epicure
+sauerkraut,ground cumin,0.0595,low,epicure
+sauerkraut,smoked paprika,0.1066,moderate,epicure
+sauerkraut,chili flakes,0.0443,low,epicure
+sauerkraut,dried dill,0.1899,high,epicure
+sauerkraut,dried thyme,0.1686,high,epicure
+sauerkraut,limes,0.0095,very low (<=p10),epicure
+sauerkraut,sesame oil,0.0683,low,epicure
+sauerkraut,kombu,0.1305,high,epicure
+pickled red onions,salt,0.1003,moderate,epicure
+pickled red onions,black pepper,0.1235,moderate,epicure
+pickled red onions,garlic,0.1078,moderate,epicure
+pickled red onions,ginger,0.0654,low,epicure
+pickled red onions,ground cumin,0.1439,high,epicure
+pickled red onions,smoked paprika,0.1156,moderate,epicure
+pickled red onions,chili flakes,0.2202,very high (>=p90),epicure
+pickled red onions,dried dill,0.1185,moderate,epicure
+pickled red onions,dried thyme,0.1307,high,epicure
+pickled red onions,limes,0.1184,moderate,epicure
+pickled red onions,sesame oil,0.1024,moderate,epicure
+pickled red onions,kombu,0.059,low,epicure
