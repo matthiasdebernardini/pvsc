@@ -449,16 +449,28 @@ mod tests {
             ("bread flour", "2026-12-12"),
             ("soy sauce", "2026-12-12"),
             ("green onions", "2026-12-12"),
+            ("kombu", "2026-12-12"),      // lot-6, 6 servings
+            ("pork bones", "2026-12-12"), // lot-7: the meal takes lot-1's two servings, the broth these
         ]);
         let meal = add(&mut store, "ramen from scratch", "2026-12-12", None).unwrap();
         let id = meal["meal"].as_str().unwrap();
-        let lots: Vec<String> = (1..=5).map(|n| format!("lot-{n}")).collect();
+        let lots: Vec<String> = (1..=7).map(|n| format!("lot-{n}")).collect();
         let eaten = meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None).unwrap();
         assert_eq!(eaten["meal"], id);
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["dish"], "ramen from scratch");
         assert_eq!(eaten["leftover"]["name"], "pork broth", "the dish's leftover by default");
         assert_eq!(eaten["leftover"]["slot"], "sauce");
+        // The broth is made only from the pork bones and the kombu, as many
+        // servings as the bones still hold (2 of the dish's 4); the eggs, flour,
+        // soy sauce and green onions keep what the meal left.
+        assert_eq!(eaten["leftover"]["servings"], json!(2.0));
+        assert_eq!(eaten["leftover"]["made_from"], json!([{"lot": "lot-6", "servings": 2.0}, {"lot": "lot-7", "servings": 2.0}]));
+        let used: Vec<(String, f64)> = eaten["used"].as_array().unwrap().iter().map(|u| (u["lot"].as_str().unwrap().to_string(), u["servings"].as_f64().unwrap())).collect();
+        assert!(used.contains(&("lot-1".into(), 2.0)), "ramen needs 2 servings of pork bones a person: {used:?}");
+        let left = |store: &mut Store, lot: &str| crate::kitchen::lot_by_id(store, lot, "2026-12-12").unwrap()["servings_left"].clone();
+        assert_eq!(left(&mut store, "lot-2"), json!(5.0), "one egg eaten, none into the broth");
+        assert_eq!(left(&mut store, "lot-5"), json!(3.0), "one green onion eaten, none into the broth");
         assert_eq!(list(&mut store, None, None).unwrap().len(), 0);
         assert_eq!(meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None).unwrap_err().code(), "INVALID_INPUT");
         let n = store.scalar("MATCH (m:Meal) RETURN count(m)", Json::Null).unwrap();

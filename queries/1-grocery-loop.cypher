@@ -14,10 +14,14 @@ OPTIONAL MATCH (t)-[:NEXT]->(next:Trip)
 OPTIONAL MATCH path = (l)<-[:MADE_FROM*0..]-(:Lot)<-[:USED]-(m:Meal)
 WITH t, b, l, i, next, m,
      [x IN nodes(path) WHERE x:Lot AND x.kind = 'leftover' | x.name] AS via
+// One row per meal, however many paths reach it: the leftovers on any of them.
+WITH t, b, l, i, next, m, collect(via) AS vias
+WITH t, b, l, i, next, m,
+     reduce(acc = [], v IN vias | acc + [x IN coalesce(v, []) WHERE NOT x IN acc]) AS via
 ORDER BY m.date, m.seq
 WITH t, b, l, i, next,
-     collect(CASE WHEN m IS NOT NULL THEN {meal: m.id, date: toString(m.date), time: m.time, via: via} END) AS fed,
-     count(CASE WHEN m IS NOT NULL AND next IS NOT NULL AND m.date >= next.date THEN 1 END) AS after_next_trip
+     collect(DISTINCT CASE WHEN m IS NOT NULL THEN {meal: m.id, date: toString(m.date), time: m.time, via: via} END) AS fed,
+     count(DISTINCT CASE WHEN m IS NOT NULL AND next IS NOT NULL AND m.date >= next.date THEN m END) AS after_next_trip
 WITH t, b, l, i, next, fed, after_next_trip,
      COUNT { MATCH (l)<-[:MADE_FROM*1..]-(d:Lot) WHERE d.binned > 0 } AS leftovers_binned
 RETURN t.id AS trip, toString(t.date) AS bought_on, i.name AS bought, l.id AS lot,

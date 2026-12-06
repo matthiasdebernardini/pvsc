@@ -3,8 +3,9 @@
 // through strong pairing links (PAIRS_WITH exists only for strong pairs),
 // the PCSV slots still missing for a meal, and the one purchase at $store
 // that fills the most important missing slot, best paired with the lot,
-// then cheapest. `completes` is true when that one purchase makes a full
-// protein, carb, vegetable and sauce meal. Disliked ingredients are skipped.
+// then cheapest. `completes` is true when stock already makes a full
+// protein, carb, vegetable and sauce meal, or that one purchase does.
+// Disliked ingredients are skipped.
 //
 // Parameters:
 //   $today  "YYYY-MM-DD"
@@ -38,5 +39,5 @@ OPTIONAL CALL (e, missing) {
 }
 RETURN l.id AS lot, coalesce(l.name, e.name) AS use_up, slot, toString(l.use_by) AS use_by,
        l.servings_left AS servings_left, with_stock, missing, buy,
-       buy IS NOT NULL AND size(missing) = 1 AS completes
+       size(missing) = 0 OR (buy IS NOT NULL AND size(missing) = 1) AS completes
 ORDER BY use_by, lot

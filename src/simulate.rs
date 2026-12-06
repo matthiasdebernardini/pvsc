@@ -235,8 +235,8 @@ pub fn simulate(store: &mut Store, o: &Options) -> Result<Json> {
             "day": "bin what expired, plan the week (before any trip shops for it), shop on the first day and each shop day, eat each planned meal in time order, rate it",
             "shop": "a Saturday or Sunday shop day buys the weekend list, any other the PCSV list; the first day shops too, since the kitchen starts empty",
             "trips": "one trip a week keeps only the profile's first shop day, so its list covers the whole week; two keep the first two",
-            "cook": "a planned dish is cooked from the lots due first that fill its needs; when stock cannot make it the meal is cancelled and the person eats the first suggestion, or eats out when nothing is in stock",
-            "leftovers": "a high-effort dish keeps its own leftover, else one serving per person of what its lots have left; in an economical week every cooked meal keeps one",
+            "cook": "a planned dish is cooked from the lots due first that hold each need's servings per person times the household; when stock cannot cover a need the meal is cancelled and the person eats the first suggestion, or eats out when nothing is in stock",
+            "leftovers": "a dish with its own leftover (ramen: pork broth) keeps it, made only from the ingredients the dish names for it; another high-effort dish keeps one serving per person of what its protein and carb lots have left; in an economical week every cooked meal keeps one from lots due within 2 days",
             "out": OUT_PRICES.iter().map(|(t, p)| json!({"time": t, "price": p})).collect::<Vec<_>>(),
             "out_spread": OUT_SPREAD,
             "rating": "3 + 2 x the mean hidden taste (-1 to 1, fixed by the seed) of the ingredients the meal used, plus noise of up to half a point, rounded to 1 to 5; a meal out rates 3 or 4",
@@ -258,13 +258,16 @@ fn bin_expired(store: &mut Store, day: &str) -> Result<()> {
     Ok(())
 }
 
-/// For each need of a planned meal's dish, the lot due first in stock on
-/// `day` that fills it: a named need takes its ingredient, an any-ingredient
-/// need any lot of the slot within the dish's minutes that fits the diet and
-/// the dislikes (down a leftover's `MADE_FROM` chain), leaving to the last
-/// the ingredients a later planned dish names, as the lists do. `None` when
-/// a need has no lot.
-fn dish_lots(store: &mut Store, meal: &str, day: &str, excluded: &[String]) -> Result<Option<Vec<String>>> {
+/// The lots in stock on `day` that cook a planned meal's dish, in the order
+/// the meal takes them. Each need gathers lots due first until they hold its
+/// servings per person times `people`, named needs first, as the lists do:
+/// a named need takes its ingredient, an any-ingredient need any lot of the
+/// slot within the dish's minutes that fits the diet and the dislikes (down
+/// a leftover's `MADE_FROM` chain), leaving to the last the ingredients a
+/// later planned dish names. A need the dish's own leftover is made from
+/// (ramen's pork bones) also gathers the leftover's servings when stock
+/// holds them. `None` when stock cannot cover a need for the meal.
+fn dish_lots(store: &mut Store, meal: &str, day: &str, excluded: &[String], people: f64) -> Result<Option<Vec<String>>> {
     let rows = store.rows(
         &format!(
             "MATCH (:Meal {{id: $meal}})-[:OF_DISH]->(d:Dish)-[r:NEEDS]->(x)
@@ -280,22 +283,44 @@ fn dish_lots(store: &mut Store, meal: &str, day: &str, excluded: &[String]) -> R
                  MATCH (later:Meal {{status: 'planned'}})-[:OF_DISH]->(:Dish)-[:NEEDS]->(i)
                  WHERE later.date >= date($day) AND later.id <> $meal
                }} AS named_later
-               RETURN l.id AS lot
-               ORDER BY named_later, l.use_by, l.id LIMIT 1
+               WITH l ORDER BY named_later, l.use_by, l.id
+               RETURN collect({{lot: l.id, left: l.servings_left}}) AS candidates
              }}
-             RETURN r.slot AS slot, x.name AS need, lot
-             ORDER BY slot, need"
+             RETURN r.slot AS slot, CASE WHEN x:Slot THEN null ELSE x.name END AS need, r.servings AS servings,
+                    CASE WHEN x:Slot THEN 0.0 WHEN x.name IN coalesce(d.leftover_from, []) THEN d.leftover_servings ELSE 0.0 END AS extra,
+                    candidates
+             ORDER BY need IS NULL, slot, need"
         ),
         json!({"meal": meal, "day": day, "excluded": excluded, "person": PERSON}),
     )?;
-    if rows.is_empty() || rows.iter().any(|r| r["lot"].is_null()) {
+    if rows.is_empty() {
         return Ok(None);
     }
+    let mut left: BTreeMap<String, f64> = BTreeMap::new();
     let mut lots: Vec<String> = Vec::new();
     for r in &rows {
-        let id = text(r, "lot");
-        if !lots.contains(&id) {
-            lots.push(id);
+        let meal_part = r["servings"].as_f64().unwrap_or(0.0) * people;
+        let mut lacking = meal_part + r["extra"].as_f64().unwrap_or(0.0);
+        let mut got = 0.0;
+        for c in r["candidates"].as_array().into_iter().flatten() {
+            if lacking <= EPS {
+                break;
+            }
+            let id = c["lot"].as_str().unwrap_or_default().to_string();
+            let have = left.entry(id.clone()).or_insert(c["left"].as_f64().unwrap_or(0.0));
+            let take = lacking.min(*have);
+            if take <= EPS {
+                continue;
+            }
+            *have -= take;
+            lacking -= take;
+            got += take;
+            if !lots.contains(&id) {
+                lots.push(id);
+            }
+        }
+        if got < meal_part - EPS {
+            return Ok(None);
         }
     }
     Ok(Some(lots))
@@ -347,7 +372,7 @@ fn eat(store: &mut Store, w: &profile::Weights, seed: u64, rng: &mut Rng, day: &
     let id = text(&planned, "meal");
     let (eaten, how) = if planned["out"] == true {
         (meals::ate_out_planned(store, &id, day, None, out_cost(rng, time))?, "out")
-    } else if let Some(lots) = dish_lots(store, &id, day, &w.excluded)? {
+    } else if let Some(lots) = dish_lots(store, &id, day, &w.excluded, w.servings)? {
         let dish = text(&planned, "dish");
         // A dish with its own leftover (ramen: pork broth) keeps that one.
         let sources = if planned["own"].is_null() {
@@ -492,6 +517,33 @@ mod tests {
         // Stock counts leftovers too: their dollars left their sources' stock when they were made.
         let stock = store.scalar("MATCH (l:Lot) RETURN sum(l.servings_left * l.cost / l.servings)", Json::Null).unwrap().as_f64().unwrap();
         assert!((paid - (home + binned + stock)).abs() < 1e-6, "{paid} vs {home} + {binned} + {stock}");
+    }
+
+    #[test]
+    fn a_planned_dish_gathers_lots_until_each_need_is_covered() {
+        // A chickpea wrap for three: three servings of each need. A pack of
+        // chickpeas or of cucumbers holds two.
+        let mut store = kitchen_with(&[
+            ("canned chickpeas", MONDAY), // lot-1
+            ("flour tortillas", MONDAY),  // lot-2, 5
+            ("greek yogurt", MONDAY),     // lot-3, 8
+            ("cucumbers", MONDAY),        // lot-4
+            ("canned chickpeas", MONDAY), // lot-5
+        ]);
+        profile::set(&mut store, &profile::Answers { household: Some(3), ..Default::default() }).unwrap();
+        let meal = plan::add(&mut store, "chickpea wrap", MONDAY, None).unwrap();
+        let id = meal["meal"].as_str().unwrap();
+        assert_eq!(dish_lots(&mut store, id, MONDAY, &[], 1.0).unwrap().unwrap(), ["lot-2", "lot-1", "lot-3", "lot-4"], "one of each for one");
+        assert_eq!(dish_lots(&mut store, id, MONDAY, &[], 3.0).unwrap(), None, "one pack of cucumbers holds 2 of the 3");
+        kitchen::add(&mut store, kitchen::NewLot { ingredient: "cucumbers", date: Some(MONDAY), ..Default::default() }).unwrap(); // lot-6
+        let lots = dish_lots(&mut store, id, MONDAY, &[], 3.0).unwrap().unwrap();
+        assert_eq!(lots, ["lot-2", "lot-1", "lot-5", "lot-3", "lot-4", "lot-6"]);
+        let eaten = meals::ate_planned(&mut store, id, &lots, MONDAY, None, None, None).unwrap();
+        let mut by_slot: BTreeMap<String, f64> = BTreeMap::new();
+        for u in eaten["used"].as_array().unwrap() {
+            *by_slot.entry(text(u.as_object().unwrap(), "slot")).or_default() += u["servings"].as_f64().unwrap();
+        }
+        assert!(by_slot.values().all(|s| (*s - 3.0).abs() < EPS), "three servings of each need: {by_slot:?}");
     }
 
     #[test]

@@ -54,7 +54,8 @@ fn lot_facts(store: &mut Store, ids: &[String]) -> Result<Vec<Row>> {
              RETURN l.id AS lot, coalesce(l.slot, i.slot) AS slot, i.name AS ingredient,
                     CASE WHEN l.kind = 'leftover' THEN [] ELSE i.preps END AS preps,
                     coalesce(l.minutes, i.minutes) AS minutes, l.servings_left AS left,
-                    l.cost / l.servings AS per_serving"
+                    l.cost / l.servings AS per_serving, toString(l.use_by) AS use_by,
+                    toString(coalesce(l.bought, l.made)) AS since"
         ),
         json!({"ids": ids}),
     )?;
@@ -76,11 +77,73 @@ fn num(row: &Row, key: &str) -> f64 {
     row[key].as_f64().unwrap_or(0.0)
 }
 
+const EPS: f64 = 1e-9;
+
+/// One need of a planned meal's dish, servings for the whole household.
+#[derive(Debug, Clone)]
+struct DishNeed {
+    slot: String,
+    /// `None`: any ingredient of the slot.
+    ingredient: Option<String>,
+    servings: f64,
+}
+
+/// The lot ids without repeats, first one kept.
+fn distinct(lots: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for l in lots {
+        if !out.contains(l) {
+            out.push(l.clone());
+        }
+    }
+    out
+}
+
+/// The servings each lot gives the meal. With a dish's needs, each need
+/// takes its servings from the lots in the order given, named needs first:
+/// a named need from lots of its ingredient, an any-ingredient need from
+/// lots of its slot. A lot that fits a need already covered gives nothing
+/// (it may still go into the dish's leftover). A lot that fits no need, and
+/// every lot of a meal with no dish, gives the household's servings, or what
+/// it has left if less.
+fn servings_per_lot(found: &[Row], needs: Option<&[DishNeed]>, people: f64) -> Vec<f64> {
+    let fits = |need: &DishNeed, r: &Row| {
+        r["slot"].as_str() == Some(need.slot.as_str()) && need.ingredient.as_deref().is_none_or(|i| r["ingredient"].as_str() == Some(i))
+    };
+    let mut left: Vec<f64> = found.iter().map(|r| num(r, "left")).collect();
+    let mut taken = vec![0.0; found.len()];
+    for named in [true, false] {
+        for need in needs.into_iter().flatten().filter(|n| n.ingredient.is_some() == named) {
+            let mut lacking = need.servings;
+            for (k, r) in found.iter().enumerate() {
+                if lacking <= EPS || left[k] <= EPS || !fits(need, r) {
+                    continue;
+                }
+                let take = lacking.min(left[k]);
+                left[k] -= take;
+                taken[k] += take;
+                lacking -= take;
+            }
+        }
+    }
+    taken
+        .iter()
+        .zip(found)
+        .map(|(t, r)| match needs {
+            _ if *t > EPS => *t,
+            Some(needs) if needs.iter().any(|n| fits(n, r)) => 0.0,
+            _ => num(r, "left").min(people),
+        })
+        .collect()
+}
+
 /// Record a home meal made from these lots: a `Meal` node that `USED` each
 /// lot, with the slot it filled and, for a vegetable, how it was prepared.
 /// Each lot gives the profile's servings, or what it has left if that is
-/// less. With a leftover, the leftover takes up to its servings from each
-/// lot it is made from, after the meal.
+/// less. A lot named twice counts once; a lot past its use-by on `date`, or
+/// not yet in the kitchen then, is refused. With a leftover, the leftover
+/// takes up to its servings of each ingredient it is made from, from those
+/// lots in order, after the meal.
 pub fn ate(
     store: &mut Store,
     lots: &[String],
@@ -90,12 +153,16 @@ pub fn ate(
     leftover: Option<&Leftover>,
 ) -> Result<Row> {
     let (id, seq) = plan::next_meal(store)?;
-    record(store, &id, seq, lots, date, time.unwrap_or("dinner"), prep, leftover)
+    record(store, &id, seq, lots, date, time.unwrap_or("dinner"), prep, leftover, None)
 }
 
 /// Eat a planned meal: the same as `ate`, but the planned `Meal` becomes the
-/// eaten one, keeping its dish and, when `time` is absent, its time. With no
-/// `leftover`, the dish's own leftover (ramen leaves pork broth) is kept.
+/// eaten one, keeping its dish and, when `time` is absent, its time. The
+/// lots give the dish's servings per person times the household: each need
+/// from the lots in the order given (see `servings_per_lot`). With no
+/// `leftover`, the dish's own leftover (ramen leaves pork broth) is kept,
+/// made only from the lots of the ingredients the dish names for it (the
+/// pork bones and the kombu), never from the rest of the meal's lots.
 pub fn ate_planned(
     store: &mut Store,
     meal: &str,
@@ -114,18 +181,54 @@ pub fn ate_planned(
     }
     let dish = store.rows(
         "MATCH (:Meal {id: $id})-[:OF_DISH]->(d:Dish)
-         RETURN d.leftover AS name, d.leftover_slot AS slot, d.leftover_servings AS servings",
+         RETURN d.leftover AS name, d.leftover_slot AS slot, d.leftover_servings AS servings,
+                coalesce(d.leftover_from, []) AS from,
+                [(d)-[r:NEEDS]->(x) | {slot: r.slot, ingredient: CASE WHEN x:Slot THEN null ELSE x.name END, servings: r.servings}] AS needs",
         json!({"id": meal}),
     )?;
-    let own = dish.first().filter(|d| d["name"].is_string()).map(|d| Leftover {
-        name: d["name"].as_str().unwrap_or_default(),
-        servings: num(d, "servings"),
-        slot: d["slot"].as_str(),
-        ..Default::default()
-    });
+    let people = profile::weights(store)?.servings;
+    let mut needs: Vec<DishNeed> = dish
+        .first()
+        .and_then(|d| d["needs"].as_array())
+        .into_iter()
+        .flatten()
+        .map(|n| DishNeed {
+            slot: n["slot"].as_str().unwrap_or_default().to_string(),
+            ingredient: n["ingredient"].as_str().map(str::to_string),
+            servings: n["servings"].as_f64().unwrap_or(0.0) * people,
+        })
+        .collect();
+    needs.sort_by(|a, b| (&a.slot, &a.ingredient).cmp(&(&b.slot, &b.ingredient)));
+    // The dish's own leftover: from the lots of the ingredients it names, as
+    // many servings as each of them still holds after the meal, up to the
+    // dish's; none when one of them is short.
+    let own = match dish.first().filter(|d| d["name"].is_string() && leftover.is_none()) {
+        Some(d) => {
+            let from: Vec<&str> = d["from"].as_array().into_iter().flatten().filter_map(Json::as_str).collect();
+            let facts = lot_facts(store, &distinct(lots))?;
+            let given = servings_per_lot(&facts, Some(&needs), people);
+            let spare = |name: &str| -> f64 {
+                facts.iter().zip(&given).filter(|(r, _)| r["ingredient"] == name).map(|(r, g)| (num(r, "left") - g).max(0.0)).sum()
+            };
+            let servings = from.iter().map(|f| spare(f)).fold(num(d, "servings"), f64::min);
+            let sources: Vec<String> = facts
+                .iter()
+                .filter(|r| r["ingredient"].as_str().is_some_and(|i| from.contains(&i)))
+                .filter_map(|r| r["lot"].as_str().map(str::to_string))
+                .collect();
+            (servings > EPS).then(|| Leftover {
+                name: d["name"].as_str().unwrap_or_default(),
+                servings,
+                slot: d["slot"].as_str(),
+                made_from: Some(sources),
+                ..Default::default()
+            })
+        }
+        None => None,
+    };
     let time = time.or(planned["time"].as_str()).unwrap_or("dinner").to_string();
     let (_, seq) = plan::next_meal(store)?;
-    record(store, meal, seq, lots, date, &time, prep, leftover.or(own.as_ref()))
+    record(store, meal, seq, lots, date, &time, prep, leftover.or(own.as_ref()), Some(&needs))
 }
 
 /// Write a home meal under `id` (new, or a planned one becoming eaten) with
@@ -140,20 +243,41 @@ fn record(
     time: &str,
     prep: Option<&str>,
     leftover: Option<&Leftover>,
+    needs: Option<&[DishNeed]>,
 ) -> Result<Row> {
     if lots.is_empty() {
         return Err(Error::invalid("a meal needs at least one lot", "Pass the lot ids `pvsc suggest` gave, or --out --cost=<usd> for a meal out."));
     }
     check_time(time)?;
     let w = profile::weights(store)?;
-    let found = lot_facts(store, lots)?;
+    let lots = distinct(lots);
+    let found = lot_facts(store, &lots)?;
+    for r in &found {
+        let (lot, use_by, since) = (r["lot"].as_str().unwrap_or_default(), r["use_by"].as_str().unwrap_or_default(), r["since"].as_str().unwrap_or_default());
+        if use_by < date {
+            return Err(Error::invalid(
+                format!("{lot} was due on {use_by}, before the meal on {date}"),
+                format!("Bin it with `pvsc bin {lot} --date={date}`, and pick lots in date from `pvsc kitchen --date={date}`."),
+            ));
+        }
+        if since > date {
+            return Err(Error::invalid(
+                format!("{lot} came into the kitchen on {since}, after the meal on {date}"),
+                "Give the meal's day with --date, or pick lots that were in the kitchen on that day from `pvsc kitchen`.",
+            ));
+        }
+    }
+    let given = servings_per_lot(&found, needs, w.servings);
     let mut uses = Vec::new();
     let mut minutes = 0;
     let mut cost = 0.0;
-    for r in &found {
+    for (r, servings) in found.iter().zip(given) {
         let left = num(r, "left");
         if left <= 0.0 {
             return Err(Error::invalid(format!("{} is used up", r["lot"]), "Pick lots with servings left from `pvsc kitchen`."));
+        }
+        if servings <= EPS {
+            continue; // a need it fits was already covered: kept for the leftover, not eaten
         }
         let preps: Vec<&str> = r["preps"].as_array().map(|a| a.iter().filter_map(Json::as_str).collect()).unwrap_or_default();
         let this_prep = if preps.is_empty() {
@@ -170,11 +294,13 @@ fn record(
             Some(p)
         };
         minutes = minutes.max(r["minutes"].as_i64().unwrap_or(0));
-        let servings = left.min(w.servings);
         cost += servings * num(r, "per_serving");
         uses.push(json!({"lot": r["lot"], "slot": r["slot"], "prep": this_prep, "servings": servings}));
     }
-    let made = leftover.map(|l| plan_leftover(store, l, lots, &uses)).transpose()?;
+    if uses.is_empty() {
+        return Err(Error::invalid("the meal eats none of these lots", "Pass lots that fill the dish's needs, from `pvsc kitchen`."));
+    }
+    let made = leftover.map(|l| plan_leftover(store, l, &lots, &uses)).transpose()?;
 
     // A planned meal keeps its dish's effort; any other home meal is low effort.
     store.run(
@@ -257,11 +383,18 @@ fn plan_leftover(store: &mut Store, l: &Leftover, meal_lots: &[String], uses: &[
     // The ingredient it provides: a source in that slot, else the most important source.
     let rank = |r: &Row| if slot_of(r) == slot { 0 } else { 1 + LEFTOVER_SLOTS.iter().position(|s| *s == slot_of(r)).unwrap_or(LEFTOVER_SLOTS.len()) };
     let ingredient = facts.iter().min_by_key(|r| rank(r)).map(|r| r["ingredient"].clone()).unwrap_or(Json::Null);
+    // Up to its servings of each source ingredient, from its lots in order.
+    let mut wanted: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
     let mut takes = Vec::new();
     let mut cost = 0.0;
     for r in &facts {
         let eaten: f64 = uses.iter().filter(|u| u["lot"] == r["lot"]).map(|u| u["servings"].as_f64().unwrap_or(0.0)).sum();
-        let take = l.servings.min(num(r, "left") - eaten).max(0.0);
+        let want = wanted.entry(r["ingredient"].as_str().unwrap_or_default().to_string()).or_insert(l.servings);
+        let take = want.min(num(r, "left") - eaten).max(0.0);
+        *want -= take;
+        if take <= EPS {
+            continue;
+        }
         cost += take * num(r, "per_serving");
         takes.push(json!({"lot": r["lot"], "servings": take}));
     }
@@ -436,6 +569,58 @@ mod tests {
         }
         assert_eq!(count(&mut store, "MATCH (m:Meal) RETURN count(m)"), 0);
         assert_eq!(count(&mut store, "MATCH (l:Lot) RETURN count(l)"), 1);
+    }
+
+    #[test]
+    fn a_planned_dish_takes_its_servings_per_person_times_the_household() {
+        // Two people. Ramen needs 2 servings of pork bones a person and 1 of the rest.
+        let mut store = kitchen_with(&[
+            ("pork bones", "2026-12-05"),   // lot-1, 2 servings
+            ("pork bones", "2026-12-05"),   // lot-2
+            ("pork bones", "2026-12-05"),   // lot-3
+            ("eggs", "2026-12-05"),         // lot-4, 6
+            ("kombu", "2026-12-05"),        // lot-5, 6
+            ("bread flour", "2026-12-05"),  // lot-6, 20
+            ("soy sauce", "2026-12-05"),    // lot-7, 30
+            ("green onions", "2026-12-05"), // lot-8, 4
+        ]);
+        profile::set(&mut store, &profile::Answers { household: Some(2), ..Default::default() }).unwrap();
+        let meal = plan::add(&mut store, "ramen from scratch", TODAY, None).unwrap();
+        let lots: Vec<String> = (1..=8).map(|n| format!("lot-{n}")).collect();
+        let eaten = ate_planned(&mut store, meal["meal"].as_str().unwrap(), &lots, TODAY, None, None, None).unwrap();
+        let used = |lot: &str| eaten["used"].as_array().unwrap().iter().find(|u| u["lot"] == lot).map(|u| u["servings"].clone());
+        assert_eq!(used("lot-1"), Some(json!(2.0)));
+        assert_eq!(used("lot-2"), Some(json!(2.0)), "4 servings of pork bones for two people");
+        assert_eq!(used("lot-3"), None, "the meal is covered: the third pack is for the broth");
+        assert_eq!(used("lot-4"), Some(json!(2.0)));
+        assert_eq!(used("lot-8"), Some(json!(2.0)));
+        // The broth gets the two servings of bones left, and two of kombu.
+        assert_eq!(eaten["leftover"]["servings"], json!(2.0));
+        assert_eq!(eaten["leftover"]["made_from"], json!([{"lot": "lot-3", "servings": 2.0}, {"lot": "lot-5", "servings": 2.0}]));
+        let left = |store: &mut Store, lot: &str| kitchen::lot_by_id(store, lot, TODAY).unwrap()["servings_left"].clone();
+        assert_eq!(left(&mut store, "lot-4"), json!(4.0), "the broth takes no eggs");
+        assert_eq!(left(&mut store, "lot-8"), json!(2.0), "nor green onions");
+        assert_eq!(left(&mut store, "lot-5"), json!(2.0), "kombu: 2 eaten, 2 in the broth");
+    }
+
+    #[test]
+    fn ate_counts_a_lot_once_and_refuses_spoiled_or_later_lots() {
+        // Chicken bought 12-01 keeps 2 days in the fridge: due 12-03.
+        let mut store = kitchen_with(&[("chicken thighs", "2026-12-01"), ("rice", "2026-12-01"), ("eggs", "2026-12-10")]);
+        let meal = ate(&mut store, &ids(&["lot-2", "lot-2"]), "2026-12-02", None, None, None).unwrap();
+        assert_eq!(meal["used"].as_array().unwrap().len(), 1, "one USED link for a lot named twice");
+        assert_eq!(meal["used"][0]["servings"], json!(1.0));
+        assert_eq!(count(&mut store, "MATCH (:Meal)-[u:USED]->(:Lot {id: 'lot-2'}) RETURN count(u)"), 1);
+
+        let err = ate(&mut store, &ids(&["lot-1", "lot-2"]), "2026-12-04", None, None, None).unwrap_err();
+        assert_eq!(err.code(), "INVALID_INPUT");
+        assert!(err.to_string().contains("due on 2026-12-03"), "{err}");
+        assert!(err.fix().contains("pvsc bin lot-1"), "{}", err.fix());
+        let err = ate(&mut store, &ids(&["lot-3"]), "2026-12-09", None, None, None).unwrap_err();
+        assert!(err.to_string().contains("2026-12-10"), "{err}");
+        assert_eq!(count(&mut store, "MATCH (m:Meal) RETURN count(m)"), 1, "a refused meal writes nothing");
+        // On its use-by day the chicken is still fine.
+        ate(&mut store, &ids(&["lot-1"]), "2026-12-03", None, None, None).unwrap();
     }
 
     #[test]

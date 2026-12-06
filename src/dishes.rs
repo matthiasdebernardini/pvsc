@@ -1,7 +1,8 @@
 //! Dishes: a small committed set of named meals (`data/dishes.csv`, written by
 //! AI for this project). Each dish has an effort (low: an everyday meal of 20
 //! minutes or less; high: a weekend project like ramen from scratch), its
-//! minutes, and what one batch leaves over.
+//! minutes, and what one batch leaves over, made from which of its named
+//! ingredients (ramen's pork broth: the pork bones and the kombu).
 //!
 //! `(Dish)-[:NEEDS {slot, servings}]->(Ingredient)` names an ingredient the
 //! dish needs, servings per person. A need that any ingredient of a slot
@@ -30,13 +31,23 @@ pub struct Need {
     pub servings: f64,
 }
 
+/// What one batch of a dish leaves besides the meal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DishLeftover {
+    pub name: String,
+    pub slot: String,
+    /// Servings of the leftover: it takes that many of each source.
+    pub servings: f64,
+    /// The named ingredients of the dish it is made from.
+    pub from: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dish {
     pub name: String,
     pub effort: String,
     pub minutes: i64,
-    /// What one batch leaves besides the meal: name, slot, servings.
-    pub leftover: Option<(String, String, f64)>,
+    pub leftover: Option<DishLeftover>,
     pub needs: Vec<Need>,
 }
 
@@ -44,7 +55,7 @@ pub struct Dish {
 pub fn parse(text: &str) -> Result<Vec<Dish>> {
     let mut reader = csv::ReaderBuilder::new().comment(Some(b'#')).from_reader(text.as_bytes());
     let headers = reader.headers().map_err(|e| Error::Csv(e.to_string()))?.clone();
-    let columns = ["dish", "effort", "minutes", "leftover", "leftover_slot", "leftover_servings", "slot", "ingredient", "servings"];
+    let columns = ["dish", "effort", "minutes", "leftover", "leftover_slot", "leftover_servings", "leftover_from", "slot", "ingredient", "servings"];
     let cols: Vec<usize> = columns
         .iter()
         .map(|c| headers.iter().position(|h| h == *c).ok_or_else(|| Error::Csv(format!("dishes have no column {c:?}"))))
@@ -70,9 +81,17 @@ pub fn parse(text: &str) -> Result<Vec<Dish>> {
                 if !crate::meals::LEFTOVER_SLOTS.contains(&slot.as_str()) {
                     return Err(bad("leftover_slot", "must be protein, carb, vegetable or sauce"));
                 }
-                Some((name, slot, num("leftover_servings")?))
+                let from: Vec<String> =
+                    get("leftover_from").split(';').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect();
+                if from.is_empty() {
+                    return Err(bad("leftover_from", "name the ingredients the leftover is made from, separated by ';'"));
+                }
+                Some(DishLeftover { name, slot, servings: num("leftover_servings")?, from })
             }
         };
+        if leftover.is_none() && !get("leftover_from").is_empty() {
+            return Err(bad("leftover_from", "a dish with no leftover has nothing to make it from"));
+        }
         let slot = get("slot");
         if !SLOTS.contains(&slot.as_str()) {
             return Err(bad("slot", &format!("must be one of {SLOTS:?}")));
@@ -91,6 +110,12 @@ pub fn parse(text: &str) -> Result<Vec<Dish>> {
                 existing.needs.push(need);
             }
             None => out.push(Dish { needs: vec![need], ..dish }),
+        }
+    }
+    for d in &out {
+        let named = |x: &String| d.needs.iter().any(|n| n.ingredient.as_ref() == Some(x));
+        if let Some(missing) = d.leftover.iter().flat_map(|l| &l.from).find(|x| !named(x)) {
+            return Err(Error::Csv(format!("dish {:?}: its leftover is made from {missing:?}, which the dish does not name", d.name)));
         }
     }
     Ok(out)
@@ -121,12 +146,12 @@ pub fn load(store: &mut Store, dishes: &[Dish]) -> Result<Json> {
     let rows: Vec<Json> = dishes
         .iter()
         .map(|d| {
-            let (leftover, leftover_slot, leftover_servings) = match &d.leftover {
-                Some((n, s, v)) => (json!(n), json!(s), json!(v)),
-                None => (Json::Null, Json::Null, Json::Null),
+            let (leftover, leftover_slot, leftover_servings, leftover_from) = match &d.leftover {
+                Some(l) => (json!(l.name), json!(l.slot), json!(l.servings), json!(l.from)),
+                None => (Json::Null, Json::Null, Json::Null, Json::Null),
             };
             json!({"name": d.name, "props": {"effort": d.effort, "minutes": d.minutes, "leftover": leftover,
-                   "leftover_slot": leftover_slot, "leftover_servings": leftover_servings}})
+                   "leftover_slot": leftover_slot, "leftover_servings": leftover_servings, "leftover_from": leftover_from}})
         })
         .collect();
     store.run(
@@ -164,7 +189,7 @@ const DISH_VIEW: &str = "
     }
     RETURN d.name AS dish, d.effort AS effort, d.minutes AS minutes,
            CASE WHEN d.leftover IS NULL THEN null
-                ELSE {name: d.leftover, slot: d.leftover_slot, servings: d.leftover_servings} END AS leftover,
+                ELSE {name: d.leftover, slot: d.leftover_slot, servings: d.leftover_servings, from: d.leftover_from} END AS leftover,
            needs";
 
 /// Every dish, optionally of one effort, low effort first.
@@ -228,7 +253,8 @@ mod tests {
         let ramen = dishes.iter().find(|d| d.name == "ramen from scratch").unwrap();
         assert_eq!(ramen.effort, "high");
         assert!(ramen.minutes >= 180);
-        assert_eq!(ramen.leftover, Some(("pork broth".into(), "sauce".into(), 4.0)));
+        let broth = DishLeftover { name: "pork broth".into(), slot: "sauce".into(), servings: 4.0, from: vec!["pork bones".into(), "kombu".into()] };
+        assert_eq!(ramen.leftover, Some(broth));
         for name in ["pork bones", "kombu", "bread flour", "soy sauce", "eggs", "green onions"] {
             assert!(ramen.needs.iter().any(|n| n.ingredient.as_deref() == Some(name)), "{name}");
         }
@@ -238,17 +264,22 @@ mod tests {
 
     #[test]
     fn bad_rows_are_refused() {
-        let head = "dish,effort,minutes,leftover,leftover_slot,leftover_servings,slot,ingredient,servings\n";
-        let err = parse(&format!("{head}a,low,10,,,,protein,,1\na,high,10,,,,carb,rice,1\n")).unwrap_err();
+        let head = "dish,effort,minutes,leftover,leftover_slot,leftover_servings,leftover_from,slot,ingredient,servings\n";
+        let err = parse(&format!("{head}a,low,10,,,,,protein,,1\na,high,10,,,,,carb,rice,1\n")).unwrap_err();
         assert!(err.to_string().contains("line 3"), "{err}");
-        assert!(parse(&format!("{head}a,medium,10,,,,protein,,1\n")).is_err());
-        assert!(parse(&format!("{head}a,low,10,,,,dessert,,1\n")).is_err());
-        assert!(parse(&format!("{head}a,low,10,,,,protein,,0\n")).is_err());
-        assert!(parse(&format!("{head}a,low,10,soup,seasoning,2,protein,,1\n")).is_err());
+        assert!(parse(&format!("{head}a,medium,10,,,,,protein,,1\n")).is_err());
+        assert!(parse(&format!("{head}a,low,10,,,,,dessert,,1\n")).is_err());
+        assert!(parse(&format!("{head}a,low,10,,,,,protein,,0\n")).is_err());
+        assert!(parse(&format!("{head}a,low,10,soup,seasoning,2,rice,carb,rice,1\n")).is_err());
+        // A leftover names what it is made from, and the dish names each.
+        assert!(parse(&format!("{head}a,low,10,soup,sauce,2,,carb,rice,1\n")).unwrap_err().to_string().contains("leftover_from"));
+        assert!(parse(&format!("{head}a,low,10,soup,sauce,2,eggs,carb,rice,1\n")).unwrap_err().to_string().contains("does not name"));
+        assert!(parse(&format!("{head}a,low,10,,,,rice,carb,rice,1\n")).is_err());
+        assert!(parse(&format!("{head}a,low,10,soup,sauce,2,rice,carb,rice,1\n")).is_ok());
         let mut store = kitchen_with(&[]);
-        let unknown = parse(&format!("{head}a,low,10,,,,protein,dragonfruit,1\n")).unwrap();
+        let unknown = parse(&format!("{head}a,low,10,,,,,protein,dragonfruit,1\n")).unwrap();
         assert!(load(&mut store, &unknown).unwrap_err().to_string().contains("not in the catalogue"));
-        let wrong = parse(&format!("{head}a,low,10,,,,sauce,rice,1\n")).unwrap();
+        let wrong = parse(&format!("{head}a,low,10,,,,,sauce,rice,1\n")).unwrap();
         assert!(load(&mut store, &wrong).unwrap_err().to_string().contains("wrong slot"));
     }
 
@@ -267,7 +298,7 @@ mod tests {
         assert!(needs.contains(&json!({"slot": "protein", "ingredient": null, "servings": 1.0})));
         assert!(needs.contains(&json!({"slot": "carb", "ingredient": "flour tortillas", "servings": 1.0})));
         let ramen = get(&mut store, "ramen from scratch").unwrap();
-        assert_eq!(ramen["leftover"], json!({"name": "pork broth", "slot": "sauce", "servings": 4.0}));
+        assert_eq!(ramen["leftover"], json!({"name": "pork broth", "slot": "sauce", "servings": 4.0, "from": ["pork bones", "kombu"]}));
         let high = list(&mut store, Some("high")).unwrap();
         assert_eq!(high.len(), dishes.iter().filter(|d| d.effort == "high").count());
         assert_eq!(list(&mut store, None).unwrap()[0]["effort"], "low");

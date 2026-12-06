@@ -2,87 +2,88 @@
 # One row per need. The dish columns repeat on every row of a dish and must agree.
 # effort: low (an everyday meal, 20 minutes or less) or high (a weekend project).
 # leftover, leftover_slot, leftover_servings: what one batch leaves besides the meal (blank: nothing).
+# leftover_from: the ingredients the leftover is made from, separated by ';', each one the dish names (one serving of the leftover is one serving of each).
 # slot, ingredient, servings: what the dish needs per person. A blank ingredient means any ingredient of that slot.
-dish,effort,minutes,leftover,leftover_slot,leftover_servings,slot,ingredient,servings
-rice bowl,low,20,,,,protein,,1
-rice bowl,low,20,,,,carb,rice,1
-rice bowl,low,20,,,,sauce,,1
-rice bowl,low,20,,,,vegetable,,1
-tacos,low,15,,,,protein,,1
-tacos,low,15,,,,carb,flour tortillas,1
-tacos,low,15,,,,sauce,salsa,1
-tacos,low,15,,,,vegetable,,1
-chickpea wrap,low,10,,,,protein,canned chickpeas,1
-chickpea wrap,low,10,,,,carb,flour tortillas,1
-chickpea wrap,low,10,,,,sauce,greek yogurt,1
-chickpea wrap,low,10,,,,vegetable,cucumbers,1
-pasta marinara,low,15,,,,protein,,1
-pasta marinara,low,15,,,,carb,spaghetti,1
-pasta marinara,low,15,,,,sauce,marinara,1
-pasta marinara,low,15,,,,vegetable,,1
-pesto pasta,low,15,,,,protein,,1
-pesto pasta,low,15,,,,carb,spaghetti,1
-pesto pasta,low,15,,,,sauce,pesto,1
-pesto pasta,low,15,,,,vegetable,,1
-fried rice,low,20,,,,protein,eggs,1
-fried rice,low,20,,,,carb,rice,1
-fried rice,low,20,,,,sauce,soy sauce,1
-fried rice,low,20,,,,vegetable,,1
-big salad,low,10,,,,protein,,1
-big salad,low,10,,,,carb,,1
-big salad,low,10,,,,sauce,,1
-big salad,low,10,,,,vegetable,lettuce,1
-eggs on toast,low,10,,,,protein,eggs,1
-eggs on toast,low,10,,,,carb,sourdough bread,1
-eggs on toast,low,10,,,,vegetable,,1
-noodle stir fry,low,15,,,,protein,,1
-noodle stir fry,low,15,,,,carb,udon noodles,1
-noodle stir fry,low,15,,,,sauce,,1
-noodle stir fry,low,15,,,,vegetable,,1
-couscous plate,low,15,,,,protein,,1
-couscous plate,low,15,,,,carb,couscous,1
-couscous plate,low,15,,,,sauce,,1
-couscous plate,low,15,,,,vegetable,,1
-potato hash,low,20,,,,protein,,1
-potato hash,low,20,,,,carb,potatoes,1
-potato hash,low,20,,,,vegetable,,1
-gochujang tofu bowl,low,20,,,,protein,firm tofu,1
-gochujang tofu bowl,low,20,,,,carb,rice,1
-gochujang tofu bowl,low,20,,,,sauce,gochujang,1
-gochujang tofu bowl,low,20,,,,vegetable,,1
-coconut curry,low,20,,,,protein,,1
-coconut curry,low,20,,,,carb,rice,1
-coconut curry,low,20,,,,sauce,coconut milk,1
-coconut curry,low,20,,,,vegetable,,1
-miso udon soup,low,10,,,,protein,firm tofu,1
-miso udon soup,low,10,,,,carb,udon noodles,1
-miso udon soup,low,10,,,,sauce,white miso,1
-miso udon soup,low,10,,,,vegetable,green onions,1
-bean quesadilla,low,10,,,,protein,black beans,1
-bean quesadilla,low,10,,,,carb,flour tortillas,1
-bean quesadilla,low,10,,,,sauce,salsa,1
-bean quesadilla,low,10,,,,vegetable,,1
-eggs in tomato sauce,low,15,,,,protein,eggs,1
-eggs in tomato sauce,low,15,,,,carb,sourdough bread,1
-eggs in tomato sauce,low,15,,,,sauce,marinara,1
-eggs in tomato sauce,low,15,,,,vegetable,,1
-ramen from scratch,high,240,pork broth,sauce,4,protein,pork bones,2
-ramen from scratch,high,240,pork broth,sauce,4,protein,eggs,1
-ramen from scratch,high,240,pork broth,sauce,4,seasoning,kombu,1
-ramen from scratch,high,240,pork broth,sauce,4,carb,bread flour,1
-ramen from scratch,high,240,pork broth,sauce,4,sauce,soy sauce,1
-ramen from scratch,high,240,pork broth,sauce,4,vegetable,green onions,1
-braised pork belly,high,120,braised pork,protein,2,protein,pork belly,1
-braised pork belly,high,120,braised pork,protein,2,carb,rice,1
-braised pork belly,high,120,braised pork,protein,2,sauce,soy sauce,1
-braised pork belly,high,120,braised pork,protein,2,seasoning,ginger,1
-braised pork belly,high,120,braised pork,protein,2,vegetable,bok choy,1
-roast chicken and potatoes,high,60,,,,protein,chicken thighs,1
-roast chicken and potatoes,high,60,,,,carb,potatoes,1
-roast chicken and potatoes,high,60,,,,sauce,greek yogurt,1
-roast chicken and potatoes,high,60,,,,vegetable,carrots,1
-roast chicken and potatoes,high,60,,,,seasoning,garlic,1
-miso salmon with sweet potatoes,high,45,,,,protein,salmon fillets,1
-miso salmon with sweet potatoes,high,45,,,,carb,sweet potatoes,1
-miso salmon with sweet potatoes,high,45,,,,sauce,white miso,1
-miso salmon with sweet potatoes,high,45,,,,vegetable,broccoli,1
+dish,effort,minutes,leftover,leftover_slot,leftover_servings,leftover_from,slot,ingredient,servings
+rice bowl,low,20,,,,,protein,,1
+rice bowl,low,20,,,,,carb,rice,1
+rice bowl,low,20,,,,,sauce,,1
+rice bowl,low,20,,,,,vegetable,,1
+tacos,low,15,,,,,protein,,1
+tacos,low,15,,,,,carb,flour tortillas,1
+tacos,low,15,,,,,sauce,salsa,1
+tacos,low,15,,,,,vegetable,,1
+chickpea wrap,low,10,,,,,protein,canned chickpeas,1
+chickpea wrap,low,10,,,,,carb,flour tortillas,1
+chickpea wrap,low,10,,,,,sauce,greek yogurt,1
+chickpea wrap,low,10,,,,,vegetable,cucumbers,1
+pasta marinara,low,15,,,,,protein,,1
+pasta marinara,low,15,,,,,carb,spaghetti,1
+pasta marinara,low,15,,,,,sauce,marinara,1
+pasta marinara,low,15,,,,,vegetable,,1
+pesto pasta,low,15,,,,,protein,,1
+pesto pasta,low,15,,,,,carb,spaghetti,1
+pesto pasta,low,15,,,,,sauce,pesto,1
+pesto pasta,low,15,,,,,vegetable,,1
+fried rice,low,20,,,,,protein,eggs,1
+fried rice,low,20,,,,,carb,rice,1
+fried rice,low,20,,,,,sauce,soy sauce,1
+fried rice,low,20,,,,,vegetable,,1
+big salad,low,10,,,,,protein,,1
+big salad,low,10,,,,,carb,,1
+big salad,low,10,,,,,sauce,,1
+big salad,low,10,,,,,vegetable,lettuce,1
+eggs on toast,low,10,,,,,protein,eggs,1
+eggs on toast,low,10,,,,,carb,sourdough bread,1
+eggs on toast,low,10,,,,,vegetable,,1
+noodle stir fry,low,15,,,,,protein,,1
+noodle stir fry,low,15,,,,,carb,udon noodles,1
+noodle stir fry,low,15,,,,,sauce,,1
+noodle stir fry,low,15,,,,,vegetable,,1
+couscous plate,low,15,,,,,protein,,1
+couscous plate,low,15,,,,,carb,couscous,1
+couscous plate,low,15,,,,,sauce,,1
+couscous plate,low,15,,,,,vegetable,,1
+potato hash,low,20,,,,,protein,,1
+potato hash,low,20,,,,,carb,potatoes,1
+potato hash,low,20,,,,,vegetable,,1
+gochujang tofu bowl,low,20,,,,,protein,firm tofu,1
+gochujang tofu bowl,low,20,,,,,carb,rice,1
+gochujang tofu bowl,low,20,,,,,sauce,gochujang,1
+gochujang tofu bowl,low,20,,,,,vegetable,,1
+coconut curry,low,20,,,,,protein,,1
+coconut curry,low,20,,,,,carb,rice,1
+coconut curry,low,20,,,,,sauce,coconut milk,1
+coconut curry,low,20,,,,,vegetable,,1
+miso udon soup,low,10,,,,,protein,firm tofu,1
+miso udon soup,low,10,,,,,carb,udon noodles,1
+miso udon soup,low,10,,,,,sauce,white miso,1
+miso udon soup,low,10,,,,,vegetable,green onions,1
+bean quesadilla,low,10,,,,,protein,black beans,1
+bean quesadilla,low,10,,,,,carb,flour tortillas,1
+bean quesadilla,low,10,,,,,sauce,salsa,1
+bean quesadilla,low,10,,,,,vegetable,,1
+eggs in tomato sauce,low,15,,,,,protein,eggs,1
+eggs in tomato sauce,low,15,,,,,carb,sourdough bread,1
+eggs in tomato sauce,low,15,,,,,sauce,marinara,1
+eggs in tomato sauce,low,15,,,,,vegetable,,1
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,protein,pork bones,2
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,protein,eggs,1
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,seasoning,kombu,1
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,carb,bread flour,1
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,sauce,soy sauce,1
+ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,vegetable,green onions,1
+braised pork belly,high,120,braised pork,protein,2,pork belly,protein,pork belly,1
+braised pork belly,high,120,braised pork,protein,2,pork belly,carb,rice,1
+braised pork belly,high,120,braised pork,protein,2,pork belly,sauce,soy sauce,1
+braised pork belly,high,120,braised pork,protein,2,pork belly,seasoning,ginger,1
+braised pork belly,high,120,braised pork,protein,2,pork belly,vegetable,bok choy,1
+roast chicken and potatoes,high,60,,,,,protein,chicken thighs,1
+roast chicken and potatoes,high,60,,,,,carb,potatoes,1
+roast chicken and potatoes,high,60,,,,,sauce,greek yogurt,1
+roast chicken and potatoes,high,60,,,,,vegetable,carrots,1
+roast chicken and potatoes,high,60,,,,,seasoning,garlic,1
+miso salmon with sweet potatoes,high,45,,,,,protein,salmon fillets,1
+miso salmon with sweet potatoes,high,45,,,,,carb,sweet potatoes,1
+miso salmon with sweet potatoes,high,45,,,,,sauce,white miso,1
+miso salmon with sweet potatoes,high,45,,,,,vegetable,broccoli,1

@@ -83,7 +83,8 @@ fn num(row: &Row, key: &str) -> f64 {
     row[key].as_f64().unwrap_or(0.0)
 }
 
-/// One need of one planned meal, servings for the whole household.
+/// One need of one planned meal, servings for the whole household (and, for
+/// an ingredient the dish's own leftover is made from, the leftover's).
 #[derive(Debug, Clone)]
 struct Need {
     meal: usize,
@@ -93,6 +94,8 @@ struct Need {
     servings: f64,
     /// The dish's minutes: an ingredient for a slot need must fit in them.
     minutes: i64,
+    /// Days from the trip to the meal.
+    days: i64,
 }
 
 /// A lot in stock on the trip's date.
@@ -132,6 +135,32 @@ struct Product {
     /// Liking over the person's mean rating, in thousandths (0 when unrated).
     lift: i64,
     links: Vec<String>,
+    /// Where it is kept at home and for how many days.
+    home: String,
+    home_days: i64,
+    /// Days it keeps frozen; `None` when it does not freeze.
+    freezer_days: Option<i64>,
+}
+
+/// Where a purchase keeps until a meal `days` after the trip.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Keep {
+    Home,
+    Freezer,
+    /// It spoils before the meal at home and does not freeze for that long.
+    Spoils,
+}
+
+impl Product {
+    fn keep(&self, days: i64) -> Keep {
+        if days <= self.home_days {
+            Keep::Home
+        } else if self.freezer_days.is_some_and(|f| days <= f) {
+            Keep::Freezer
+        } else {
+            Keep::Spoils
+        }
+    }
 }
 
 /// The day of the next trip after `date`: the next of the profile's shop
@@ -144,17 +173,22 @@ pub fn next_trip(store: &mut Store, date: &str, shop_days: &[String]) -> Result<
     Ok(text(&store.rows("RETURN toString(date($d) + duration({days: $n})) AS d", json!({"d": date, "n": gap}))?[0], "d"))
 }
 
-/// The trip's store: the one given, else the premium store in a premium
-/// week, else the profile's.
-fn trip_store(store: &mut Store, date: &str, given: Option<&str>, w: &Weights) -> Result<&'static str> {
+/// The trip's store: the one given, else the premium store when a home meal
+/// the trip buys for is in a premium week (the trip's own week when it buys
+/// for none), else the profile's.
+fn trip_store(store: &mut Store, date: &str, meals: &[Row], given: Option<&str>, w: &Weights) -> Result<&'static str> {
     if let Some(s) = given {
         return store_name(s);
     }
-    let mode = store.scalar(
-        "OPTIONAL MATCH (w:Week {start: date.truncate('week', date($d))}) RETURN w.mode",
-        json!({"d": date}),
+    let home: Vec<&str> = meals.iter().filter(|m| m["out"] != true).filter_map(|m| m["date"].as_str()).collect();
+    let dates = if home.is_empty() { vec![date] } else { home };
+    let premium = store.scalar(
+        "UNWIND $dates AS d
+         OPTIONAL MATCH (w:Week {start: date.truncate('week', date(d))})
+         RETURN count(CASE WHEN w.mode = 'premium' THEN 1 END) > 0",
+        json!({"dates": dates}),
     )?;
-    if mode == "premium" { Ok(premium_store()) } else { store_name(&w.store) }
+    if premium == true { Ok(premium_store()) } else { store_name(&w.store) }
 }
 
 /// The planned meals from `from` up to (not including) `to`, in order, with
@@ -167,7 +201,9 @@ fn demand(store: &mut Store, from: &str, to: &str, people: f64) -> Result<(Vec<R
              OPTIONAL MATCH (d)-[r:NEEDS]->(x)
              RETURN m.id AS meal, toString(m.date) AS date, m.time AS time, coalesce(m.out, false) AS out,
                     d.name AS dish, d.minutes AS minutes, r.slot AS slot,
-                    CASE WHEN x:Slot THEN null ELSE x.name END AS ingredient, r.servings AS servings
+                    CASE WHEN x:Slot THEN null ELSE x.name END AS ingredient, r.servings AS servings,
+                    CASE WHEN x:Slot THEN 0.0 WHEN x.name IN coalesce(d.leftover_from, []) THEN d.leftover_servings ELSE 0.0 END AS extra,
+                    duration.inDays(date($from), m.date).days AS days
              ORDER BY date, {TIME_ORDER}, meal, slot, ingredient"
         ),
         json!({"from": from, "to": to}),
@@ -187,8 +223,9 @@ fn demand(store: &mut Store, from: &str, to: &str, people: f64) -> Result<(Vec<R
                 meal: meals.len() - 1,
                 slot: text(&r, "slot"),
                 ingredient: r["ingredient"].as_str().map(str::to_string),
-                servings: num(&r, "servings") * people,
+                servings: num(&r, "servings") * people + num(&r, "extra"),
                 minutes: r["minutes"].as_i64().unwrap_or(0),
+                days: r["days"].as_i64().unwrap_or(0),
             });
         }
     }
@@ -239,7 +276,11 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BT
                 AND NOT EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(i) }
                 AND NOT EXISTS { MATCH (:Person {name: $person})-[b:BORED_OF]->(i) WHERE b.until >= date($date) } AS allowed,
                 EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(i) } AS disliked,
-                [(i)-[:PAIRS_WITH]-(o:Ingredient) | o.name] AS links
+                [(i)-[:PAIRS_WITH]-(o:Ingredient) | o.name] AS links,
+                i.home AS home,
+                CASE i.home WHEN 'Freezer' THEN i.freezer_days WHEN 'Fridge' THEN i.fridge_days
+                            WHEN 'Pantry' THEN i.pantry_days ELSE i.ferments_days END AS home_days,
+                i.freezer_days AS freezer_days
          ORDER BY ingredient",
         json!({"store": shop, "date": date, "excluded": w.excluded, "person": PERSON}),
     )?;
@@ -260,6 +301,9 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BT
                 disliked: r["disliked"] == true,
                 lift: lifts.get(r["ingredient"].as_str().unwrap_or_default()).map_or(0, |l| (l * 1000.0).round() as i64),
                 links: r["links"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+                home: text(r, "home"),
+                home_days: r["home_days"].as_i64().unwrap_or(0),
+                freezer_days: r["freezer_days"].as_i64(),
             };
             (p.ingredient.clone(), p)
         })
@@ -381,6 +425,8 @@ struct Line {
     servings: f64,
     serves: Vec<Json>,
     why: &'static str,
+    /// A meal it serves comes after it would spoil at home: it goes in the freezer.
+    freeze: bool,
 }
 
 /// The PCSV list for a trip on `date` at `shop` (the default store when
@@ -396,9 +442,9 @@ pub fn pcsv(store: &mut Store, date: &str, shop: Option<&str>, buy: bool) -> Res
 /// including) `next`; `kind` is the trip kind `buy` marks.
 fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Option<&str>, buy: bool, kind: &str) -> Result<Json> {
     let w = profile.weights();
-    let shop = trip_store(store, date, shop, &w)?;
     let last_day = text(&store.rows("RETURN toString(date($d) - duration({days: 1})) AS d", json!({"d": next}))?[0], "d");
     let (meals, needs) = demand(store, date, next, w.servings)?;
+    let shop = trip_store(store, date, &meals, shop, &w)?;
     let lots = stock(store, date, &w)?;
     let catalogue = products(store, shop, date, &w)?;
     let premium = products(store, premium_store(), date, &w)?;
@@ -412,6 +458,10 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         let m = &meals[need.meal];
         json!({"meal": m["meal"], "date": m["date"], "time": m["time"], "dish": m["dish"], "slot": need.slot, "servings": servings})
     };
+    let spoils = |need: &Need, what: String| {
+        let when = meals[need.meal]["date"].as_str().unwrap_or_default();
+        format!("{what}, so bought on {date} it would spoil before the meal on {when}: buy it on a trip nearer the meal")
+    };
 
     if !meals.is_empty() {
         let (rows, lacking) = allocate(&meals, &needs, &lots);
@@ -424,8 +474,19 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     unmet.push(json!({"need": serve(need, lacking[k]), "why": format!("you dislike {name}, so it is never bought")}))
                 }
                 Some(name) if catalogue.contains_key(name) => {
+                    let p = &catalogue[name];
+                    let keep = p.keep(need.days);
+                    if keep == Keep::Spoils {
+                        let what = format!("{name} keeps {} days in the {} and {}", p.home_days, p.home, match p.freezer_days {
+                            Some(f) => format!("{f} frozen"),
+                            None => "does not freeze".to_string(),
+                        });
+                        unmet.push(json!({"need": serve(need, lacking[k]), "why": spoils(need, what)}));
+                        continue;
+                    }
                     let line = lines.entry(name.clone()).or_insert_with(|| Line { why: "named by a planned dish", ..Default::default() });
                     line.servings += lacking[k];
+                    line.freeze |= keep == Keep::Freezer;
                     line.serves.push(serve(need, lacking[k]));
                 }
                 Some(name) => unmet.push(json!({"need": serve(need, lacking[k]), "why": format!("{shop} sells no {name}")})),
@@ -453,6 +514,12 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                         "need": serve(&needs[k], lacking[k]),
                         "why": format!("no {slot} at {shop} fits the diet, dislikes and the dish's {} minutes", needs[k].minutes),
                     }));
+                    continue;
+                }
+                domain.retain(|&c| candidates[c].keep(needs[k].days) != Keep::Spoils);
+                if domain.is_empty() {
+                    let what = format!("no {slot} at {shop} that fits keeps that long, at home or frozen");
+                    unmet.push(json!({"need": serve(&needs[k], lacking[k]), "why": spoils(&needs[k], what)}));
                     continue;
                 }
                 // Liked ingredients first: when one fits, the need takes a
@@ -487,6 +554,7 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     let p = search.candidates[assign[n]];
                     let line = lines.entry(p.ingredient.clone()).or_insert_with(|| Line { why: "fills a planned dish's open slot", ..Default::default() });
                     line.servings += lacking[k];
+                    line.freeze |= p.keep(needs[k].days) == Keep::Freezer;
                     line.serves.push(serve(&needs[k], lacking[k]));
                 }
             }
@@ -530,7 +598,7 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
             "ingredient": name, "slot": p.slot, "product": p.id, "brand": p.brand, "unit": p.unit,
             "packs": packs, "pack_servings": p.pack, "price": dollars(p.cents), "cost": dollars(packs * p.cents),
             "on_sale": p.on_sale, "servings_needed": line.servings, "spare_servings": packs as f64 * p.pack - line.servings,
-            "why": line.why, "serves": line.serves,
+            "why": line.why, "serves": line.serves, "keep_in": if line.freeze { "Freezer" } else { p.home.as_str() },
         }));
         if let Some(q) = premium.get(*name) {
             let packs = packs_for(line.servings, q.pack);
@@ -567,6 +635,9 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         "rules": {
             "window": "planned meals from the trip's date up to the next trip: for pcsv the next shop day in the profile, for weekend the first shop day after Sunday (a week when the profile names none)",
             "stock": "in-stock lots, leftovers included, still in date on each meal's date; due first used first; named needs before any-ingredient needs",
+            "demand": "each planned dish's needs per person times the household, plus its own leftover's servings for each ingredient the leftover is made from",
+            "keep": "a line that would spoil at home before a meal it serves is kept in the freezer when it keeps that long frozen (keep_in); a need nothing keeps for is unmet: buy it on a trip nearer the meal",
+            "store": "--store, else the premium store when a home meal the list covers is in a premium week, else the profile's",
             "buy": "whole packs; fewest lines, then lowest cost, then fewest packs; ties prefer liked ingredients, then on sale, then strong pairing links to the plan's ingredients; a disliked ingredient is never bought, even for a dish that names it",
             "slot_needs": "any ingredient of the slot that fits the diet, dislikes (down a leftover's MADE_FROM chain), bored-of on the meal's date and the dish's minutes; when a liked one fits (lift above 0), a liked one or a line already on the list",
             "targets": TARGETS.iter().map(|(s, n)| json!({"slot": s, "ingredients": n})).collect::<Vec<_>>(),
@@ -583,11 +654,15 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     ingredient: line["ingredient"].as_str().unwrap_or_default(),
                     store: Some(shop),
                     qty: line["packs"].as_f64(),
+                    location: line["keep_in"].as_str(),
                     date: Some(date),
                     ..Default::default()
                 },
             )?;
-            bought.push(json!({"lot": lot["lot"], "ingredient": lot["ingredient"], "servings": lot["servings"], "cost": lot["cost"], "use_by": lot["use_by"]}));
+            bought.push(json!({
+                "lot": lot["lot"], "ingredient": lot["ingredient"], "servings": lot["servings"], "cost": lot["cost"],
+                "location": lot["location"], "use_by": lot["use_by"],
+            }));
         }
         store.run("MATCH (t:Trip {id: $id}) SET t.kind = $kind", json!({"id": trip_id, "kind": kind}))?;
         answer["bought"] = json!(bought);
@@ -618,12 +693,18 @@ pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<
     let cancelled = plan::cancel(store, meal)?;
     let after = pcsv(store, date, shop, false)?;
     let (was, now) = (packs_by_line(&before), packs_by_line(&after));
-    let changed = |from: &BTreeMap<String, (i64, f64)>, to: &BTreeMap<String, (i64, f64)>| -> Vec<Json> {
-        from.iter()
-            .filter_map(|(name, (packs, cost))| {
-                let (after_packs, after_cost) = to.get(name).copied().unwrap_or((0, 0.0));
-                (after_packs < *packs).then(|| {
-                    json!({"ingredient": name, "packs_before": packs, "packs_after": after_packs, "dollars": kitchen::cents(cost - after_cost)})
+    // Lines whose packs went down (`dropped`, dollars saved) or up (`added`,
+    // dollars added), each with its packs before and after the cancel.
+    let changed = |fewer: bool| -> Vec<Json> {
+        let names: BTreeSet<&String> = was.keys().chain(now.keys()).collect();
+        names
+            .into_iter()
+            .filter_map(|name| {
+                let (packs_before, cost_before) = was.get(name).copied().unwrap_or((0, 0.0));
+                let (packs_after, cost_after) = now.get(name).copied().unwrap_or((0, 0.0));
+                let dollars = if fewer { cost_before - cost_after } else { cost_after - cost_before };
+                (if fewer { packs_after < packs_before } else { packs_after > packs_before }).then(|| {
+                    json!({"ingredient": name, "packs_before": packs_before, "packs_after": packs_after, "dollars": kitchen::cents(dollars)})
                 })
             })
             .collect()
@@ -640,8 +721,8 @@ pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<
     Ok(json!({
         "meal": cancelled,
         "trip": after["trip"],
-        "dropped": changed(&was, &now),
-        "added": changed(&now, &was),
+        "dropped": changed(true),
+        "added": changed(false),
         "saved": kitchen::cents(before["total"].as_f64().unwrap_or(0.0) - after["total"].as_f64().unwrap_or(0.0)),
         "freed": freed,
         "before": summary(&before),
@@ -1089,6 +1170,47 @@ mod tests {
     }
 
     #[test]
+    fn a_purchase_that_would_spoil_before_its_meal_is_frozen_or_waits() {
+        // One shop day: Tuesday's list runs to the next Tuesday. Braised pork
+        // belly on Monday 12-14 is six days after the trip.
+        let mut store = kitchen_with(&[]);
+        profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
+        plan::add(&mut store, "braised pork belly", "2026-12-14", None).unwrap();
+        let list = pcsv(&mut store, TUESDAY, None, true).unwrap();
+        assert_eq!(list["trip"]["next_trip"], "2026-12-15");
+        // Pork belly keeps 3 days in the fridge and 180 frozen: it goes in the freezer.
+        let belly = line(&list, "pork belly").unwrap();
+        assert_eq!(belly["keep_in"], "Freezer", "{list}");
+        assert_eq!(belly["servings_needed"], json!(3.0), "one for the meal, two for the braised pork it leaves");
+        let bought = list["bought"].as_array().unwrap().iter().find(|b| b["ingredient"] == "pork belly").unwrap();
+        assert_eq!(bought["location"], "Freezer");
+        assert!(bought["use_by"].as_str().unwrap() >= "2026-12-14", "{bought}");
+        assert_eq!(line(&list, "rice").unwrap()["keep_in"], "Pantry");
+        // Bok choy keeps 4 days and does not freeze: not bought, and said why.
+        assert!(line(&list, "bok choy").is_none());
+        let unmet = list["unmet"].as_array().unwrap();
+        assert_eq!(unmet.len(), 1, "{list}");
+        assert_eq!(unmet[0]["need"]["slot"], "vegetable");
+        assert!(unmet[0]["why"].as_str().unwrap().contains("spoil before the meal on 2026-12-14"), "{}", unmet[0]["why"]);
+        // Rerun: the frozen pork belly covers the meal, so nothing is bought twice.
+        let again = pcsv(&mut store, TUESDAY, None, false).unwrap();
+        assert_eq!(again["lines"], json!([]), "{again}");
+    }
+
+    #[test]
+    fn a_trip_shops_premium_when_a_meal_it_covers_is_in_a_premium_week() {
+        let mut store = kitchen_with(&[]);
+        plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
+        assert_eq!(pcsv(&mut store, TUESDAY, None, false).unwrap()["trip"]["store"], "Kroger");
+        // Saturday's trip is in a home week but covers Monday 12-14, in a premium week.
+        plan::week(&mut store, "2026-12-14", Some("premium")).unwrap();
+        let list = pcsv(&mut store, SATURDAY, None, false).unwrap();
+        assert_eq!(list["trip"]["covers"]["to"], "2026-12-14");
+        assert_eq!(list["trip"]["store"], "Whole Foods", "{list}");
+        assert_eq!(list["total"], list["premium"]["total"]);
+    }
+
+    #[test]
     fn cancelling_a_meal_shows_what_drops_off() {
         let mut store = kitchen_with(&[("rice", "2026-12-08")]);
         let rice = plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
@@ -1101,6 +1223,10 @@ mod tests {
         // eggs: the cheaper black beans come on instead.
         assert_eq!(of("dropped"), ["eggs", "soy sauce"], "{shown}");
         assert_eq!(of("added"), ["black beans"], "{shown}");
+        assert_eq!(shown["added"][0]["packs_before"], json!(0), "black beans came onto the list");
+        assert_eq!(shown["added"][0]["packs_after"], json!(1));
+        assert!(shown["added"][0]["dollars"].as_f64().unwrap() > 0.0, "the dollars it adds");
+        assert_eq!(shown["dropped"][0]["packs_after"], json!(0), "eggs left the list");
         assert_eq!(shown["freed"].as_array().unwrap()[0]["lot"], "lot-1", "the rice the fried rice would have used");
         assert!(shown["saved"].as_f64().unwrap() > 0.0);
         assert_eq!(shown["before"]["lines"].as_array().unwrap().len(), 5);
