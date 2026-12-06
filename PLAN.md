@@ -14,7 +14,7 @@ Task ids are echtpy tasks (`echtpy tasks` lists them with the sentence each came
 - **Spending log.** Every purchase, every meal cooked, every meal eaten out, with its cost, from today. (task_c445fc77)
 - **Learning.** I rate meals and mark ingredients I dislike or am bored of; suggestions weigh those. (task_fbfa6651)
 - **Simulation.** Start from an empty kitchen ("airdropped"), run the clock forward day by day at 1 to 3 meals a day, and vary the weeks: eating out every day, cooking at home, economical, premium brands. The split of home meals follows the video: about 80% low effort, about one eat-out, the rest higher effort, unless the week's mode says otherwise. (task_70cc9e44, task_73370291, task_81812200, task_354eaeca)
-- **For agents.** Every command takes `--json`, so an agent can call `pvsc` as a tool. The CLI is a thin layer over a library package, so the same logic can later sit behind an MCP (Model Context Protocol) server. (task_6f992d1f, task_fa59349d)
+- **For agents.** The CLI is built on agcli 0.19: every command answers one JSON envelope with `next_actions`, errors carry a code and a fix, and `pvsc` with no arguments describes every command, so an agent can call it as a tool. The CLI is a thin layer over a library crate, so the same logic can later sit behind an MCP (Model Context Protocol) server. (task_6f992d1f, task_fa59349d)
 
 ## The graph in Relate
 
@@ -55,19 +55,19 @@ A single-file `.rl` bundle, `data/pvsc.rl`, committed to the repo.
 
 ## Demo path with no model key
 
-`uv run pvsc demo` needs no key and no network:
+`cargo run --release -- demo` needs no key and no network (judges need only a Rust toolchain):
 
-1. Loads the committed catalogue (`data/catalog.csv`: ingredients, Kroger and Whole Foods products and prices) and the committed pairings (`data/pairings.csv`, written by AI and labelled so in the README).
+1. Loads the committed catalogue (`data/catalog.csv`: ingredients, Kroger and Whole Foods products and prices) and the committed pairings (`data/pairings.csv`: Epicure `pairing_score` for each pair of catalogue ingredients, captured once).
 2. Starts an empty kitchen and a profile, then simulates four weeks, one per mode, with a fixed random seed so every run gives the same store.
-3. Prints each week: both trips with their lists and totals, the premium price beside each, every meal in PCSV slots, what was eaten out, what spoiled.
-4. Runs the two graph questions above and prints their answers, with the Cypher beside them.
+3. Answers, as JSON, each week: both trips with their lists and totals, the premium price beside each, every meal in PCSV slots, what was eaten out, what spoiled.
+4. Runs the two graph questions above and returns their answers, with the Cypher beside them.
 5. Writes `data/pvsc.rl`.
 
-Then the everyday commands: `pvsc kitchen`, `pvsc soon`, `pvsc suggest`, `pvsc shop pcsv|weekend`, `pvsc ate`, `pvsc rate`, `pvsc log`, each with `--json`.
+Then the everyday commands: `pvsc kitchen`, `pvsc soon`, `pvsc suggest`, `pvsc shop pcsv|weekend`, `pvsc ate`, `pvsc rate`, `pvsc log`. Output is JSON; the README shows `jq` one-liners for reading it.
 
-Kroger prices: `pvsc prices refresh` reads Kroger's public Products API (free registration, a client id and secret, prices per store location) and rewrites the catalogue. The demo uses the committed catalogue, so judges need no Kroger key. Whole Foods publishes no API (only third-party scrapers), so its prices are a hand-made catalogue, labelled as estimates.
+Kroger prices: `pvsc prices refresh` reads Kroger's Products API (client id and secret from `KROGER_CLIENT_ID` and `KROGER_CLIENT_SECRET`, host from `KROGER_API_HOST`) and updates the catalogue's Kroger prices. Our app is on Kroger's Certification (test) host, `api-ce.kroger.com`, where few products carry a price, so the catalogue marks each price with its source and date and keeps the estimate where Kroger gives none. The demo uses the committed catalogue, so judges need no Kroger key. Whole Foods publishes no API (only third-party scrapers), so its prices are hand-made estimates, labelled as such.
 
-The Epicure MCP is an optional extra for an agent: it can add `PAIRS_WITH` links with `source: "epicure"`. Nothing in the demo needs it.
+The Epicure MCP (https://github.com/KAIKAKU-AI/epicure-mcp, MIT, public, no key) scores ingredient pairs. `pvsc pairings refresh` calls its `pairing_score` over HTTP for every pair of catalogue ingredients and rewrites `data/pairings.csv`; the demo reads the saved file. An agent can also call Epicure directly for pairings beyond the catalogue.
 
 ## Where my brief and the video disagree (my brief wins)
 
@@ -76,21 +76,21 @@ The Epicure MCP is an optional extra for an agent: it can add `PAIRS_WITH` links
 3. **Spending.** The video steers to the low-cost store and about one meal out a week. The brief wants weeks that eat out every day and weeks on premium brands. The video's split is the default; a week's mode overrides it.
 4. **Effort.** The video's everyday meals take 20 minutes or less. The brief wants room for ramen with its own broth and noodles. That goes in the weekend's higher-effort slot, so both hold.
 
-## Open decisions before building
+## Decisions (2026-12-06)
 
-1. **Language.** The brief says Rust. CLAUDE.md says Python with uv, and the echtpy hook is Python. Both have Relate 1.5.0 (crate `relate`, package `relate-db`). This plan assumes **Python with uv**: judges run it with one `uv run`, the echtpy hook catches its errors, and it is what CLAUDE.md fixes. Say Rust and the steps stay the same, built with mbx.
-2. **"Use AG CLI, version 19."** I do not know what this names. agy (Antigravity) is at 1.5.25. I read it as "make it a tool an agent can call", which `--json` covers.
-3. **Epicure MCP.** The brief says the link would follow; it is not in the sources.
-4. **Kroger key.** A live price refresh needs a Kroger developer account. That is a new login, so it goes into 1Password before use.
+1. **Language: Rust**, as the brief says, built with mbx, on the `relate` 1.5.0 crate and `agcli` 0.19. The echtpy hook is Python, so it cannot catch this app's errors; the app does not log to `.echtpy-log/`.
+2. **"AG CLI, version 19"** is `agcli` 0.19.
+3. **Epicure**: pairings captured once into `data/pairings.csv`, refreshable.
+4. **Kroger**: Certification credentials only (record in `CLAUDE.local.md`, git-ignored). Live prices wait for a Production app.
 
 ## Order of work
 
-One task per commit, its task id in the message, `echtpy ingest` after each commit. Each step leaves a pytest check that runs on `:memory:`.
+One task per commit, its task id in the message, `echtpy ingest` after each commit. Each step leaves a `cargo test` check that runs on a `:memory:` store.
 
 | # | Step | Tasks |
 |---|---|---|
-| 1 | Package skeleton: `pvsc` library, CLI over it, `--json` everywhere, open/close a Relate store, schema and constraints | task_fa59349d, task_6f992d1f |
-| 2 | Catalogue: ingredients with PCSV slots and shelf life, Kroger and Whole Foods products, pairings | task_c055f58d, task_d826fe0b |
+| 1 | Crate skeleton: `pvsc` library, agcli CLI over it, open/close a Relate store, schema and constraints | task_fa59349d, task_6f992d1f |
+| 2 | Catalogue: ingredients with PCSV slots and shelf life, Kroger and Whole Foods products; `pvsc pairings refresh` and the saved Epicure pairings | task_c055f58d, task_d826fe0b, task_83deba87 |
 | 3 | Kitchen: add and use lots, locations, use-by; `kitchen` and `soon` | task_42d319c6, task_2fec96fc, task_816bbef9 |
 | 4 | Profile from the eight questions; trade-off weights | task_f0e79b73, task_12ec7dde |
 | 5 | `suggest`: the PCSV pattern query, sauce and carb rotation, oldest first, simpler as stock runs out | task_df23955b, task_66349fde, task_7a66c7fb, task_3130aaa7, task_d5f38de5, task_84879ba5 |
@@ -100,8 +100,7 @@ One task per commit, its task id in the message, `echtpy ingest` after each comm
 | 9 | Ratings and dislikes feed `suggest` and the lists | task_fbfa6651 |
 | 10 | Simulator: empty kitchen, clock, 1 to 3 meals a day, week modes, 80% split | task_70cc9e44, task_73370291, task_81812200, task_354eaeca |
 | 11 | `pvsc demo`, the committed `data/pvsc.rl`, the grocery-loop query, README (store mode and why, what AI wrote, third-party tools) | all of the above |
-| 12 | `pvsc prices refresh` from the Kroger API (needs decision 4) | task_c055f58d |
-| 13 | Optional Epicure pairings for agents (needs decision 3) | task_83deba87 |
-| 14 | Reviews: GPT Astra (Codex) and Gemini 4 Neon (agy, plan mode) on the plan and the build; one Claude review of the final diff | task_1634fb3e |
+| 12 | `pvsc prices refresh` from the Kroger API (Certification host for now) | task_c055f58d |
+| 13 | Reviews: GPT Astra (Codex) and Gemini 4 Neon (agy, plan mode) on the plan and the build; one Claude review of the final diff | task_1634fb3e |
 
 Not code, and for you to approve when it comes: the public GitHub repo with the topic `relate`, and the video of up to two minutes. Deadline: Friday 2026-12-11, 18:00 Pacific.

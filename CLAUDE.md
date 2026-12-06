@@ -21,8 +21,9 @@ Scoring, out of 100: Relate and connected context 30, functionality and complete
 
 ## Tools
 
-- Python with uv.
-- Relate 1.5.0: the `relate-db` Python package and the `relate` command line must be the same version. The command line is installed.
+- Rust, built with mbx (`mbx cargo ...`). Decided 2026-12-06: the spoken brief asks for Rust.
+- agcli 0.19 (the author's crate) for the CLI: every command answers one JSON envelope, with no human mode.
+- Relate 1.5.0: the `relate` crate and the `relate` command line must be the same version. The command line is installed.
 - Relate is new. Read the `relate` skill in `.claude/skills/relate/` before writing a query. It comes from `relate skill install` and is not committed.
 
 @AGENTS.md
