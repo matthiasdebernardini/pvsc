@@ -122,7 +122,7 @@ pub fn swap(store: &mut Store, meal: &str, need: &str, lot: &str, date: &str) ->
         "MATCH (m:Meal {id: $id}), (l:Lot {id: $lot}) CREATE (m)-[:SWAP {need: $need, slot: $slot}]->(l)",
         json!({"id": meal, "lot": lot, "need": need, "slot": found["slot"]}),
     )?;
-    shop::reserve(store)?;
+    shop::reserve(store, date)?;
     let after = holds(store, meal)?;
     let held: f64 = after
         .as_array()
@@ -157,8 +157,9 @@ mod tests {
     use crate::testing::kitchen_with;
 
     fn add(store: &mut Store, ingredient: &str, date: &str, qty: f64) -> String {
-        let row = kitchen::add(store, NewLot { ingredient, date: Some(date), qty: Some(qty), ..Default::default() }).unwrap();
-        row["lot"].as_str().unwrap().to_string()
+        let lots = kitchen::add(store, NewLot { ingredient, date: Some(date), qty: Some(qty), ..Default::default() }).unwrap();
+        assert_eq!(lots.len(), 1, "one pack or less: one lot");
+        lots[0]["lot"].as_str().unwrap().to_string()
     }
 
     fn lots(answer: &Json) -> Vec<String> {
@@ -173,7 +174,7 @@ mod tests {
             add(&mut store, p, "2027-01-04", 1.0);
         }
         let meal = plan::add(&mut store, "rice bowl", "2027-01-05", Some("dinner")).unwrap();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2027-01-04").unwrap();
         (store, meal["meal"].as_str().unwrap().to_string())
     }
 
@@ -235,7 +236,7 @@ mod tests {
         let chickpeas = add(&mut store, "canned chickpeas", "2027-01-04", 0.5);
         let tofu = add(&mut store, "firm tofu", "2027-01-04", 1.0);
         let b = plan::add(&mut store, "rice bowl", "2027-01-05", Some("lunch")).unwrap()["meal"].as_str().unwrap().to_string();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2027-01-04").unwrap();
         // The dinner holds the only serving of chickpeas; the lunch tofu.
         hold(&mut store, &a, &chickpeas);
         assert_eq!(protein_of(&mut store, &b), json!([tofu]));
@@ -255,8 +256,8 @@ mod tests {
     fn diet_and_dislikes_reach_down_a_leftover_chain() {
         // A leftover of a leftover: chicken and rice, then that again.
         let (mut store, meal) = rice_bowl(&["firm tofu"]);
-        let chicken = add(&mut store, "chicken thighs", "2027-01-01", 2.0);
-        let rice = add(&mut store, "rice", "2027-01-01", 3.0);
+        let chicken = add(&mut store, "chicken thighs", "2027-01-01", 1.0);
+        let rice = add(&mut store, "rice", "2027-01-01", 1.0);
         let first = meals::ate(
             &mut store,
             &[chicken.clone(), rice.clone()],
@@ -277,7 +278,7 @@ mod tests {
         )
         .unwrap();
         let soup = second["leftover"]["lot"].as_str().unwrap().to_string();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2027-01-04").unwrap();
         let tofu = store.scalar("MATCH (l:Lot)-[:IS]->(:Product)-[:OF]->(:Ingredient {name: 'firm tofu'}) RETURN l.id", Json::Null).unwrap();
         hold(&mut store, &meal, tofu.as_str().unwrap());
         let found = candidates(&mut store, &meal, "any protein").unwrap();
@@ -323,7 +324,7 @@ mod tests {
         // Another write rewrites every reservation: the swap stays.
         // Ground beef is due first: unswapped, the need would take it.
         add(&mut store, "ground beef", "2027-01-04", 1.0);
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2027-01-04").unwrap();
         assert_eq!(protein(&mut store), json!([top]));
         // A lot that is not a candidate is refused, and changes nothing.
         let err = swap(&mut store, &meal, "any protein", &old.replace("lot-", "lot-9"), "2027-01-04").unwrap_err();
@@ -367,7 +368,7 @@ mod tests {
             add(&mut store, p, "2027-01-04", 1.0);
         }
         let meal = plan::add(&mut store, "rice bowl", "2027-01-05", Some("dinner")).unwrap()["meal"].as_str().unwrap().to_string();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2027-01-04").unwrap();
         store.close().unwrap();
         let before = std::fs::read(path).unwrap();
         let mut store = Store::open_read_only(path).unwrap();

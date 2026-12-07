@@ -154,7 +154,7 @@ fn with_store_judged<T>(
         let value = f(s, &today)?;
         // Whatever a writing command changed, the reservations follow.
         if access == Access::Write {
-            shop::reserve(s)?;
+            shop::reserve(s, &today)?;
         }
         let day = judge(&value, today);
         let expiring = kitchen::expiring(s, &day)?;
@@ -213,13 +213,22 @@ impl Stored<Vec<Row>> {
     /// Rows as agcli's list result (`items`, `count`, `total`, `truncated`,
     /// `fields`), with `expiring`.
     fn list(self) -> Reply {
+        self.list_with(serde_json::Map::new())
+    }
+
+    /// `list`, with `extra` fields beside the items.
+    fn list_with(self, extra: serde_json::Map<String, Json>) -> Reply {
         let mut fields: Vec<String> = self.value.iter().flat_map(|r| r.keys().map(|k| format!("items.{k}"))).collect();
         fields.sort();
         fields.dedup();
         let count = self.value.len();
         let items: Vec<Json> = self.value.into_iter().map(Json::Object).collect();
+        let mut value = json!({"items": items, "count": count, "total": count, "truncated": false, "fields": fields});
+        if let Json::Object(map) = &mut value {
+            map.extend(extra);
+        }
         Stored {
-            value: json!({"items": items, "count": count, "total": count, "truncated": false, "fields": fields}),
+            value,
             expiring: self.expiring,
             scope: self.scope,
         }
@@ -327,17 +336,29 @@ fn kitchen_command() -> Command {
                 .into())
         })
         .subcommand(
-            Command::new("add", "Buy a lot: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there. The purchase goes on --trip, else on the trip of that date and store, made if missing; trips link NEXT in date order")
+            Command::new("add", "Buy --qty packs (1 when absent) of an ingredient: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there. A pack is a lot: each whole pack is its own lot, and a fraction makes a last partial one, so opening one can or thawing one pack leaves the others as they are. Answers every lot (`lots`); a lot put in the Freezer carries its thaw command. The purchase goes on --trip, else on the trip of that date and store, made if missing; trips link NEXT in date order")
                 .usage("pvsc kitchen add <ingredient> [--qty=<units>] [--store=<store>] [--location=<location>] [--date=<YYYY-MM-DD>] [--trip=<trip>] [--db=<path>]")
                 .handler(|req| async move {
                     let qty = req.flag_parse::<f64>("qty")?;
                     let ingredient = req.require_arg(0, "ingredient")?.to_string();
                     let (store, location, date, trip) = (req.flag("store"), req.flag("location"), req.flag("date"), req.flag("trip"));
                     let lot = with_store(&req, Access::Write, date, |s, _| {
-                        kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date, trip })
+                        let lots = kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date, trip, thaw_on: None })?;
+                        let trip = lots.first().and_then(|l| l.get("trip")).cloned().unwrap_or(Json::Null);
+                        let lots: Vec<Json> = lots
+                            .into_iter()
+                            .map(|l| {
+                                let mut l = Json::Object(l);
+                                if l["location"] == "Freezer" {
+                                    l["thaw"] = json!(format!("pvsc kitchen move {} --to=Fridge --date=<the day before the meal>", l["lot"].as_str().unwrap_or_default()));
+                                }
+                                l
+                            })
+                            .collect();
+                        Ok(json!({"lots": lots, "count": lots.len(), "trip": trip}))
                     })?;
-                    let id = lot.value.get("lot").cloned();
-                    let trip = lot.value.get("trip").cloned().unwrap_or(Json::Null);
+                    let id = lot.value["lots"][0].get("lot").cloned();
+                    let trip = lot.value["trip"].clone();
                     Ok(lot
                         .output()
                         .next_action(NextAction::new("pvsc kitchen", "List the kitchen"))
@@ -348,7 +369,7 @@ fn kitchen_command() -> Command {
                 }),
         )
         .subcommand(
-            Command::new("move", "Move a lot to another location on --date (today when absent): its use-by becomes that date plus its shelf life there (thaw a frozen lot in the Fridge, freeze one about to spoil). Refused where the ingredient does not keep, an opened jar outside the Fridge or Freezer, a leftover outside the Fridge or Freezer, and a lot used up or past its use-by")
+            Command::new("move", "Move a lot to another location on --date (today when absent). A move never makes its use-by later, but for two: freezing it (once in its life) gives that date plus its freezer days, and thawing it (out of the Freezer) gives that date plus its days at the new place, its fridge days in the Fridge. Refused where the ingredient does not keep, an opened jar outside the Fridge or Freezer, a leftover outside the Fridge or Freezer, a lot that was frozen and thawed going back into the Freezer, and a lot used up or past its use-by")
                 .usage("pvsc kitchen move <lot> --to=<location> [--date=<YYYY-MM-DD>] [--db=<path>]")
                 .handler(|req| async move {
                     let id = req.require_arg(0, "lot")?.to_string();
@@ -383,7 +404,7 @@ fn soon_command() -> Command {
 }
 
 fn bin_command() -> Command {
-    Command::new("bin", "Throw food away: take --servings (all that is left when absent) out of a lot and record them as binned on --date (today when absent), with the dollars lost")
+    Command::new("bin", "Throw food away: take --servings (all that is left when absent) out of a lot and record them as binned on --date (today when absent, never before the lot was bought or made), with the dollars lost")
         .usage("pvsc bin <lot> [--servings=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
         .handler(|req| async move {
             let servings = req.flag_parse::<f64>("servings")?;
@@ -512,7 +533,7 @@ fn leftover_flags(req: &CommandRequest) -> Result<Option<meals::Leftover<'_>>, C
 fn ate_command() -> Command {
     Command::new(
         "ate",
-        "Record a meal. At home: the lots it was made from (a lot named twice counts once; a lot past its use-by on --date, or bought after it, is refused), each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. A jar or can kept in the Pantry opens: it moves to the Fridge with its fridge days from the meal (`opened` in the answer). --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from (checked like the meal's lots); one serving of it is one serving of each source ingredient, so it has the servings asked or, when a source ingredient holds less after the meal, that less (the answer then shows servings_asked), and it counts in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots. --meal=<meal> eats a planned meal from `pvsc plan`: it turns eaten (or out), keeps its dish and time, each need of the dish takes its servings per person times the household from the lots in order; a lot that fills none of the dish's needs is refused, and so are lots that leave a need short unless --partial (the answer lists what is missing); a dish that leaves something (ramen: pork broth) keeps that leftover, made only from the ingredients the dish names for it, unless --leftover says otherwise.",
+        "Record a meal. At home: the lots it was made from (a lot named twice counts once; a lot past its use-by on --date, or bought after it, is refused), each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. Every bought lot the meal (or its leftover) takes from and that still has servings left opens: it moves to the Fridge and its use-by becomes the sooner of its own and the meal's date plus its fridge days; a lot taken from the Freezer, a leftover too, thaws into the Fridge the same way (`opened` in the answer: the lots that moved, opened or got a sooner use-by). A pack is a lot, so opening one can leaves the rest of the purchase shut. --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from (checked like the meal's lots); one serving of it is one serving of each source ingredient, so it has the servings asked or, when a source ingredient holds less after the meal, that less (the answer then shows servings_asked), and it counts in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots. --meal=<meal> eats a planned meal from `pvsc plan`: it turns eaten (or out), keeps its dish and time, each need of the dish takes its servings per person times the household from the lots in order; a lot that fills none of the dish's needs is refused, and so are lots that leave a need short unless --partial (the answer lists what is missing); a dish that leaves something (ramen: pork broth) keeps that leftover, made only from the ingredients the dish names for it, unless --leftover says otherwise.",
     )
     .usage("pvsc ate [<lots...>] [--meal=<meal>] [--partial] [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--leftover=<name>] [--leftover-servings=<n>] [--leftover-location=<location>] [--leftover-slot=<slot>] [--made-from=<lots>] [--out] [--cost=<usd>] [--db=<path>]")
     .handler(|req| async move {
@@ -593,17 +614,34 @@ fn plan_week_action() -> NextAction {
 fn plan_command() -> Command {
     Command::new(
         "plan",
-        "List the planned meals from --from (today when absent) to --to, in date and time order: each a dish on a date at a time, or a meal out. A dish answers the lots reserved for it (`reserved`: in the graph as (Meal)-[:PLANS_TO_USE]->(Lot), one allocation of stock over every planned meal, each judged on its own date, rewritten after every command that changes stock or plans) and the needs stock leaves short for the household (`uncovered`)",
+        "List the planned meals from --from (today when absent) to --to, in date and time order: each a dish on a date at a time, or a meal out. A dish answers the lots reserved for it (`reserved`: in the graph as (Meal)-[:PLANS_TO_USE]->(Lot), one allocation of stock over every planned meal, each judged on its own date, rewritten after every command that changes stock or plans, from that command's day on) and the needs stock leaves short for the household (`uncovered`). Meals still planned before --from hold nothing: `overdue` lists them, with a warning to cancel or record each",
     )
     .usage("pvsc plan [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
         let to = req.flag("to");
-        let rows = with_store(&req, Access::Read, req.flag("from"), |s, from| {
+        let Stored { value: (rows, overdue, from), expiring, scope } = with_store(&req, Access::Read, req.flag("from"), |s, from| {
             let to = to.map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
-            plan::list(s, Some(from), to.as_deref())
+            Ok((plan::list(s, Some(from), to.as_deref())?, shop::overdue(s, from)?, from.to_string()))
         })?;
+        let rows = Stored { value: rows, expiring, scope };
         let first = rows.value.first().cloned();
-        let mut out = rows.list();
+        // Meals still planned before the day: they hold nothing.
+        let mut extra = serde_json::Map::new();
+        if !overdue.is_empty() {
+            extra.insert(
+                "warnings".into(),
+                json!([format!(
+                    "{} planned meal(s) are dated before {from}: they hold no stock and no list buys for them. Cancel each with `pvsc plan cancel`, or record it with `pvsc ate --meal`.",
+                    overdue.len()
+                )]),
+            );
+        }
+        let late = overdue.first().map(|m| m["meal"].clone());
+        extra.insert("overdue".into(), json!(overdue));
+        let mut out = rows.list_with(extra);
+        if let Some(meal) = late {
+            out = out.next_action(NextAction::new("pvsc plan cancel <meal>", "Cancel an overdue planned meal").with_param("meal", ActionParam::new().value(meal)));
+        }
         if let Some(meal) = first {
             // Eaten on its own day; a meal planned out is eaten out.
             let action = if meal["out"] == true {
@@ -736,7 +774,7 @@ fn shop_command() -> Command {
     Command::new("shop", "Shopping lists built from the plan and the kitchen").subcommand(
         Command::new(
             "pcsv",
-            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (lots in the kitchen on --date, leftovers included, in date on each meal's day; a maximum flow: named needs first, due first, a later need may take a lot an earlier one can replace; a named need takes only bought lots), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, ties going to liked, on-sale and strongly paired ones; a disliked ingredient, or one the diet leaves out, is never bought (unmet). Answers each line's packs, price, the meals it serves and, for a line kept in the Freezer, the day to thaw it (thaw_on); the total, the premium store's total for the same lines, the week's budget (spent before, this list, left; a warning when past it) and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
+            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (lots in the kitchen on --date, leftovers included, in date on each meal's day; a maximum flow: named needs first, due first, a later need may take a lot an earlier one can replace; a named need takes only bought lots; an unopened Pantry can serves only the meals within its fridge days of the first meal that opens it, and a Freezer lot only those within its fridge days of its thaw, the day before its first meal), then whole packs, each its own lot: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, ties going to liked, on-sale and strongly paired ones; a disliked ingredient, or one the diet leaves out, is never bought (unmet). Packs are counted per open window (`windows`: the meals one opened or thawed pack can serve), and a line kept in the Freezer thaws per window on its thaw_on, the day before the window's first meal. A planned meal with an unmet need is `unstocked`: nothing is bought for it, its stock goes to the other meals, and it names `pvsc plan cancel` and `pvsc swap`. Answers each line's packs, price, the meals it serves and its windows; the total, the premium store's total for the same lines, the week's budget (spent before, this list, left; a warning when past it) and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock (not counting what the person is bored of). --buy buys every pack as a lot on the trip of that date and store, marked pcsv, each frozen pack with its window's thaw_on and thaw command.",
         )
         .usage("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>] [--buy] [--db=<path>]")
         .handler(|req| async move {
@@ -746,7 +784,14 @@ fn shop_command() -> Command {
             let list = with_store(&req, access, req.flag("date"), |s, day| shop::pcsv(s, day, shop, buy))?;
             let (trip, day, store) = (list.value["trip"]["id"].clone(), list.value["trip"]["date"].clone(), list.value["trip"]["store"].clone());
             let (empty, basis, bought) = (list.value["empty"] == true, list.value["basis"].clone(), !list.value["bought"].is_null());
+            let unstocked = list.value["unstocked"][0]["meal"].clone();
             let mut out = list.output();
+            if !unstocked.is_null() {
+                out = out.next_action(
+                    NextAction::new("pvsc plan cancel <meal>", "Cancel a planned meal this trip cannot stock (or swap its unmet need with `pvsc swap`)")
+                        .with_param("meal", ActionParam::new().value(unstocked)),
+                );
+            }
             if bought {
                 out = out
                     .next_action(NextAction::new("pvsc trip <trip>", "See the trip and its total").with_param("trip", ActionParam::new().value(trip)))
@@ -1290,9 +1335,9 @@ mod tests {
         assert_eq!(shown["meal"]["status"], "cancelled");
         assert!(!shown["dropped"].as_array().unwrap().is_empty());
         let bought = ok(&["pvsc", "shop", "pcsv", "--buy", "--date=2026-12-08", db]).await;
-        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize, "a lot a pack");
         let trip = ok(&["pvsc", "trip", "trip-2026-12-08-kroger", db]).await;
-        assert_eq!(trip["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        assert_eq!(trip["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize);
         let after = ok(&["pvsc", "shop", "pcsv", "--date=2026-12-08", db]).await;
         assert_eq!(after["empty"], true, "{after}");
         let run = cli().run(["pvsc", "shop", "pcsv", "--store=aldi", db]).await;
@@ -1315,7 +1360,7 @@ mod tests {
         assert_eq!(list["weekend"]["next_week"], "2026-12-14");
         let bought = ok(&["pvsc", "shop", "weekend", "--buy", "--date=2026-12-12", "--busy=sun", db]).await;
         assert_eq!(bought["fun"]["dish"], "ramen from scratch", "already planned");
-        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["count"].as_u64().unwrap() as usize);
+        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize, "a lot a pack");
         let run = cli().run(["pvsc", "shop", "weekend", "--busy=mon", db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "shop", "weekend", "--fun=lasagne", db]).await;
@@ -1418,6 +1463,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plan_warns_about_overdue_meals_and_kitchen_add_answers_every_pack() {
+        let dir = std::env::temp_dir().join(format!("pvsc-overdue-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        let added = ok(&["pvsc", "kitchen", "add", "chicken thighs", "--qty=2", "--location=Freezer", "--date=2026-12-07", db]).await;
+        assert_eq!(added["count"], json!(2), "{added}");
+        assert_eq!(added["lots"][1]["thaw"], "pvsc kitchen move lot-2 --to=Fridge --date=<the day before the meal>");
+        let late = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-05", db]).await["meal"].clone();
+        let run = cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await;
+        let Envelope::Success(listed) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(listed.result["overdue"][0]["meal"], late);
+        assert!(listed.result["warnings"][0].as_str().unwrap().contains("before 2026-12-08"), "{}", listed.result);
+        assert!(listed.next_actions.iter().any(|a| a.command.starts_with("pvsc plan cancel")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn a_store_on_disk_answers_expiring_and_logs_spending() {
         let dir = std::env::temp_dir().join(format!("pvsc-cli-test-{}", std::process::id()));
         let db = format!("--db={}", dir.join("t.rl").display());
@@ -1425,6 +1488,8 @@ mod tests {
         ok(&["pvsc", "catalog", "load", db]).await;
         let lot = ok(&["pvsc", "kitchen", "add", "chicken thighs", "--date=2026-12-01", db]).await;
         assert_eq!(lot["trip"], "trip-2026-12-01-kroger");
+        assert_eq!(lot["count"], json!(1));
+        assert_eq!(lot["lots"][0]["lot"], "lot-1");
         // Chicken keeps 2 days in the fridge: due 12-03, so it is expiring on 12-02.
         assert_eq!(lot["expiring"][0]["lot"], "lot-1");
         let kitchen = ok(&["pvsc", "kitchen", "--date=2026-12-10", db]).await;

@@ -781,15 +781,22 @@ mod tests {
     #[test]
     fn a_pantry_jar_opens_into_the_fridge() {
         // Marinara keeps 365 days in the Pantry, 5 in the Fridge. Soy sauce
-        // keeps 730 in either. Frozen peas live in the Freezer.
+        // keeps 730 in either. Frozen peas live in the Freezer and do not
+        // keep in the Fridge.
         let mut store = kitchen_with(&[("marinara", "2026-12-07"), ("spaghetti", "2026-12-07"), ("soy sauce", "2026-12-07"), ("frozen peas", "2026-12-07")]);
         let meal = ate(&mut store, &ids(&["lot-1", "lot-2", "lot-3", "lot-4"]), "2026-12-08", None, None, None).unwrap();
-        assert_eq!(meal["opened"], json!([{"lot": "lot-1", "location": "Fridge", "opened": "2026-12-08", "use_by": "2026-12-13"}]));
+        assert_eq!(
+            meal["opened"],
+            json!([
+                {"lot": "lot-1", "location": "Fridge", "opened": "2026-12-08", "thawed": null, "use_by": "2026-12-13"},
+                {"lot": "lot-3", "location": "Fridge", "opened": "2026-12-08", "thawed": null, "use_by": "2028-12-06"},
+            ])
+        );
         let used = |lot: &str| meal["used"].as_array().unwrap().iter().find(|u| u["lot"] == lot).unwrap()["use_by"].clone();
         assert_eq!(used("lot-1"), "2026-12-13");
         assert_eq!(used("lot-2"), "2028-12-06", "spaghetti has no fridge days: it stays");
         let lot = |store: &mut Store, id: &str| kitchen::lot_by_id(store, id, "2026-12-10").unwrap();
-        assert_eq!(lot(&mut store, "lot-3")["location"], "Pantry", "soy sauce keeps as long either way");
+        assert_eq!(lot(&mut store, "lot-3")["use_by"], "2028-12-06", "soy sauce opens into the Fridge and keeps as long");
         assert_eq!(lot(&mut store, "lot-4")["location"], "Freezer");
         // A second meal keeps the first opening.
         ate(&mut store, &ids(&["lot-1"]), "2026-12-10", None, None, None).unwrap();

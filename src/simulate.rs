@@ -240,12 +240,12 @@ pub fn simulate(store: &mut Store, o: &Options) -> Result<Json> {
             }
         }
         // The day's binning, planning and shopping move the reservations.
-        shop::reserve(store)?;
+        shop::reserve(store, day)?;
         for time in times {
             if let Some((how, why)) = eat(store, &w, o.seed, &mut rng, day, time, &mode_of(week))? {
                 *cooking[week].entry(how).or_default() += 1;
                 fallbacks[week].extend(why);
-                shop::reserve(store)?;
+                shop::reserve(store, day)?;
             }
         }
     }
@@ -652,14 +652,14 @@ mod tests {
         let meal = plan::add(&mut store, "chickpea wrap", MONDAY, None).unwrap();
         let id = meal["meal"].as_str().unwrap();
         let ids = |takes: Vec<(String, f64)>| takes.into_iter().map(|(lot, _)| lot).collect::<Vec<_>>();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, MONDAY).unwrap();
         assert_eq!(ids(reserved_lots(&mut store, id, MONDAY).unwrap().unwrap()), ["lot-2", "lot-1", "lot-3", "lot-4"], "one of each for one");
         profile::set(&mut store, &profile::Answers { household: Some(3), ..Default::default() }).unwrap();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, MONDAY).unwrap();
         let short = reserved_lots(&mut store, id, MONDAY).unwrap().unwrap_err();
         assert_eq!(short, [json!({"slot": "vegetable", "need": "cucumbers", "servings": 1.0})], "one pack of cucumbers holds 2 of the 3");
         kitchen::add(&mut store, kitchen::NewLot { ingredient: "cucumbers", date: Some(MONDAY), ..Default::default() }).unwrap(); // lot-6
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, MONDAY).unwrap();
         let takes = reserved_lots(&mut store, id, MONDAY).unwrap().unwrap();
         assert!(takes.iter().all(|(_, s)| *s > 0.0));
         let lots = ids(takes);

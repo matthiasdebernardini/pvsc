@@ -201,7 +201,7 @@ pub const SHARE_WEIGHT: f64 = 0.2;
 const EPS: f64 = 1e-9;
 
 /// Days since 0000-03-01 of a `YYYY-MM-DD` date, so two dates subtract.
-fn day_number(date: &str) -> i64 {
+pub(crate) fn day_number(date: &str) -> i64 {
     let mut parts = date.splitn(3, '-').map(|x| x.parse::<i64>().unwrap_or(1));
     let (y, m, d) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1), parts.next().unwrap_or(1));
     let y = if m <= 2 { y - 1 } else { y };

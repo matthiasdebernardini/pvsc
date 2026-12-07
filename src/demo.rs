@@ -121,7 +121,7 @@ pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
     let today = text(&store.rows("RETURN toString(date($d) + duration({days: 1})) AS d", json!({"d": two_trips["end"]}))?[0], "d");
     let mode = MODE_CYCLE[WEEKS as usize % MODE_CYCLE.len()];
     let next_week = plan::week(store, &today, Some(mode))?;
-    shop::reserve(store)?;
+    shop::reserve(store, &today)?;
     let (person, _) = profile::get(store)?;
     let w = person.weights();
 
@@ -305,7 +305,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<
         let before = store.rows(HOLDS_ON, json!({"lots": lots}))?;
         let (list, after) = store.rolled_back(|s| {
             let list = shop::cancel_with_list(s, &meal, &trip, None)?;
-            shop::reserve(s)?;
+            shop::reserve(s, today)?;
             Ok((list, s.rows(HOLDS_ON, json!({"lots": lots}))?))
         })?;
         let drops = list["dropped"].as_array().is_some_and(|d| !d.is_empty());
@@ -746,7 +746,7 @@ mod tests {
         let tacos = plan(&mut store, "tacos", "2026-12-09");
         let salad = plan(&mut store, "big salad", "2026-12-10");
         let late = plan(&mut store, "tacos", "2026-12-20");
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2026-12-07").unwrap();
 
         let lettuce = |store: &mut Store| -> Json {
             let found = rows(store, &CANCEL_A_MEAL, json!({"meal": pasta}));
@@ -766,7 +766,7 @@ mod tests {
 
         plan::cancel(&mut store, &tacos).unwrap();
         plan::cancel(&mut store, &salad).unwrap();
-        shop::reserve(&mut store).unwrap();
+        shop::reserve(&mut store, "2026-12-07").unwrap();
         let held = lettuce(&mut store);
         assert_eq!(held["other_planned_meals"], json!([]));
         assert_eq!(held["use_sooner"], true, "no other meal can use the lettuce by 12-14");
