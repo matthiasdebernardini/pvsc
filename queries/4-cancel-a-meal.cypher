@@ -14,9 +14,9 @@
 // off, any that come on, and the dollars saved.
 //
 // Parameters:
-//   $meal  a planned meal id, like "meal-121"
+//   $meal  a planned meal id, like "meal-115"
 //
-// relate query --database data/pvsc.rl --read-only --param 'meal="meal-121"' < queries/4-cancel-a-meal.cypher
+// relate query --database data/pvsc.rl --read-only --param 'meal="meal-115"' < queries/4-cancel-a-meal.cypher
 MATCH (m:Meal {id: $meal, status: 'planned'})-[:OF_DISH]->(d:Dish)-[n:NEEDS]->(x)
 WITH m, d, n, CASE WHEN x:Slot THEN 'any ' + n.slot ELSE x.name END AS need
 OPTIONAL CALL (m, need) {

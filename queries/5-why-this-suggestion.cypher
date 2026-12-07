@@ -6,9 +6,9 @@
 // inside the meal. A null path means no chain of strong links joins them.
 //
 // Parameters:
-//   $lots  the lot ids of one suggested meal, like ["lot-61","lot-55","lot-51","lot-58","lot-43"]
+//   $lots  the lot ids of one suggested meal, like ["lot-49","lot-41","lot-47","lot-52","lot-23"]
 //
-// relate query --database data/pvsc.rl --read-only --param 'lots=["lot-61","lot-55","lot-51","lot-58","lot-43"]' < queries/5-why-this-suggestion.cypher
+// relate query --database data/pvsc.rl --read-only --param 'lots=["lot-49","lot-41","lot-47","lot-52","lot-23"]' < queries/5-why-this-suggestion.cypher
 MATCH (l:Lot)-[:IS|OF|PROVIDES*1..2]->(i:Ingredient)
 WHERE l.id IN $lots
 WITH l, i ORDER BY l.use_by, l.id
