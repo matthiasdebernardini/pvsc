@@ -91,6 +91,7 @@ pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
     let today = text(&store.rows("RETURN toString(date($d) + duration({days: 1})) AS d", json!({"d": two_trips["end"]}))?[0], "d");
     let mode = MODE_CYCLE[WEEKS as usize % MODE_CYCLE.len()];
     let next_week = plan::week(store, &today, Some(mode))?;
+    shop::reserve(store)?;
     let (person, _) = profile::get(store)?;
     let w = person.weights();
 

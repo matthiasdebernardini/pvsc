@@ -51,7 +51,7 @@ fn lot_facts(store: &mut Store, ids: &[String]) -> Result<Vec<Row>> {
         &format!(
             "UNWIND $ids AS id
              MATCH (l:Lot {{id: id}}), {LOT_INGREDIENT}
-             RETURN l.id AS lot, coalesce(l.slot, i.slot) AS slot, i.name AS ingredient,
+             RETURN l.id AS lot, l.kind AS kind, coalesce(l.slot, i.slot) AS slot, i.name AS ingredient,
                     CASE WHEN l.kind = 'leftover' THEN [] ELSE i.preps END AS preps,
                     coalesce(l.minutes, i.minutes) AS minutes, l.servings_left AS left,
                     l.cost / l.servings AS per_serving, toString(l.use_by) AS use_by,
@@ -89,9 +89,12 @@ struct DishNeed {
 }
 
 impl DishNeed {
-    /// Whether this lot (a `lot_facts` row) can fill the need.
+    /// Whether this lot (a `lot_facts` row) can fill the need: its slot, and
+    /// for a named need a bought lot of that ingredient (a leftover that
+    /// provides it is cooked food, not the raw ingredient).
     fn fits(&self, r: &Row) -> bool {
-        r["slot"].as_str() == Some(self.slot.as_str()) && self.ingredient.as_deref().is_none_or(|i| r["ingredient"].as_str() == Some(i))
+        r["slot"].as_str() == Some(self.slot.as_str())
+            && self.ingredient.as_deref().is_none_or(|i| r["kind"] == "bought" && r["ingredient"].as_str() == Some(i))
     }
 
     fn json(&self) -> Json {

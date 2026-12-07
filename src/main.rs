@@ -120,7 +120,8 @@ fn date_given(req: &CommandRequest) -> bool {
 /// `f` on it, read what is expiring on that day, and close (checkpoint) the
 /// store. A writing command runs in one transaction: it commits when `f`
 /// answers Ok and rolls back when it fails, so a failed command changes
-/// nothing. The one place every answer gets `expiring`.
+/// nothing, and rewrites the reservations (`shop::reserve`) before it
+/// commits. The one place every answer gets `expiring`.
 fn with_store<T>(
     req: &CommandRequest,
     access: Access,
@@ -150,6 +151,10 @@ fn with_store_judged<T>(
     let run = |s: &mut Store| -> pvsc::Result<Stored<T>> {
         let today = kitchen::date_or_today(s, day)?;
         let value = f(s, &today)?;
+        // Whatever a writing command changed, the reservations follow.
+        if access == Access::Write {
+            shop::reserve(s)?;
+        }
         let day = judge(&value, today);
         let expiring = kitchen::expiring(s, &day)?;
         Ok(Stored { value, expiring, scope: Scope { db: db.clone(), date: given.then_some(day) } })
@@ -587,7 +592,7 @@ fn plan_week_action() -> NextAction {
 fn plan_command() -> Command {
     Command::new(
         "plan",
-        "List the planned meals from --from (today when absent) to --to, in date and time order: each a dish on a date at a time, or a meal out",
+        "List the planned meals from --from (today when absent) to --to, in date and time order: each a dish on a date at a time, or a meal out. A dish answers the lots reserved for it (`reserved`: in the graph as (Meal)-[:PLANS_TO_USE]->(Lot), one allocation of stock over every planned meal, each judged on its own date, rewritten after every command that changes stock or plans) and the needs stock leaves short for the household (`uncovered`)",
     )
     .usage("pvsc plan [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
@@ -604,8 +609,21 @@ fn plan_command() -> Command {
                 NextAction::new("pvsc ate --out --cost=<usd> --meal=<meal> --date=<date>", "Record the next planned meal, eaten out")
                     .with_param("usd", ActionParam::new().required(true).description("What it cost, in US dollars"))
             } else {
-                NextAction::new("pvsc ate <lots...> --meal=<meal> --date=<date>", "Eat the next planned meal")
-                    .with_param("lots", ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`"))
+                // The lots reserved for it, when they cover every need.
+                let lots: Vec<Json> = meal["reserved"].as_array().into_iter().flatten().map(|r| r["lot"].clone()).fold(Vec::new(), |mut all, l| {
+                    if !all.contains(&l) {
+                        all.push(l);
+                    }
+                    all
+                });
+                let covered = meal["uncovered"].as_array().is_some_and(Vec::is_empty) && !lots.is_empty();
+                let param = if covered {
+                    ActionParam::new().value(lots)
+                } else {
+                    ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`: stock does not cover every need (see uncovered)")
+                };
+                NextAction::new("pvsc ate <lots...> --meal=<meal> --date=<date>", "Eat the next planned meal from the lots reserved for it")
+                    .with_param("lots", param)
             };
             out = out.next_action(
                 action
@@ -616,7 +634,7 @@ fn plan_command() -> Command {
         Ok(out.next_action(plan_week_action()).next_action(plan_add_action(None)).into())
     })
     .subcommand(
-        Command::new("add", "Plan a dish on --date (today when absent) at --time (dinner when absent); one meal per date and time")
+        Command::new("add", "Plan a dish on --date (today when absent) at --time (dinner when absent); one meal per date and time. `warnings` names what the dish needs that the diet leaves out: the lists never buy it")
             .usage("pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>] [--db=<path>]")
             .handler(|req| async move {
                 let dish = req.require_arg(0, "dish")?.to_string();
@@ -632,7 +650,7 @@ fn plan_command() -> Command {
             }),
     )
     .subcommand(
-        Command::new("cancel", "Cancel a planned meal; it stays in the graph as cancelled and its date and time are free again. --show-list also answers the PCSV list of the trip on --date (today when absent) at --store before and after: the lines that drop off or shrink, any that come on instead, the dollars saved, and the stock the meal would have used")
+        Command::new("cancel", "Cancel a planned meal; it stays in the graph as cancelled and its date and time are free again. --show-list also answers the PCSV list of the trip on --date (today when absent) at --store before and after: the lines that drop off or shrink, any that come on instead, the dollars saved, and the stock no planned meal takes any more (freed); with nothing left planned the list after is empty")
             .usage("pvsc plan cancel <meal> [--show-list] [--date=<YYYY-MM-DD>] [--store=<store>] [--db=<path>]")
             .handler(|req| async move {
                 let id = req.require_arg(0, "meal")?.to_string();
@@ -677,7 +695,7 @@ fn shop_command() -> Command {
     Command::new("shop", "Shopping lists built from the plan and the kitchen").subcommand(
         Command::new(
             "pcsv",
-            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (leftovers included, in date on each meal's day, due first used first), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, a liked one when one fits, ties going to liked, on-sale and strongly paired ones; a disliked ingredient is never bought. Answers each line's packs, price and the meals it serves, the total, the premium store's total for the same lines, and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
+            "Trip 1, the PCSV list for a trip on --date (today when absent) at --store (else Whole Foods in a premium week, else the profile's store): covers the planned meals up to the next shop day in the profile, from stock first (lots in the kitchen on --date, leftovers included, in date on each meal's day; a maximum flow: named needs first, due first, a later need may take a lot an earlier one can replace; a named need takes only bought lots), then whole packs: fewest lines, then lowest cost, then fewest packs; a dish's need for any ingredient of a slot takes one that fits the diet, dislikes, bored-of and the dish's minutes, ties going to liked, on-sale and strongly paired ones; a disliked ingredient, or one the diet leaves out, is never bought (unmet). Answers each line's packs, price, the meals it serves and, for a line kept in the Freezer, the day to thaw it (thaw_on); the total, the premium store's total for the same lines, the week's budget (spent before, this list, left; a warning when past it) and the stock allocation; empty when stock covers it. With nothing planned: 2 proteins, 2 carbs, 3 vegetables and 2 sauces less what is in stock. --buy buys the lines on the trip of that date and store, marked pcsv.",
         )
         .usage("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>] [--buy] [--db=<path>]")
         .handler(|req| async move {
@@ -719,7 +737,7 @@ fn shop_command() -> Command {
                 .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc dishes --effort=high", "List the weekend dishes"))))?;
             let v = &list.value;
             let (day, store) = (v["trip"]["date"].clone(), v["trip"]["store"].clone());
-            let (empty, bought, no_fun, alone) = (v["empty"] == true, !v["bought"].is_null(), v["fun"].is_null(), !v["warning"].is_null());
+            let (empty, bought, no_fun, alone) = (v["empty"] == true, !v["bought"].is_null(), v["fun"].is_null(), v["fun"].is_object() && v["later_meals"] == 0);
             let (trip, next_week) = (v["trip"]["id"].clone(), v["weekend"]["next_week"].clone());
             let mut out = list.output();
             if bought {
@@ -851,7 +869,7 @@ fn log_command() -> Command {
 fn simulate_command() -> Command {
     Command::new(
         "simulate",
-        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the committed catalogue, pairings and dishes, built into the binary, first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots due first, else the first suggestion, else out at a plausible price); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars; `expiring` is judged on the last simulated day.",
+        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the committed catalogue, pairings and dishes, built into the binary, first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots reserved for it, else the first suggestion, else out at a plausible price); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars; `expiring` is judged on the last simulated day.",
     )
     .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--trips=<1|2>] [--modes=<mode,mode>] [--db=<path>]")
     .handler(|req| async move {
@@ -1140,6 +1158,34 @@ mod tests {
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn plan_lists_the_lots_reserved_for_each_meal() {
+        let dir = std::env::temp_dir().join(format!("pvsc-reserve-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-09", db]).await;
+        for food in ["eggs", "rice", "soy sauce"] {
+            ok(&["pvsc", "kitchen", "add", food, "--date=2026-12-08", db]).await;
+        }
+        let envelope = |run: agcli::Execution| serde_json::from_str::<Json>(&run.to_json()).unwrap();
+        let plan = envelope(cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await);
+        let meal = &plan["result"]["items"][0];
+        assert_eq!(meal["reserved"].as_array().unwrap().len(), 3, "{plan}");
+        assert_eq!(meal["uncovered"], json!([{"slot": "vegetable", "need": "any vegetable", "servings": 1.0}]));
+        let eat = plan["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate")).unwrap();
+        assert_eq!(eat["params"]["lots"]["required"], true, "a need is uncovered: {eat}");
+        // The kitchen add rewrites the reservations: now the plan names every lot.
+        ok(&["pvsc", "kitchen", "add", "carrots", "--date=2026-12-08", db]).await;
+        let plan = envelope(cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await);
+        assert_eq!(plan["result"]["items"][0]["uncovered"], json!([]));
+        let eat = plan["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate")).unwrap();
+        assert_eq!(eat["params"]["lots"]["value"], json!(["lot-4", "lot-2", "lot-1", "lot-3"]), "any-ingredient needs first: {eat}");
+        let eaten = ok(&["pvsc", "ate", "lot-4", "lot-2", "lot-1", "lot-3", "--meal=meal-1", "--date=2026-12-09", db]).await;
+        assert_eq!(eaten["missing"], json!([]));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

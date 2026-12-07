@@ -119,7 +119,21 @@ pub fn add(store: &mut Store, dish: &str, date: &str, time: Option<&str>) -> Res
         json!({"dish": dish, "id": id, "seq": seq, "date": date, "time": time}),
     )?;
     link_week(store, &id)?;
-    meal_by_id(store, &id)
+    let mut meal = meal_by_id(store, &id)?;
+    // The dish is planned all the same; its needs the diet leaves out are
+    // named, since the lists never buy them.
+    let w = profile::weights(store)?;
+    let off = store.rows(
+        "MATCH (:Dish {name: $dish})-[:NEEDS]->(i:Ingredient) WHERE i.animal IN $excluded RETURN i.name AS name ORDER BY name",
+        json!({"dish": dish, "excluded": w.excluded}),
+    )?;
+    let diet = profile::get(store)?.0.diet;
+    let warnings: Vec<String> = off
+        .iter()
+        .map(|r| format!("{dish} needs {}, which a {diet} diet leaves out: the lists will not buy it", r["name"].as_str().unwrap_or_default()))
+        .collect();
+    meal.insert("warnings".into(), json!(warnings));
+    Ok(meal)
 }
 
 /// A meal that is still planned, or why not.
@@ -142,9 +156,11 @@ pub fn cancel(store: &mut Store, id: &str) -> Result<Row> {
 }
 
 /// The planned meals from `from` to `to` (both optional and inclusive), in
-/// date and time order.
+/// date and time order. Each planned dish also answers the lots reserved for
+/// it (`reserved`, see `shop::reserve`) and the needs they leave short for
+/// the household (`uncovered`).
 pub fn list(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<Vec<Row>> {
-    store.rows(
+    let mut rows = store.rows(
         &format!(
             "MATCH (m:Meal {{status: 'planned'}})
              WHERE ($from IS NULL OR m.date >= date($from)) AND ($to IS NULL OR m.date <= date($to))
@@ -152,7 +168,16 @@ pub fn list(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<V
              ORDER BY date, {TIME_ORDER}, meal"
         ),
         json!({"from": from, "to": to}),
-    )
+    )?;
+    let held = crate::shop::held(store, from, to)?;
+    for row in &mut rows {
+        if row["dish"].is_string() {
+            let (reserved, uncovered) = held.get(row["meal"].as_str().unwrap_or_default()).cloned().unwrap_or_default();
+            row.insert("reserved".into(), json!(reserved));
+            row.insert("uncovered".into(), json!(uncovered));
+        }
+    }
+    Ok(rows)
 }
 
 /// Every meal of the week starting `start` that is not cancelled, in order.
@@ -361,6 +386,18 @@ mod tests {
         // The time is free again, and the new meal gets a new id.
         let again = add(&mut store, "rice bowl", "2026-12-08", None).unwrap();
         assert_eq!(again["meal"], "meal-3");
+    }
+
+    #[test]
+    fn a_dish_the_diet_breaks_is_planned_with_warnings() {
+        let mut store = kitchen_with(&[]);
+        profile::set(&mut store, &profile::Answers { diet: Some("vegan"), ..Default::default() }).unwrap();
+        let meal = add(&mut store, "ramen from scratch", "2026-12-12", None).unwrap();
+        assert_eq!(meal["status"], "planned");
+        let warnings: Vec<&str> = meal["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].contains("eggs") && warnings[1].contains("pork bones"), "{warnings:?}");
+        assert_eq!(add(&mut store, "rice bowl", "2026-12-13", None).unwrap()["warnings"], json!([]));
     }
 
     #[test]
