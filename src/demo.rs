@@ -25,9 +25,13 @@ pub const START: &str = "2026-12-07";
 /// Eight weeks: the four week modes twice, so the cut-off does not decide
 /// what a run bins.
 pub const WEEKS: i64 = 8;
-pub const SEED: u64 = 42;
+/// The run kept in the store: seed 1 is the one seed whose two-trip run
+/// fires all three of the person's rules (swap, dislike, bored), so the
+/// store holds a `SWAP`, `DISLIKES` and `BORED_OF` link. Seed 42 fires no
+/// swap and no dislike.
+pub const SEED: u64 = 1;
 /// The seeds the comparison runs: `SEED` first.
-pub const SEEDS: &[u64] = &[42, 1, 7, 13, 99];
+pub const SEEDS: &[u64] = &[1, 42, 7, 13, 99];
 /// The comparison's arms, by name and shop days: the first is the run kept
 /// in the store.
 pub const ARMS: &[(&str, &str)] = &[("two", "tue,sat"), ("one_tue", "tue"), ("one_sat", "sat")];
@@ -691,7 +695,7 @@ mod tests {
         assert!(sub_rows.iter().all(|r| !held.contains(&&r["lot"]) && num(&r["free_servings"]) >= num(&r["servings"])), "{sub}");
         assert!(sub_rows.windows(2).all(|w| num(&w[0]["score"]) >= num(&w[1]["score"])), "{sub}");
 
-        // The comparison: five seeds in three arms, and seed 42's working.
+        // The comparison: five seeds in three arms, and the kept seed's working.
         let seeds = cmp["seeds"].as_array().unwrap();
         assert_eq!(seeds.iter().map(|s| s["seed"].as_u64().unwrap()).collect::<Vec<_>>(), SEEDS);
         let arms: Vec<&str> = ARMS.iter().map(|(n, _)| *n).collect();
@@ -723,7 +727,7 @@ mod tests {
             assert!(foods.len() <= TOP_FOODS && foods.windows(2).all(|w| num(&w[0]["binned"]) >= num(&w[1]["binned"])), "{arm}");
         }
         let run = &demo["run"];
-        assert_eq!(seeds[0]["arms"]["two"]["binned"], run["totals"]["binned"], "seed 42 is the committed run");
+        assert_eq!(seeds[0]["arms"]["two"]["binned"], run["totals"]["binned"], "SEED is the committed run");
         for arm in &arms {
             let w = &cmp["working"]["arms"][*arm];
             let totals = &seeds[0]["arms"][*arm];
@@ -750,9 +754,11 @@ mod tests {
         assert_eq!(cmp["working"]["arms"]["two"]["fallbacks"].as_array().unwrap().len() as i64, fell_back);
 
         // The person's rules write their links: in the stored run one link per
-        // swap and per dislike, one BORED_OF per ingredient; over every run
-        // each rule fires.
+        // swap and per dislike, one BORED_OF per ingredient, each at least
+        // once, so the store holds every link type; over every run each rule
+        // fires.
         let links = |store: &mut Store, t: &str| store.scalar(&format!("MATCH ()-[r:{t}]->() RETURN count(r)"), Json::Null).unwrap();
+        assert!(run["totals"]["swaps"].as_i64().unwrap() > 0 && run["totals"]["dislikes"].as_i64().unwrap() > 0, "{}", run["totals"]);
         assert_eq!(links(&mut store, "SWAP"), run["totals"]["swaps"]);
         assert_eq!(links(&mut store, "DISLIKES"), run["totals"]["dislikes"]);
         let bored: std::collections::BTreeSet<&str> = run["weeks"]
@@ -763,7 +769,7 @@ mod tests {
             .filter(|l| l["rule"] == "bored")
             .map(|l| l["ingredient"].as_str().unwrap())
             .collect();
-        assert!(!bored.is_empty(), "seed 42 is bored of some sauce");
+        assert!(!bored.is_empty(), "the kept seed is bored of something");
         assert_eq!(links(&mut store, "BORED_OF"), json!(bored.len()));
         for rule in ["swaps", "dislikes", "bored"] {
             assert!(arms.iter().map(|a| cmp["sums"][*a][rule].as_i64().unwrap()).sum::<i64>() > 0, "{rule} never fired");

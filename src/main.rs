@@ -1028,7 +1028,7 @@ fn file_key(path: &str) -> (std::path::PathBuf, Option<std::ffi::OsString>) {
     (parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf()), p.file_name().map(|n| n.to_os_string()))
 }
 
-/// Build the demo store at `path` from nothing: seed 42's two-trip run
+/// Build the demo store at `path` from nothing: seed 1's two-trip run
 /// there, the comparison's other runs in memory. Checked before anything is deleted: `path` must
 /// be a `.rl` file and `out` (where the answer goes) must not be it. The
 /// answer carries `expiring`, read on the demo's own day.
@@ -1066,7 +1066,7 @@ fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
 fn demo_command() -> Command {
     Command::new(
         "demo",
-        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 8 weeks from 2026-12-07 (the four week modes twice) with seed 42 and two trips a week (tue,sat); compare three arms (two trips, one on Tuesday, one on Saturday) on seed 42 and four more seeds (each other run in memory): binned dollars beside misses and what they cost, unmet needs, groceries, eating out and the stock left at the end, summed, by week mode and by food, with seed 42's weeks, first stocking trip and binned items; plan the next week; then answer the graph questions (first one purchase, start to finish, with the cancel of a meal holding it in a rolled-back transaction; then follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion, substitute), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
+        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 8 weeks from 2026-12-07 (the four week modes twice) with seed 1 (the seed whose two-trip run fires every rule of the simulated person: swap, dislike, bored) and two trips a week (tue,sat); compare three arms (two trips, one on Tuesday, one on Saturday) on seed 1 and four more seeds (each other run in memory): binned dollars beside misses and what they cost, unmet needs, groceries, eating out and the stock left at the end, summed, by week mode and by food, with seed 1's weeks, first stocking trip and binned items; plan the next week; then answer the graph questions (first one purchase, start to finish, with the cancel of a meal holding it in a rolled-back transaction; then follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion, substitute), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
     )
     .usage("pvsc demo [--db=<path.rl>] [--out=<file.json>]")
     .handler(|req| async move {
