@@ -155,6 +155,34 @@ pub fn cancel(store: &mut Store, id: &str) -> Result<Row> {
     meal_by_id(store, id)
 }
 
+/// Move a planned meal to `date` at `time` (its own time when absent): it
+/// keeps its dish, joins the week of its new date, and the reservations are
+/// rewritten from that date. Refused when another meal, planned or eaten, is
+/// there. Answers the meal as `list` does, with its new holds and uncovered
+/// needs, and where it was (`moved_from`).
+pub fn move_meal(store: &mut Store, id: &str, date: &str, time: Option<&str>) -> Result<Row> {
+    let meal = planned(store, id)?;
+    let time = time.or(meal["time"].as_str()).unwrap_or("dinner").to_string();
+    crate::meals::check_time(&time)?;
+    if let Some(other) = taken(store, date, &time)?
+        && other != id
+    {
+        return Err(Error::invalid(
+            format!("{time} on {date} already has {other}"),
+            format!("Pick another --date or --time, or cancel {other} first with `pvsc plan cancel {other}`."),
+        ));
+    }
+    store.run("MATCH (m:Meal {id: $id}) SET m.date = date($date), m.time = $time", json!({"id": id, "date": date, "time": time}))?;
+    link_week(store, id)?;
+    crate::shop::reserve(store, date)?;
+    let mut moved = list(store, Some(date), Some(date))?
+        .into_iter()
+        .find(|m| m["meal"] == id)
+        .ok_or_else(|| Error::not_found("plan", id))?;
+    moved.insert("moved_from".into(), json!({"date": meal["date"], "time": meal["time"]}));
+    Ok(moved)
+}
+
 /// The planned meals from `from` to `to` (both optional and inclusive), in
 /// date and time order. Each planned dish also answers the lots reserved for
 /// it (`reserved`, see `shop::reserve`) and the needs they leave short for
@@ -240,7 +268,7 @@ pub struct Pick {
     pub stock: f64,
     /// Named ingredients it shares with the week's other dishes.
     pub shares: Vec<String>,
-    /// Lots due soon it pairs with: (lot, its ingredient, the dish's ingredient, score).
+    /// Lots due soon it uses and pairs with: (lot, its ingredient, the dish's ingredient, score).
     pub pairs: Vec<(String, String, String, f64)>,
     pub pairing: f64,
 }
@@ -265,7 +293,7 @@ impl Pick {
 /// need or by slot for an any-slot need, weighted by urgency 1 / (1 + days to
 /// the use-by)), the needs it shares with the week's other dishes (times
 /// `SHARE_WEIGHT`), and its strong `PAIRS_WITH` links to the
-/// lots due within `kitchen::SOON_DAYS`; then fewer times planned, an older
+/// lots due within `kitchen::SOON_DAYS` that it uses; then fewer times planned, an older
 /// last time, and the name. Stock a pick would use is held for later meals.
 pub struct Ranker {
     dishes: Vec<Candidate>,
@@ -392,12 +420,12 @@ impl Ranker {
                 pick.shares.push(s);
             }
         }
-        // Lots due soon, in the kitchen that day and free, that the diet allows.
+        // Lots due soon that the pick uses: a pairing counts only when the
+        // dish eats the lot it pairs with.
         for lot in &self.lots {
             let days = day_number(&lot.use_by) - today;
-            let in_kitchen = lot.since.as_str() <= date && days >= 0;
-            let free = self.free.get(&lot.id).copied().unwrap_or(0.0) > EPS;
-            if !(in_kitchen && free && lot.allowed && days <= crate::kitchen::SOON_DAYS) {
+            let uses = pick.uses.iter().any(|(l, _, _)| *l == lot.id);
+            if !(uses && days <= crate::kitchen::SOON_DAYS) {
                 continue;
             }
             // The strongest link from any of the dish's named ingredients.
@@ -601,7 +629,7 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
         "why": why,
         "rules": {
             "pick": format!(
-                "each free time, in date order, takes the dish with the best graph score: the stock it would use that day (each serving weighted by 1 / (1 + days to its use-by)), plus {SHARE_WEIGHT} for each need it shares with the week's other dishes (an ingredient another names, or an any-slot need another's named ingredient of that slot fills), plus its strong pairing links to the lots due within {} days; then fewer times planned, an older last time, the name. No dish twice in a week while another fits",
+                "each free time, in date order, takes the dish with the best graph score: the stock it would use that day (for each lot it takes from, the share of the need that lot fills, weighted by 1 / (1 + days to its use-by)), plus {SHARE_WEIGHT} for each need it shares with the week's other dishes (an ingredient another names, or an any-slot need another's named ingredient of that slot fills), plus its strong pairing links to the lots due within {} days that it uses; then fewer times planned, an older last time, the name. No dish twice in a week while another fits",
                 crate::kitchen::SOON_DAYS
             ),
         },
@@ -649,6 +677,35 @@ mod tests {
         // The time is free again, and the new meal gets a new id.
         let again = add(&mut store, "rice bowl", "2026-12-08", None).unwrap();
         assert_eq!(again["meal"], "meal-3");
+    }
+
+    #[test]
+    fn moving_a_meal_keeps_its_dish_and_rewrites_its_holds() {
+        // Chicken bought Monday keeps 2 days: it serves Tuesday, not next week.
+        let mut store = kitchen_with(&[("chicken thighs", MONDAY), ("rice", MONDAY), ("salsa", MONDAY), ("lettuce", MONDAY)]);
+        let id = add(&mut store, "rice bowl", "2026-12-08", None).unwrap()["meal"].as_str().unwrap().to_string();
+        crate::shop::reserve(&mut store, MONDAY).unwrap();
+        let before = list(&mut store, None, None).unwrap()[0].clone();
+        assert!(before["reserved"].to_string().contains("\"lot-1\""), "{before:?}");
+        assert_eq!(before["uncovered"], json!([]));
+
+        let moved = move_meal(&mut store, &id, "2026-12-15", Some("lunch")).unwrap();
+        assert_eq!((moved["meal"].as_str(), moved["dish"].as_str()), (Some(id.as_str()), Some("rice bowl")));
+        assert_eq!((moved["date"].as_str(), moved["time"].as_str()), (Some("2026-12-15"), Some("lunch")));
+        assert_eq!(moved["week"], "2026-12-14", "it joins its new week");
+        assert_eq!(moved["moved_from"], json!({"date": "2026-12-08", "time": "dinner"}));
+        assert!(!moved["reserved"].to_string().contains("\"lot-1\""), "the chicken is past its use-by then: {moved:?}");
+        assert!(moved["uncovered"].to_string().contains("any protein"), "{moved:?}");
+        let weeks = store.scalar("MATCH (w:Week)-[:HAS]->(:Meal {id: $id}) RETURN collect(toString(w.start))", json!({"id": id})).unwrap();
+        assert_eq!(weeks, json!(["2026-12-14"]));
+
+        // Onto a taken time: refused, and nothing moves.
+        add(&mut store, "tacos", "2026-12-16", None).unwrap();
+        assert_eq!(move_meal(&mut store, &id, "2026-12-16", Some("dinner")).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(move_meal(&mut store, &id, "2026-12-16", Some("supper")).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(list(&mut store, Some("2026-12-15"), Some("2026-12-15")).unwrap()[0]["meal"], json!(id));
+        cancel(&mut store, &id).unwrap();
+        assert_eq!(move_meal(&mut store, &id, "2026-12-17", None).unwrap_err().code(), "INVALID_INPUT", "only a planned meal moves");
     }
 
     #[test]
@@ -774,6 +831,23 @@ mod tests {
         let later: Vec<&Json> = w["why"].as_array().unwrap()[1..].iter().filter(|p| p["uses"].as_array().unwrap().iter().any(|u| u["lot"] == "lot-1")).collect();
         let held: f64 = later.iter().flat_map(|p| p["uses"].as_array().unwrap()).filter(|u| u["lot"] == "lot-1").map(|u| u["servings"].as_f64().unwrap()).sum();
         assert!(held <= 2.0 + 1e-9, "three servings of chicken, one taken by the first meal: {later:?}");
+    }
+
+    #[test]
+    fn a_dish_gets_no_pairing_credit_for_a_due_lot_it_does_not_use() {
+        // Pesto pairs with sourdough bread, and spaghetti with chicken thighs;
+        // both lots are due tomorrow. Pesto pasta eats the chicken (any
+        // protein) but not the bread.
+        let mut store = kitchen_with(&[("sourdough bread", MONDAY), ("chicken thighs", MONDAY)]);
+        store.run("MATCH (l:Lot) SET l.use_by = date('2026-12-08')", Json::Null).unwrap();
+        let w = profile::weights(&mut store).unwrap();
+        let ranker = Ranker::load(&mut store, &w).unwrap();
+        let pesto = ranker.dishes.iter().find(|c| c.dish == "pesto pasta").unwrap();
+        assert!(pesto.links.iter().any(|(i, o, _)| i == "pesto" && o == "sourdough bread"), "{:?}", pesto.links);
+        let pick = ranker.score(pesto, MONDAY, &[]);
+        let lots: Vec<&str> = pick.pairs.iter().map(|(l, ..)| l.as_str()).collect();
+        assert_eq!(lots, ["lot-2"], "only the chicken it uses: {pick:?}");
+        assert!((pick.pairing - pick.pairs[0].3).abs() < 1e-9, "{pick:?}");
     }
 
     #[test]

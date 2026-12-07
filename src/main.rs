@@ -50,6 +50,7 @@ const DATED: &[&str] = &[
     "pvsc suggest",
     "pvsc ate",
     "pvsc plan add",
+    "pvsc plan move",
     "pvsc plan cancel",
     "pvsc plan week",
     "pvsc shop pcsv",
@@ -336,14 +337,15 @@ fn kitchen_command() -> Command {
                 .into())
         })
         .subcommand(
-            Command::new("add", "Buy --qty packs (1 when absent) of an ingredient: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there. A pack is a lot: each whole pack is its own lot, and a fraction makes a last partial one, so opening one can or thawing one pack leaves the others as they are. Answers every lot (`lots`); a lot put in the Freezer carries its thaw command. The purchase goes on --trip, else on the trip of that date and store, made if missing; trips link NEXT in date order")
-                .usage("pvsc kitchen add <ingredient> [--qty=<units>] [--store=<store>] [--location=<location>] [--date=<YYYY-MM-DD>] [--trip=<trip>] [--db=<path>]")
+            Command::new("add", "Buy --qty packs (1 when absent) of an ingredient: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there. A pack is a lot: each whole pack is its own lot, and a fraction makes a last partial one, so opening one can or thawing one pack leaves the others as they are. Answers every lot (`lots`); a lot put in the Freezer carries its thaw command. --price is what the whole quantity cost in US dollars (zero or more), split over the packs by quantity, in place of the catalogue price: it is the price on BOUGHT, the lots' cost and what the trip total and `pvsc log` add. The purchase goes on --trip, else on the trip of that date and store, made if missing; trips link NEXT in date order")
+                .usage("pvsc kitchen add <ingredient> [--qty=<units>] [--price=<usd>] [--store=<store>] [--location=<location>] [--date=<YYYY-MM-DD>] [--trip=<trip>] [--db=<path>]")
                 .handler(|req| async move {
                     let qty = req.flag_parse::<f64>("qty")?;
+                    let price = req.flag_parse::<f64>("price")?;
                     let ingredient = req.require_arg(0, "ingredient")?.to_string();
                     let (store, location, date, trip) = (req.flag("store"), req.flag("location"), req.flag("date"), req.flag("trip"));
                     let lot = with_store(&req, Access::Write, date, |s, _| {
-                        let lots = kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date, trip, thaw_on: None })?;
+                        let lots = kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date, trip, thaw_on: None, price })?;
                         let trip = lots.first().and_then(|l| l.get("trip")).cloned().unwrap_or(Json::Null);
                         let lots: Vec<Json> = lots
                             .into_iter()
@@ -649,7 +651,7 @@ fn plan_command() -> Command {
                     .with_param("usd", ActionParam::new().required(true).description("What it cost, in US dollars"))
             } else {
                 // The lots reserved for it, when they cover every need.
-                let lots: Vec<Json> = meal["reserved"].as_array().into_iter().flatten().map(|r| r["lot"].clone()).fold(Vec::new(), |mut all, l| {
+                let lots: Vec<&str> = meal["reserved"].as_array().into_iter().flatten().filter_map(|r| r["lot"].as_str()).fold(Vec::new(), |mut all, l| {
                     if !all.contains(&l) {
                         all.push(l);
                     }
@@ -657,7 +659,7 @@ fn plan_command() -> Command {
                 });
                 let covered = meal["uncovered"].as_array().is_some_and(Vec::is_empty) && !lots.is_empty();
                 let param = if covered {
-                    ActionParam::new().value(lots)
+                    ActionParam::new().value(lots.join(" "))
                 } else {
                     ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`: stock does not cover every need (see uncovered)")
                 };
@@ -685,6 +687,24 @@ fn plan_command() -> Command {
                     .output()
                     .next_action(NextAction::new("pvsc plan", "List the planned meals"))
                     .next_action(NextAction::new("pvsc plan cancel <meal>", "Cancel it").with_param("meal", ActionParam::new().value(id)))
+                    .into())
+            }),
+    )
+    .subcommand(
+        Command::new("move", "Move a planned meal to --date at --time (its own time when absent): it keeps its dish and joins the week of its new date. Refused when a meal is already planned or eaten there, and for a meal that is not planned. The reservations are rewritten from --date, and the answer is the meal with its new holds (`reserved`), the needs stock leaves short (`uncovered`) and where it was (`moved_from`)")
+            .usage("pvsc plan move <meal> --date=<YYYY-MM-DD> [--time=<time>] [--db=<path>]")
+            .handler(|req| async move {
+                let id = req.require_arg(0, "meal")?.to_string();
+                let date = req
+                    .flag("date")
+                    .ok_or_else(|| fail(pvsc::Error::invalid("a move needs --date", "Pass the new day, like --date=2026-12-15.")))?;
+                let time = req.flag("time");
+                let meal = with_store(&req, Access::Write, Some(date), |s, day| plan::move_meal(s, &id, day, time))
+                    .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc plan", "List the planned meals"))))?;
+                Ok(meal
+                    .output()
+                    .next_action(NextAction::new("pvsc plan", "List the planned meals"))
+                    .next_action(shop_action())
                     .into())
             }),
     )
@@ -1270,7 +1290,7 @@ mod tests {
         let plan = envelope(cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await);
         assert_eq!(plan["result"]["items"][0]["uncovered"], json!([]));
         let eat = plan["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate")).unwrap();
-        assert_eq!(eat["params"]["lots"]["value"], json!(["lot-4", "lot-2", "lot-1", "lot-3"]), "any-ingredient needs first: {eat}");
+        assert_eq!(eat["params"]["lots"]["value"], json!("lot-4 lot-2 lot-1 lot-3"), "any-ingredient needs first: {eat}");
         let eaten = ok(&["pvsc", "ate", "lot-4", "lot-2", "lot-1", "lot-3", "--meal=meal-1", "--date=2026-12-09", db]).await;
         assert_eq!(eaten["missing"], json!([]));
         std::fs::remove_dir_all(dir).unwrap();

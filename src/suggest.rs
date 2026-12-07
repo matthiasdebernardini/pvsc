@@ -93,7 +93,17 @@ pub fn pattern_query(set: &[usize]) -> String {
         }
         // What the lot pairs as: its own ingredient, or every bought
         // ingredient down a leftover's MADE_FROM chain.
-        q.push_str(&format!("WITH *, [({x}l)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(src:Ingredient) | src] AS {x}src\n"));
+        q.push_str(&format!(
+            "WITH *, reduce(acc = [], s IN [({x}l)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(src:Ingredient) | src] |
+                       CASE WHEN s IN acc THEN acc ELSE acc + [s] END) AS {x}src\n"
+        ));
+        // How well the person likes the lot: its ingredient's lift, or for a
+        // leftover the mean lift of what it was made from, as `learning`
+        // credits it.
+        q.push_str(&format!(
+            "WITH *, CASE WHEN size({x}src) = 0 THEN coalesce($lift[{x}.name], 0.0)
+                          ELSE reduce(t = 0.0, s IN {x}src | t + coalesce($lift[s.name], 0.0)) / size({x}src) END AS {x}lift\n"
+        ));
     }
     let pair_vars: Vec<(&str, &str)> = (0..vars.len())
         .flat_map(|a| ((a + 1)..vars.len()).map(move |b| (a, b)))
@@ -131,7 +141,7 @@ pub fn pattern_query(set: &[usize]) -> String {
             }
         })
         .collect();
-    let all = vars.iter().flat_map(|x| [format!("{x}l"), x.to_string()]).collect::<Vec<_>>().join(", ");
+    let all = vars.iter().flat_map(|x| [format!("{x}l"), x.to_string(), format!("{x}lift")]).collect::<Vec<_>>().join(", ");
     let vprep = if vars.contains(&"v") { format!(", {prep} AS vprep") } else { ", null AS vprep".to_string() };
     q.push_str(&format!(
         "WITH {all}, [{best_links}] AS best_links{vprep}
@@ -164,7 +174,7 @@ pub fn pattern_query(set: &[usize]) -> String {
         best_links = best_links.join(", "),
         lots = lots.join(", "),
         minutes = minutes.join(", "),
-        lifts = vars.iter().map(|x| format!("coalesce($lift[{x}.name], 0.0)")).collect::<Vec<_>>().join(", "),
+        lifts = vars.iter().map(|x| format!("{x}lift")).collect::<Vec<_>>().join(", "),
         full = PAIRING_FULL,
         // One row per set of ingredients: other lots of the same ones are not another meal.
         names = vars.iter().map(|x| format!("{x}.name AS {x}_name")).collect::<Vec<_>>().join(", "),
@@ -176,7 +186,7 @@ pub fn pattern_query(set: &[usize]) -> String {
                 format!(
                     "{slot}: {{lot: {x}l.id, ingredient: {x}.name, leftover: {x}l.name, use_by: toString({x}l.use_by),
                        days_left: duration.inDays(date($today), {x}l.use_by).days,
-                       servings_left: {x}l.servings_left, lift: coalesce($lift[{x}.name], 0.0){prep}}}"
+                       servings_left: {x}l.servings_left, lift: {x}lift{prep}}}"
                 )
             })
             .collect::<Vec<_>>()
@@ -216,26 +226,26 @@ fn varied(rows: &[Row], set: &[usize], limit: usize) -> Vec<usize> {
     picked
 }
 
-/// The sauces or carbs of the last `n` meals eaten at home.
-fn recent(store: &mut Store, slot: &str, n: i64) -> Result<Vec<Json>> {
+/// The sauces or carbs of the last `n` meals eaten at home on or before `today`.
+fn recent(store: &mut Store, slot: &str, n: i64, today: &str) -> Result<Vec<Json>> {
     let names = store.scalar(
         &format!(
-            "MATCH (m:Meal {{status: 'eaten'}}) WITH m ORDER BY m.seq DESC LIMIT $n
+            "MATCH (m:Meal {{status: 'eaten'}}) WHERE m.date <= date($today) WITH m ORDER BY m.seq DESC LIMIT $n
              OPTIONAL MATCH (m)-[:USED {{slot: $slot}}]->(l:Lot), {LOT_INGREDIENT}
              RETURN collect(DISTINCT i.name) AS names"
         ),
-        json!({"n": n, "slot": slot}),
+        json!({"n": n, "slot": slot, "today": today}),
     )?;
     Ok(names.as_array().cloned().unwrap_or_default())
 }
 
-/// The vegetable preps used in the last meal eaten at home.
-fn last_preps(store: &mut Store) -> Result<Vec<String>> {
+/// The vegetable preps used in the last meal eaten at home on or before `today`.
+fn last_preps(store: &mut Store, today: &str) -> Result<Vec<String>> {
     let preps = store.scalar(
-        "MATCH (m:Meal {status: 'eaten'}) WITH m ORDER BY m.seq DESC LIMIT 1
+        "MATCH (m:Meal {status: 'eaten'}) WHERE m.date <= date($today) WITH m ORDER BY m.seq DESC LIMIT 1
          MATCH (m)-[u:USED {slot: 'vegetable'}]->()
          RETURN collect(u.prep)",
-        Json::Null,
+        json!({"today": today}),
     )?;
     Ok(preps.as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default())
 }
@@ -273,15 +283,15 @@ fn seasoning(store: &mut Store, w: &Weights, today: &str, names: &[String]) -> R
 pub fn suggest(store: &mut Store, today: &str, limit: i64) -> Result<Json> {
     let (profile, _) = profile::get(store)?;
     let w = profile.weights();
-    let recent_sauces = recent(store, "sauce", w.sauce_window)?;
-    let recent_carbs = recent(store, "carb", w.carb_window)?;
+    let recent_sauces = recent(store, "sauce", w.sauce_window, today)?;
+    let recent_carbs = recent(store, "carb", w.carb_window, today)?;
     // Fastest first: the vegetable's prep is the first that fits.
     let mut preps_ok: Vec<(&str, i64)> = PREPS.iter().filter(|(_, m)| *m <= w.max_minutes).copied().collect();
     preps_ok.sort_by_key(|(_, m)| *m);
     let preps_ok: Vec<&str> = preps_ok.into_iter().map(|(p, _)| p).collect();
     let prep_map: Map<String, Json> = PREPS.iter().map(|(p, m)| (p.to_string(), json!(m))).collect();
     let lift = learning::lifts(store)?;
-    let avoid_preps = last_preps(store)?;
+    let avoid_preps = last_preps(store, today)?;
     let meal_budget = meal_budget(&profile);
     let params = json!({
         "today": today, "servings": w.servings, "max": w.max_minutes, "excluded": w.excluded,
@@ -332,7 +342,7 @@ pub fn suggest(store: &mut Store, today: &str, limit: i64) -> Result<Json> {
                 "prep": "a vegetable's prep is the fastest allowed one the last meal did not use; its minutes count in the score",
                 "dish": "only bought lots name a dish: a leftover already is one",
                 "liking": format!(
-                    "the score adds the variety weight ({}) times the mean lift of the meal's ingredients over the mean rating, shrunk by {} prior meals",
+                    "the score adds the variety weight ({}) times the mean lift of the meal's ingredients over the mean rating, shrunk by {} prior meals; a leftover's lift is the mean lift of what it was made from",
                     w.variety,
                     learning::PRIOR_MEALS
                 ),
@@ -602,6 +612,58 @@ mod tests {
         assert_ne!(name(&next, "sauce"), name(&meal, "sauce"));
         assert_ne!(name(&next, "carb"), name(&meal, "carb"));
         assert_ne!(next["vegetable"]["prep"], meal["vegetable"]["prep"], "the prep rotates too");
+    }
+
+    #[test]
+    fn rotation_ignores_meals_after_the_date() {
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-05"),
+            ("rice", "2026-12-01"),
+            ("salsa", "2026-12-01"),
+            ("broccoli", "2026-12-04"),
+        ]);
+        ate(&mut store, &["lot-2".into(), "lot-3".into(), "lot-4".into()], "2026-12-08", None, Some("fresh"), None).unwrap();
+        let earlier = suggest(&mut store, TODAY, 1).unwrap();
+        assert_eq!(earlier["rules"]["not_repeating_sauces"], json!([]), "{earlier:#}");
+        assert_eq!(earlier["rules"]["not_repeating_carbs"], json!([]));
+        assert_eq!(first(&earlier)["vegetable"]["prep"], "fresh", "the later meal's prep does not rotate it");
+        let later = suggest(&mut store, "2026-12-08", 1).unwrap();
+        assert_eq!(later["rules"]["not_repeating_sauces"], json!(["salsa"]));
+    }
+
+    #[test]
+    fn a_leftover_is_liked_as_what_it_was_made_from() {
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-05"), // lot-1, into the leftover
+            ("broccoli", "2026-12-05"),       // lot-2, into the leftover
+            ("eggs", "2026-12-05"),           // lot-3
+            ("rice", "2026-12-01"),           // lot-4
+            ("chicken thighs", "2026-12-04"), // lot-5, for a liked meal
+            ("eggs", "2026-12-01"),           // lot-6, for a disliked meal
+        ]);
+        let stir_fry = Leftover { name: "chicken broccoli", servings: 2.0, slot: Some("vegetable"), ..Default::default() };
+        meals::ate(&mut store, &["lot-1".into(), "lot-2".into()], "2026-12-05", None, Some("sauteed"), Some(&stir_fry)).unwrap();
+        ate(&mut store, &["lot-5".into()], "2026-12-04", None, None, None).unwrap();
+        ate(&mut store, &["lot-6".into()], "2026-12-04", None, None, None).unwrap();
+        let leftover_meal = |result: &Json| {
+            result["meals"].as_array().unwrap().iter().find(|m| m["vegetable"]["leftover"] == "chicken broccoli").cloned().unwrap()
+        };
+        let before = leftover_meal(&suggest(&mut store, TODAY, 5).unwrap());
+        assert_eq!(before["vegetable"]["lift"], json!(0.0), "nothing rated yet");
+        learning::rate(&mut store, "meal-2", 5).unwrap(); // chicken +0.5
+        learning::rate(&mut store, "meal-3", 1).unwrap(); // eggs -0.5
+        let after = leftover_meal(&suggest(&mut store, TODAY, 5).unwrap());
+        assert_eq!(after["protein"]["lot"], before["protein"]["lot"], "{after:#}");
+        // Made from chicken (+0.5) and broccoli (unrated, 0): it provides only broccoli.
+        assert_eq!(after["vegetable"]["lift"], json!(0.25), "{after:#}");
+        // The leftover's lift counts in the liking, and the liking in the score.
+        let slots = ["protein", "carb", "sauce", "vegetable"].into_iter().filter(|s| after[*s].is_object()).collect::<Vec<_>>();
+        let mean = slots.iter().map(|s| after[*s]["lift"].as_f64().unwrap()).sum::<f64>() / slots.len() as f64;
+        assert!((after["liking"].as_f64().unwrap() - mean).abs() < 1e-9, "{after:#}");
+        let w = profile::weights(&mut store).unwrap();
+        let gain = after["score"].as_f64().unwrap() - before["score"].as_f64().unwrap();
+        let liking_gain = after["liking"].as_f64().unwrap() - before["liking"].as_f64().unwrap();
+        assert!((gain - w.variety * liking_gain).abs() < 1e-9, "{gain}");
     }
 
     #[test]

@@ -260,7 +260,7 @@ pub fn next_trip(store: &mut Store, date: &str, shop_days: &[String]) -> Result<
 /// The trip's store: the one given, else the premium store when a home meal
 /// the trip buys for is in a premium week (the trip's own week when it buys
 /// for none), else the profile's.
-fn trip_store(store: &mut Store, date: &str, meals: &[Row], given: Option<&str>, w: &Weights) -> Result<&'static str> {
+pub(crate) fn trip_store(store: &mut Store, date: &str, meals: &[Row], given: Option<&str>, w: &Weights) -> Result<&'static str> {
     if let Some(s) = given {
         return store_name(s);
     }

@@ -22,10 +22,15 @@ use crate::store::Store;
 use crate::{plan, profile, shop};
 
 /// The question's parameters from the profile: the household's servings,
-/// the diet's excluded animal kinds and the store for a purchase.
+/// the diet's excluded animal kinds and the store for a purchase, the one the
+/// trip for the planned meal's date shops at (the premium store in a premium
+/// week).
 pub fn params(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
     let w = profile::weights(store)?;
-    Ok(json!({"meal": meal, "ingredient": need, "servings": w.servings, "excluded": w.excluded, "store": w.store}))
+    let row = plan::planned(store, meal)?;
+    let date = row["date"].as_str().unwrap_or_default().to_string();
+    let shop = shop::trip_store(store, &date, &[row], None, &w)?;
+    Ok(json!({"meal": meal, "ingredient": need, "servings": w.servings, "excluded": w.excluded, "store": shop}))
 }
 
 /// The ranked lots that could take the place of `need` (an ingredient, an
@@ -33,7 +38,6 @@ pub fn params(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
 /// the meal and its need, the lots it holds for that need now (`replaces`),
 /// the `candidates` best first, and `buy` when none fits.
 pub fn candidates(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
-    plan::planned(store, meal)?;
     let params = params(store, meal, need)?;
     let rows = store.rows(SUBSTITUTE.cypher, params.clone())?;
     let Some(first) = rows.first() else {
@@ -354,6 +358,22 @@ mod tests {
             )
             .unwrap();
         assert_eq!(in_stock, json!(0), "the purchase is not in stock");
+    }
+
+    #[test]
+    fn a_purchase_in_a_premium_week_is_priced_at_the_premium_store() {
+        let sold_at = |store: &mut Store, found: &Json| {
+            store
+                .scalar("MATCH (s:Store)-[:SELLS]->(:Product {id: $p}) RETURN s.name", json!({"p": found["buy"]["product"]}))
+                .unwrap()
+        };
+        let (mut store, meal) = rice_bowl(&["firm tofu"]);
+        let found = candidates(&mut store, &meal, "any protein").unwrap();
+        assert_eq!(sold_at(&mut store, &found), json!("Kroger"), "{found}");
+        store.run("MATCH (w:Week {start: date('2027-01-04')}) SET w.mode = 'premium'", Json::Null).unwrap();
+        let found = candidates(&mut store, &meal, "any protein").unwrap();
+        assert_eq!(found["question"]["params"]["store"], "Whole Foods");
+        assert_eq!(sold_at(&mut store, &found), json!("Whole Foods"), "{found}");
     }
 
     #[test]

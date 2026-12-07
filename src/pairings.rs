@@ -53,9 +53,13 @@ pub fn parse_csv(text: &str) -> Result<Vec<Pairing>> {
     for (index, record) in reader.records().enumerate() {
         let record = record.map_err(|e| Error::Csv(e.to_string()))?;
         let field = |i: usize| record.get(i).unwrap_or("").to_string();
+        // Epicure's scores are similarities: a few in the saved file are
+        // slightly below zero, none above one.
         let score = field(2)
-            .parse()
-            .map_err(|_| Error::Csv(format!("line {}, column score: not a number", index + 2)))?;
+            .parse::<f64>()
+            .ok()
+            .filter(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+            .ok_or_else(|| Error::Csv(format!("pairings line {}, column score: must be a number from -1 to 1", index + 2)))?;
         out.push(Pairing { a: field(0), b: field(1), score, label: field(3), source: field(4) });
     }
     Ok(out)
@@ -460,6 +464,16 @@ mod tests {
         for row in report["without_links"].as_array().unwrap() {
             assert!(!scored.contains(row["ingredient"].as_str().unwrap()), "{row}");
         }
+    }
+
+    #[test]
+    fn a_score_that_is_not_a_finite_similarity_is_refused() {
+        let head = "a,b,score,label,source\nrice,salsa,0.2,high,epicure\n";
+        for bad in ["NaN", "inf", "-inf", "1.5", "-2", "x"] {
+            let err = parse_csv(&format!("{head}rice,lettuce,{bad},high,epicure\n")).unwrap_err().to_string();
+            assert!(err.contains("line 3") && err.contains("score"), "{bad}: {err}");
+        }
+        assert_eq!(parse_csv(&format!("{head}rice,lettuce,-0.03,low,epicure\n")).unwrap().len(), 2, "a small negative score is kept");
     }
 
     #[test]

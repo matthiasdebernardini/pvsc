@@ -67,13 +67,13 @@ pub fn parse(text: &str) -> Result<Vec<Dish>> {
         let get = |c: &str| record.get(cols[columns.iter().position(|x| *x == c).unwrap_or(0)]).unwrap_or("").trim().to_string();
         let bad = |c: &str, why: &str| Error::Csv(format!("dishes line {line}, column {c}: {why}"));
         let num = |c: &str| -> Result<f64> {
-            get(c).parse::<f64>().ok().filter(|n| *n > 0.0).ok_or_else(|| bad(c, "must be a number above zero"))
+            get(c).parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0).ok_or_else(|| bad(c, "must be a finite number above zero"))
         };
         let effort = get("effort");
         if !EFFORTS.contains(&effort.as_str()) {
             return Err(bad("effort", "must be low or high"));
         }
-        let minutes = get("minutes").parse::<i64>().map_err(|_| bad("minutes", "not a whole number"))?;
+        let minutes = get("minutes").parse::<i64>().ok().filter(|m| *m > 0).ok_or_else(|| bad("minutes", "must be a whole number above zero"))?;
         let leftover = match get("leftover") {
             name if name.is_empty() => None,
             name => {
@@ -282,6 +282,24 @@ mod tests {
         assert!(load(&mut store, &unknown).unwrap_err().to_string().contains("not in the catalogue"));
         let wrong = parse(&format!("{head}a,low,10,,,,,sauce,rice,1\n")).unwrap();
         assert!(load(&mut store, &wrong).unwrap_err().to_string().contains("wrong slot"));
+    }
+
+    #[test]
+    fn servings_and_minutes_must_be_finite_and_above_zero() {
+        let head = "dish,effort,minutes,leftover,leftover_slot,leftover_servings,leftover_from,slot,ingredient,servings\n";
+        let refused = |row: &str, column: &str| {
+            let err = parse(&format!("{head}a,low,10,,,,,carb,rice,1\n{row}\n")).unwrap_err().to_string();
+            assert!(err.contains("line 3") && err.contains(column), "{row}: {err}");
+        };
+        for servings in ["inf", "NaN", "-1", "0"] {
+            refused(&format!("b,low,10,,,,,carb,rice,{servings}"), "servings");
+        }
+        for minutes in ["0", "-5", "inf", "1.5"] {
+            refused(&format!("b,low,{minutes},,,,,carb,rice,1"), "minutes");
+        }
+        for leftover in ["inf", "NaN", "0", "-2"] {
+            refused(&format!("b,low,10,soup,sauce,{leftover},rice,carb,rice,1"), "leftover_servings");
+        }
     }
 
     #[test]

@@ -59,6 +59,9 @@ pub struct NewLot<'a> {
     pub trip: Option<&'a str>,
     /// The day to move a frozen lot to the Fridge, kept on the lot (`thaw_on`).
     pub thaw_on: Option<&'a str>,
+    /// US dollars paid for the whole quantity, split over its packs; the
+    /// catalogue price when absent.
+    pub price: Option<f64>,
 }
 
 /// Round to whole cents.
@@ -154,11 +157,17 @@ fn ensure_trip(store: &mut Store, id: &str, shop: &str, date: &str) -> Result<()
 /// Put a purchase in the kitchen and return its lots: a pack is a lot, so
 /// `qty` packs make one lot per whole pack and, for a fraction, a last
 /// partial lot. Each lot is recorded on its trip with its servings and the
-/// price paid for it (`BOUGHT`), and the trip's total grows by their sum.
+/// price paid for it (`BOUGHT`: `price` split over the packs by quantity,
+/// else the catalogue's), and the trip's total grows by their sum.
 pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
     let qty = lot.qty.unwrap_or(1.0);
     if !(qty > 0.0 && qty.is_finite()) {
         return Err(Error::invalid(format!("quantity must be above zero, got {qty}"), "Pass --qty with a positive number."));
+    }
+    if let Some(paid) = lot.price
+        && !(paid >= 0.0 && paid.is_finite())
+    {
+        return Err(Error::invalid(format!("price must be zero or more, got {paid}"), "Pass --price with what the whole quantity cost, like --price=3.50."));
     }
     let (trip, shop, date) = trip_for(store, &lot)?;
     let found = store.rows(
@@ -189,8 +198,17 @@ pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
         packs.push(qty - whole);
     }
     let mut ids = Vec::new();
-    for q in packs {
-        let price = cents(q * row["price"].as_f64().unwrap_or(0.0));
+    let last = packs.len() - 1;
+    let mut charged = 0.0;
+    for (n, q) in packs.into_iter().enumerate() {
+        // The price paid splits by quantity, the last pack taking the cents
+        // left so the packs add up to it.
+        let price = match lot.price {
+            Some(paid) if n == last => cents(paid - charged),
+            Some(paid) => cents(paid * q / qty),
+            None => cents(q * row["price"].as_f64().unwrap_or(0.0)),
+        };
+        charged += price;
         let servings = q * row["servings"].as_f64().unwrap_or(0.0);
         let id = next_lot_id(store)?;
         store.run(
