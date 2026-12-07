@@ -56,6 +56,11 @@ pub const WHY_THIS_SUGGESTION: Question = Question {
     file: "queries/5-why-this-suggestion.cypher",
     cypher: include_str!("../queries/5-why-this-suggestion.cypher"),
 };
+pub const SUBSTITUTE: Question = Question {
+    title: "Substitute",
+    file: "queries/6-substitute.cypher",
+    cypher: include_str!("../queries/6-substitute.cypher"),
+};
 
 /// Load the committed catalogue, pairings and dishes, built into the binary.
 pub fn load_committed(store: &mut Store) -> Result<()> {
@@ -116,6 +121,7 @@ pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
         ask(store, &FOLLOW_THE_DOLLAR, json!({}))?,
         cancel_a_meal(store, &today, &person.shop_days)?,
         why_this_suggestion(store, &today)?,
+        substitute(store, &today)?,
     ];
 
     Ok(json!({
@@ -279,6 +285,35 @@ fn why_this_suggestion(store: &mut Store, today: &str) -> Result<Json> {
     Ok(answer)
 }
 
+/// Question 6: what could take the place of one need of a planned meal. The
+/// need is the first one, in meal order (from `today`) and then by name,
+/// that the meal holds stock for and that some other lot in stock could
+/// replace.
+fn substitute(store: &mut Store, today: &str) -> Result<Json> {
+    let held = store.rows(
+        &format!(
+            "MATCH (m:Meal {{status: 'planned'}})-[r:PLANS_TO_USE]->(:Lot) WHERE m.date >= date($today)
+             WITH DISTINCT m, m.time AS time, r.need AS need
+             RETURN m.id AS meal, need ORDER BY m.date, {}, m.id, need",
+            plan::TIME_ORDER
+        ),
+        json!({"today": today}),
+    )?;
+    let mut first = None;
+    for h in &held {
+        let params = crate::swap::params(store, &text(h, "meal"), &text(h, "need"))?;
+        let answer = ask(store, &SUBSTITUTE, params)?;
+        if answer["rows"][0]["lot"].is_string() {
+            return Ok(answer);
+        }
+        first.get_or_insert(answer);
+    }
+    Ok(first.unwrap_or_else(|| {
+        json!({"question": SUBSTITUTE.title, "file": SUBSTITUTE.file, "cypher": SUBSTITUTE.cypher,
+               "rows": [], "message": "no planned meal holds any stock"})
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,8 +334,8 @@ mod tests {
         assert!(num(&cmp["seeds"][0]["trips"]["two_trips"]) > num(&cmp["seeds"][0]["trips"]["one_trip"]));
         assert!(demo["next_week"]["planned"]["meals"].as_i64().unwrap() > 0);
         let q = demo["questions"].as_array().unwrap();
-        assert_eq!(q.len(), 5);
-        for (answer, file) in q.iter().zip(["1-grocery-loop", "2-use-it-up", "3-follow-the-dollar", "4-cancel-a-meal", "5-why-this-suggestion"]) {
+        assert_eq!(q.len(), 6);
+        for (answer, file) in q.iter().zip(["1-grocery-loop", "2-use-it-up", "3-follow-the-dollar", "4-cancel-a-meal", "5-why-this-suggestion", "6-substitute"]) {
             assert!(answer["file"].as_str().unwrap().contains(file));
             assert!(answer["cypher"].as_str().unwrap().contains("MATCH"));
             assert!(!answer["rows"].as_array().unwrap().is_empty(), "{file} answered nothing");
@@ -360,6 +395,14 @@ mod tests {
         for r in why["rows"].as_array().unwrap().iter().filter(|r| !r["path"].is_null()) {
             assert_eq!(r["scores"].as_array().unwrap().len() + 1, r["path"].as_array().unwrap().len(), "a score per link: {r}");
         }
+
+        // 6. Candidates for one held need, best paired first, none the meal holds.
+        let sub = &q[5];
+        let sub_rows = sub["rows"].as_array().unwrap();
+        assert!(sub_rows[0]["lot"].is_string(), "a need some stock could replace: {sub}");
+        let held: Vec<&Json> = sub_rows[0]["replaces"].as_array().unwrap().iter().map(|r| &r["lot"]).collect();
+        assert!(sub_rows.iter().all(|r| !held.contains(&&r["lot"]) && num(&r["free_servings"]) >= num(&r["servings"])), "{sub}");
+        assert!(sub_rows.windows(2).all(|w| num(&w[0]["score"]) >= num(&w[1]["score"])), "{sub}");
 
         // The comparison: five seeds, and seed 42's working.
         let seeds = cmp["seeds"].as_array().unwrap();

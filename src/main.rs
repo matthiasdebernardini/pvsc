@@ -7,7 +7,7 @@ use agcli::{
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest};
+use pvsc::{Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest, swap};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -54,6 +54,7 @@ const DATED: &[&str] = &[
     "pvsc plan week",
     "pvsc shop pcsv",
     "pvsc shop weekend",
+    "pvsc swap",
     "pvsc bored",
     "pvsc likes",
 ];
@@ -687,6 +688,46 @@ fn plan_command() -> Command {
     )
 }
 
+fn swap_command() -> Command {
+    Command::new(
+        "swap",
+        "What in stock could take the place of one need of a planned meal, by the graph question in queries/6-substitute.cypher. <ingredient> names the need: a named ingredient of the dish, `any <slot>`, or a lot the meal holds (its id or its name). Candidates: lots of the need's slot in the kitchen and in date on the meal's day, within the dish's minutes, not left out by the diet nor disliked down their MADE_FROM chain, with servings enough once other planned meals' PLANS_TO_USE holds are taken off (free_servings); ranked by their strong PAIRS_WITH links to the dish's other ingredients (sum of scores, then count, each link a path), then due first; held_by_other says another meal holds part of the lot. When nothing fits: `buy`, the best-paired ingredient of the slot not in stock, at its cheapest at the profile's store. --use=<lot> swaps it in: kept as (Meal)-[:SWAP]->(Lot), so the reservations give the need that lot (rewritten in the same transaction) and `ate --meal` takes it; answers the swap, what the meal held before and after, and the PCSV list of the trip on --date (today when absent) before and after: lines dropped or added, dollars saved, stock freed",
+    )
+    .usage("pvsc swap <meal> <ingredient> [--use=<lot>] [--date=<YYYY-MM-DD>] [--db=<path>]")
+    .handler(|req| async move {
+        let meal = req.require_arg(0, "meal")?.to_string();
+        let need = req.require_arg(1, "ingredient")?.to_string();
+        let lot = req.flag("use").map(str::to_string);
+        let plan_action = || NextAction::new("pvsc plan", "List the planned meals and the lots each holds");
+        let Some(lot) = lot else {
+            let found = with_store(&req, Access::Read, req.flag("date"), |s, _| swap::candidates(s, &meal, &need))
+                .map_err(|e| e.next_action(Scope::of(&req).on(plan_action())))?;
+            let (top, buy, need) = (found.value["candidates"][0].clone(), found.value["buy"].clone(), found.value["need"].clone());
+            let mut out = found.output();
+            if top.is_object() {
+                out = out.next_action(
+                    NextAction::new("pvsc swap <meal> <ingredient> --use=<lot>", "Swap in the best-paired candidate")
+                        .with_param("meal", ActionParam::new().value(meal.as_str()))
+                        .with_param("ingredient", ActionParam::new().value(need))
+                        .with_param("lot", ActionParam::new().value(top["lot"].clone())),
+                );
+            } else if let Some(name) = buy["ingredient"].as_str() {
+                out = out.next_action(add_action(Some(name)));
+            }
+            return Ok(out.next_action(plan_action()).into());
+        };
+        let swapped = with_store(&req, Access::Write, req.flag("date"), |s, day| swap::swap(s, &meal, &need, &lot, day))
+            .map_err(|e| {
+                e.next_action(Scope::of(&req).on(
+                    NextAction::new("pvsc swap <meal> <ingredient>", "List the lots that could take its place")
+                        .with_param("meal", ActionParam::new().value(meal.as_str()))
+                        .with_param("ingredient", ActionParam::new().value(need.as_str())),
+                ))
+            })?;
+        Ok(swapped.output().next_action(plan_action()).next_action(shop_action()).into())
+    })
+}
+
 fn shop_action() -> NextAction {
     NextAction::new("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>]", "The PCSV shopping list to the next trip")
 }
@@ -1050,6 +1091,7 @@ fn cli() -> AgentCli {
         .command(dishes_command())
         .command(plan_command())
         .command(shop_command())
+        .command(swap_command())
         .command(log_command())
         .command(rate_command())
         .command(dislike_command())

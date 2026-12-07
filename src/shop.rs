@@ -14,6 +14,8 @@
 //! is kept in the graph as `(Meal)-[:PLANS_TO_USE {servings, slot, need}]->(Lot)`
 //! (`reserve`), rewritten after every command that changes stock or plans;
 //! there the meals of an earlier trip's window come before a later one's.
+//! A need `pvsc swap --use` swapped (`(Meal)-[:SWAP {need}]->(Lot)`) takes
+//! that lot only, first in its window, while the lot can serve the meal.
 //!
 //! What stock leaves uncovered is bought in whole packs at the trip's store:
 //! fewest lines, then lowest cost, then fewest packs. A named need buys its
@@ -110,6 +112,10 @@ pub(crate) struct Need {
     /// The trip the meal is shopped for, as the day of the trip after it:
     /// needs of an earlier trip's meals come first. Empty within one list.
     pub(crate) window: String,
+    /// The lot `pvsc swap --use` put in this need's place (`(Meal)-[:SWAP {need}]->(Lot)`):
+    /// while it is in stock and in date on the meal's day, the need takes
+    /// that lot only, and before the other needs of its window.
+    pub(crate) pin: Option<String>,
 }
 
 impl Need {
@@ -232,7 +238,8 @@ fn demand(store: &mut Store, from: Option<&str>, to: Option<&str>, w: &Weights) 
                     CASE WHEN x:Slot THEN null ELSE x.name END AS ingredient, r.servings AS servings,
                     CASE WHEN x:Slot THEN 0.0 WHEN x.name IN coalesce(d.leftover_from, []) THEN d.leftover_servings ELSE 0.0 END AS extra,
                     CASE WHEN x:Slot THEN false ELSE coalesce(x.animal IN $excluded, false) END AS off_diet,
-                    CASE WHEN $from IS NULL THEN 0 ELSE duration.inDays(date($from), m.date).days END AS days
+                    CASE WHEN $from IS NULL THEN 0 ELSE duration.inDays(date($from), m.date).days END AS days,
+                    head([(m)-[s:SWAP]->(p:Lot) WHERE s.need = CASE WHEN x:Slot THEN 'any ' + r.slot ELSE x.name END | p.id]) AS pin
              ORDER BY date, {TIME_ORDER}, meal, slot, ingredient"
         ),
         json!({"from": from, "to": to, "excluded": w.excluded}),
@@ -257,6 +264,7 @@ fn demand(store: &mut Store, from: Option<&str>, to: Option<&str>, w: &Weights) 
                 days: r["days"].as_i64().unwrap_or(0),
                 off_diet: r["off_diet"] == true,
                 window: String::new(),
+                pin: r["pin"].as_str().map(str::to_string),
             });
         }
     }
@@ -378,9 +386,22 @@ enum Node {
 /// what each need still lacks.
 fn allocate(meals: &[Row], needs: &[Need], lots: &[Lot]) -> (Vec<Json>, Vec<f64>) {
     let date = |k: usize| meals[needs[k].meal]["date"].as_str().unwrap_or_default();
-    let fit: Vec<Vec<usize>> = (0..needs.len()).map(|k| (0..lots.len()).filter(|&j| fits(&needs[k], date(k), &lots[j])).collect()).collect();
+    // A swapped need takes its pinned lot only, while that lot can serve the
+    // meal; else it takes what fits it as usual.
+    let pinned = |k: usize| -> Option<usize> {
+        let pin = needs[k].pin.as_ref()?;
+        let j = lots.iter().position(|l| l.id == *pin)?;
+        let l = &lots[j];
+        (l.slot == needs[k].slot && l.use_by.as_str() >= date(k) && l.since.as_str() <= date(k)).then_some(j)
+    };
+    let fit: Vec<Vec<usize>> = (0..needs.len())
+        .map(|k| match pinned(k) {
+            Some(j) => vec![j],
+            None => (0..lots.len()).filter(|&j| fits(&needs[k], date(k), &lots[j])).collect(),
+        })
+        .collect();
     let mut order: Vec<usize> = (0..needs.len()).collect();
-    order.sort_by_key(|&k| (needs[k].window.clone(), needs[k].ingredient.is_none(), k));
+    order.sort_by_key(|&k| (needs[k].window.clone(), pinned(k).is_none(), needs[k].ingredient.is_none(), k));
     let mut flow = vec![vec![0.0; lots.len()]; needs.len()];
     let mut left: Vec<f64> = lots.iter().map(|l| l.left).collect();
     let mut lacking: Vec<f64> = needs.iter().map(|n| n.servings).collect();
@@ -937,7 +958,25 @@ pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<
     let before = pcsv(store, date, shop, false)?;
     let cancelled = plan::cancel(store, meal)?;
     let after = pcsv_list(store, date, shop, false, false)?;
-    let (was, now) = (packs_by_line(&before), packs_by_line(&after));
+    let mut answer = list_change(&before, &after);
+    answer["meal"] = json!(cancelled);
+    answer["trip"] = after["trip"].clone();
+    Ok(answer)
+}
+
+/// The PCSV list of the trip on `date` (never the slot targets: with
+/// nothing planned it is empty), for `list_change` around a change to the
+/// plan.
+pub(crate) fn planned_list(store: &mut Store, date: &str, shop: Option<&str>) -> Result<Json> {
+    pcsv_list(store, date, shop, false, false)
+}
+
+/// What a change to the plan did to one trip's list: the lines that dropped
+/// off or shrank (`dropped`, dollars saved) and came on or grew (`added`),
+/// the dollars `saved` in all, the stock no planned meal in the list's
+/// window takes any more (`freed`), and both lists in short.
+pub(crate) fn list_change(before: &Json, after: &Json) -> Json {
+    let (was, now) = (packs_by_line(before), packs_by_line(after));
     // Lines whose packs went down (`dropped`, dollars saved) or up (`added`,
     // dollars added), each with its packs before and after the cancel.
     let changed = |fewer: bool| -> Vec<Json> {
@@ -973,8 +1012,8 @@ pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<
         }
         by_lot
     };
-    let after_taken = taken(&after);
-    let freed: Vec<Json> = taken(&before)
+    let after_taken = taken(after);
+    let freed: Vec<Json> = taken(before)
         .into_iter()
         .filter_map(|(lot, (servings, mut row))| {
             let free = servings - after_taken.get(&lot).map_or(0.0, |a| a.0);
@@ -984,16 +1023,14 @@ pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<
             })
         })
         .collect();
-    Ok(json!({
-        "meal": cancelled,
-        "trip": after["trip"],
+    json!({
         "dropped": changed(true),
         "added": changed(false),
         "saved": kitchen::cents(before["total"].as_f64().unwrap_or(0.0) - after["total"].as_f64().unwrap_or(0.0)),
         "freed": freed,
-        "before": summary(&before),
-        "after": summary(&after),
-    }))
+        "before": summary(before),
+        "after": summary(after),
+    })
 }
 
 /// The weekend's days, in order.

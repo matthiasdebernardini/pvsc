@@ -19,6 +19,7 @@ pub mod simulate;
 pub mod spending;
 pub mod store;
 pub mod suggest;
+pub mod swap;
 
 #[cfg(test)]
 mod testing;

@@ -86,15 +86,19 @@ struct DishNeed {
     /// `None`: any ingredient of the slot.
     ingredient: Option<String>,
     servings: f64,
+    /// The lot `pvsc swap --use` put in the need's place, if any.
+    pin: Option<String>,
 }
 
 impl DishNeed {
     /// Whether this lot (a `lot_facts` row) can fill the need: its slot, and
     /// for a named need a bought lot of that ingredient (a leftover that
-    /// provides it is cooked food, not the raw ingredient).
+    /// provides it is cooked food, not the raw ingredient), or the lot
+    /// swapped in for the need.
     fn fits(&self, r: &Row) -> bool {
         r["slot"].as_str() == Some(self.slot.as_str())
-            && self.ingredient.as_deref().is_none_or(|i| r["kind"] == "bought" && r["ingredient"].as_str() == Some(i))
+            && (self.ingredient.as_deref().is_none_or(|i| r["kind"] == "bought" && r["ingredient"].as_str() == Some(i))
+                || self.pin.as_ref().is_some_and(|p| r["lot"].as_str() == Some(p.as_str())))
     }
 
     fn json(&self) -> Json {
@@ -240,7 +244,9 @@ pub fn ate_planned(
         "MATCH (:Meal {id: $id})-[:OF_DISH]->(d:Dish)
          RETURN d.name AS dish, d.leftover AS name, d.leftover_slot AS slot, d.leftover_servings AS servings,
                 coalesce(d.leftover_from, []) AS from,
-                [(d)-[r:NEEDS]->(x) | {slot: r.slot, ingredient: CASE WHEN x:Slot THEN null ELSE x.name END, servings: r.servings}] AS needs",
+                [(d)-[r:NEEDS]->(x) | {slot: r.slot, ingredient: CASE WHEN x:Slot THEN null ELSE x.name END, servings: r.servings,
+                                       pin: head([(:Meal {id: $id})-[s:SWAP]->(p:Lot)
+                                                  WHERE s.need = CASE WHEN x:Slot THEN 'any ' + r.slot ELSE x.name END | p.id])}] AS needs",
         json!({"id": meal}),
     )?;
     let people = profile::weights(store)?.servings;
@@ -253,6 +259,7 @@ pub fn ate_planned(
             slot: n["slot"].as_str().unwrap_or_default().to_string(),
             ingredient: n["ingredient"].as_str().map(str::to_string),
             servings: n["servings"].as_f64().unwrap_or(0.0) * people,
+            pin: n["pin"].as_str().map(str::to_string),
         })
         .collect();
     needs.sort_by(|a, b| (&a.slot, &a.ingredient).cmp(&(&b.slot, &b.ingredient)));

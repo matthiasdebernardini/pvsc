@@ -130,6 +130,30 @@ fn read_commands_leave_the_store_byte_for_byte() {
 }
 
 #[test]
+fn swap_reads_read_only_and_its_next_action_moves_the_reservation() {
+    let dir = scratch("swap");
+    let db = simulated(&dir);
+    let flag = db_flag(&db);
+    let meal = ok(&dir, &["plan", "add", "rice bowl", "--date=2026-12-14", &flag])["meal"].as_str().unwrap().to_string();
+    let before = std::fs::read(&db).unwrap();
+    let (code, listed) = run_in(&dir, None, &["swap", &meal, "any protein", "--date=2026-12-14", &flag]);
+    assert_eq!(code, 0, "{listed}");
+    assert!(std::fs::read(&db).unwrap() == before, "listing the candidates changed the store");
+    let top = listed["result"]["candidates"][0]["lot"].as_str().expect("a candidate in stock").to_string();
+    let action = listed["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().contains("--use=")).unwrap();
+    let args = fill(action);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let swapped = ok(&dir, &args);
+    assert_eq!(swapped["swap"]["to"]["lot"], top.as_str());
+    let plan = ok(&dir, &["plan", "--from=2026-12-14", &flag]);
+    let item = plan["items"].as_array().unwrap().iter().find(|i| i["meal"] == meal.as_str()).unwrap();
+    assert!(item["reserved"].as_array().unwrap().iter().any(|r| r["need"] == "any protein" && r["lot"] == top.as_str()), "{item}");
+    let (code, refused) = run_in(&dir, None, &["swap", &meal, "lasagne", &flag]);
+    assert_eq!(code, 2, "{refused}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_failed_weekend_list_changes_nothing() {
     let dir = scratch("weekend");
     let db = dir.join("t.rl");

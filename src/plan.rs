@@ -353,6 +353,7 @@ impl Ranker {
                 days: 0,
                 off_diet: false,
                 window: String::new(),
+                pin: None,
             };
             let mut want = need.servings;
             for lot in &self.lots {
