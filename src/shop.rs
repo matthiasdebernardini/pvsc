@@ -95,21 +95,21 @@ fn num(row: &Row, key: &str) -> f64 {
 /// One need of one planned meal, servings for the whole household (and, for
 /// an ingredient the dish's own leftover is made from, the leftover's).
 #[derive(Debug, Clone)]
-struct Need {
-    meal: usize,
-    slot: String,
+pub(crate) struct Need {
+    pub(crate) meal: usize,
+    pub(crate) slot: String,
     /// `None`: any ingredient of the slot.
-    ingredient: Option<String>,
-    servings: f64,
+    pub(crate) ingredient: Option<String>,
+    pub(crate) servings: f64,
     /// The dish's minutes: an ingredient for a slot need must fit in them.
-    minutes: i64,
+    pub(crate) minutes: i64,
     /// Days from the trip to the meal.
-    days: i64,
+    pub(crate) days: i64,
     /// A named ingredient the diet leaves out: never taken nor bought.
-    off_diet: bool,
+    pub(crate) off_diet: bool,
     /// The trip the meal is shopped for, as the day of the trip after it:
     /// needs of an earlier trip's meals come first. Empty within one list.
-    window: String,
+    pub(crate) window: String,
 }
 
 impl Need {
@@ -121,24 +121,24 @@ impl Need {
 
 /// A lot in stock.
 #[derive(Debug, Clone)]
-struct Lot {
-    id: String,
+pub(crate) struct Lot {
+    pub(crate) id: String,
     /// `bought` or `leftover`.
-    kind: String,
-    name: String,
-    ingredient: String,
-    slot: String,
-    use_by: String,
+    pub(crate) kind: String,
+    pub(crate) name: String,
+    pub(crate) ingredient: String,
+    pub(crate) slot: String,
+    pub(crate) use_by: String,
     /// The day it came into the kitchen: bought or made.
-    since: String,
-    left: f64,
-    minutes: i64,
+    pub(crate) since: String,
+    pub(crate) left: f64,
+    pub(crate) minutes: i64,
     /// Fits the diet and the dislikes (down a leftover's `MADE_FROM` chain),
     /// so a slot need may take it.
-    allowed: bool,
+    pub(crate) allowed: bool,
     /// The last day the person is bored of its ingredient: a slot need of a
     /// meal on or before it does not take the lot.
-    bored_until: Option<String>,
+    pub(crate) bored_until: Option<String>,
 }
 
 /// A store's product for one ingredient.
@@ -265,7 +265,7 @@ fn demand(store: &mut Store, from: Option<&str>, to: Option<&str>, w: &Weights) 
 
 /// Every lot with servings left, due first first; with `on`, only those in
 /// the kitchen and in date on that day.
-fn stock(store: &mut Store, on: Option<&str>, w: &Weights) -> Result<Vec<Lot>> {
+pub(crate) fn stock(store: &mut Store, on: Option<&str>, w: &Weights) -> Result<Vec<Lot>> {
     let rows = store.rows(
         &format!(
             "MATCH (l:Lot), {LOT_INGREDIENT}
@@ -351,7 +351,7 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BT
 /// ingredient (never a leftover that provides it, nor one the diet leaves
 /// out); for a slot need one that fits the diet, the dislikes, the dish's
 /// minutes and is not something the person is bored of that day.
-fn fits(need: &Need, date: &str, lot: &Lot) -> bool {
+pub(crate) fn fits(need: &Need, date: &str, lot: &Lot) -> bool {
     if lot.slot != need.slot || lot.use_by.as_str() < date || lot.since.as_str() > date {
         return false;
     }
@@ -1076,8 +1076,10 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     let at = |m: &Row| json!({"date": m["date"], "time": m["time"]});
     let mut changes = Vec::new();
 
-    // The fun dish: where it is planned on a free day, else placed.
+    // The fun dish: where it is planned on a free day, else placed. A busy
+    // day it leaves gets an everyday dish in its time (`vacated`).
     let mut fun_meal = None;
+    let mut vacated: Vec<Row> = Vec::new();
     if let Some(f) = fun {
         let meals = meals_between(store, &first, &sunday)?;
         let planned: Vec<&Row> = meals.iter().filter(|m| m["dish"] == f && m["status"] == "planned").collect();
@@ -1106,6 +1108,7 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
             for m in &planned {
                 plan::cancel(store, &text(m, "meal"))?;
                 changes.push(json!({"change": "moved", "meal": m["meal"], "dish": f, "from": at(m), "why": "the fun dish was on a busy day"}));
+                vacated.push((*m).clone());
             }
             if let Some(m) = replaces {
                 plan::cancel(store, &text(m, "meal"))?;
@@ -1117,22 +1120,32 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
         }
     }
 
-    // Busy days: no high-effort meal; each becomes an everyday dish.
-    let low = plan::dishes_for(store, "low", w.max_minutes, &w.excluded)?;
+    // Busy days: no high-effort meal; each becomes the everyday dish the
+    // graph ranks best for its day, as `plan week` picks.
     let heavy: Vec<Row> = meals_between(store, &first, &sunday)?
         .into_iter()
         .filter(|m| home_planned(m) && m["effort"] == "high" && !is_free(m))
         .collect();
-    for (n, m) in heavy.iter().enumerate() {
+    for m in &heavy {
         plan::cancel(store, &text(m, "meal"))?;
-        let by = match low.get(n % low.len().max(1)) {
-            Some(dish) => {
-                let added = plan::add(store, dish, &text(m, "date"), m["time"].as_str())?;
-                json!({"meal": added["meal"], "dish": dish})
+    }
+    let mut ranker = plan::Ranker::load(store, &w)?;
+    let swaps = heavy.iter().map(|m| (m, "swapped", "a busy day gets an everyday dish"));
+    let fills = vacated.iter().map(|m| (m, "filled", "the fun dish left a busy day: an everyday dish takes its time"));
+    for (m, change, why) in swaps.chain(fills) {
+        let day = text(m, "date");
+        let week = plan::week_dishes(store, &day)?;
+        let by = match ranker.best("low", &day, &week) {
+            Some(pick) => {
+                ranker.take(&pick, &day);
+                let added = plan::add(store, &pick.dish, &day, m["time"].as_str())?;
+                let mut by = pick.to_json();
+                by["meal"] = added["meal"].clone();
+                by
             }
             None => Json::Null,
         };
-        changes.push(json!({"change": "swapped", "meal": m["meal"], "dish": m["dish"], "at": at(m), "by": by, "why": "a busy day gets an everyday dish"}));
+        changes.push(json!({"change": change, "meal": m["meal"], "dish": m["dish"], "at": at(m), "by": by, "why": why}));
     }
 
     let on = meals_between(store, &first, &sunday)?;
@@ -1214,8 +1227,8 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     answer["fun_only"] = json!(fun_only);
     answer["later_meals"] = json!(later_meals);
     answer["rules"]["weekend"] = json!({
-        "busy": "a busy weekend day keeps no high-effort meal: each becomes an everyday dish (least planned first)",
-        "fun": "the fun dish is planned on a free weekend day unless it already is: a free time first, dinner first, else in place of a planned home meal, high effort first",
+        "busy": "a busy weekend day keeps no high-effort meal: each becomes the everyday dish plan week would rank best for that day (stock due, ingredients shared with the week, pairings)",
+        "fun": "the fun dish is planned on a free weekend day unless it already is: a free time first, dinner first, else in place of a planned home meal, high effort first; a busy day it moves from gets an everyday dish in its time",
         "use_up": "lots in stock due before the next trip, with the planned meals that take them and the servings no meal takes",
         "overlap": "a line is overlap only when it feeds the fun dish and a planned meal after it; fun_only lines feed the fun dish alone",
     });
@@ -1704,8 +1717,12 @@ mod tests {
         let mut store = kitchen_with(&[]);
         plan::week(&mut store, SATURDAY, None).unwrap(); // high-effort dinners on Saturday and Sunday
         let before = plan::list(&mut store, Some(SATURDAY), Some("2026-12-13")).unwrap();
-        let high: Vec<String> = before.iter().filter(|m| m["effort"] == "high").map(|m| text(m, "dish")).collect();
+        let high: Vec<&Row> = before.iter().filter(|m| m["effort"] == "high").collect();
         assert_eq!(high.len(), 2);
+        // Ramen on the busy Saturday, in place of whatever the week planned.
+        assert_eq!(high[0]["date"], SATURDAY);
+        plan::cancel(&mut store, &text(high[0], "meal")).unwrap();
+        plan::add(&mut store, "ramen from scratch", SATURDAY, high[0]["time"].as_str()).unwrap();
         let list = weekend(&mut store, SATURDAY, Some("sat"), Some("ramen from scratch"), None, false).unwrap();
         let on = list["weekend"]["on"].as_array().unwrap();
         assert_eq!(on.len(), 4, "lunch and dinner on both days: {list}");
@@ -1715,7 +1732,8 @@ mod tests {
         assert_eq!(list["fun"]["time"], "dinner");
         assert_eq!(list["fun"]["dish"], "ramen from scratch");
         let kinds: Vec<String> = list["changes"].as_array().unwrap().iter().map(|c| text_of(&c["change"])).collect();
-        assert!(kinds.contains(&"planned".to_string()) && kinds.contains(&"swapped".to_string()), "{kinds:?}");
+        // Ramen moves off Saturday, and an everyday dish fills its time.
+        assert_eq!(kinds, ["moved", "replaced", "planned", "filled"]);
         assert_eq!(list["weekend"]["busy"], json!(["sat"]));
         // Rerunning changes nothing.
         let again = weekend(&mut store, SATURDAY, Some("sat"), Some("ramen from scratch"), None, false).unwrap();

@@ -192,17 +192,268 @@ fn week_meals(store: &mut Store, start: &str) -> Result<Vec<Row>> {
     )
 }
 
-/// The dishes of one effort the profile allows (diet, dislikes, and for low
-/// effort the profile's minutes), least planned first, then least recent.
-pub fn dishes_for(store: &mut Store, effort: &str, max: i64, excluded: &[String]) -> Result<Vec<String>> {
+/// Each need a dish shares with the week's other dishes (an ingredient
+/// another names, or an any-slot need another's named ingredient of that slot
+/// fills) counts as much as this share of a serving due today: its packs
+/// carry over and the list has fewer lines.
+pub const SHARE_WEIGHT: f64 = 0.2;
+
+const EPS: f64 = 1e-9;
+
+/// Days since 0000-03-01 of a `YYYY-MM-DD` date, so two dates subtract.
+fn day_number(date: &str) -> i64 {
+    let mut parts = date.splitn(3, '-').map(|x| x.parse::<i64>().unwrap_or(1));
+    let (y, m, d) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1), parts.next().unwrap_or(1));
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy
+}
+
+/// A dish as the planner sees it.
+#[derive(Debug, Clone)]
+struct Candidate {
+    dish: String,
+    effort: String,
+    /// The profile allows it: diet, dislikes, and for low effort the minutes.
+    allowed: bool,
+    minutes: i64,
+    /// Meals of it planned or eaten, and the last one's date ("" for never).
+    times: i64,
+    last: String,
+    /// (slot, ingredient or `None` for any of the slot, servings per person),
+    /// named needs first.
+    needs: Vec<(String, Option<String>, f64)>,
+    /// Strong `PAIRS_WITH` links of its named ingredients: (its ingredient,
+    /// the other, score).
+    links: Vec<(String, String, f64)>,
+}
+
+/// Why a dish was ranked where it was for one meal.
+#[derive(Debug, Clone, Default)]
+pub struct Pick {
+    pub dish: String,
+    pub score: f64,
+    /// Lots it would use that day: (lot, servings, urgency).
+    pub uses: Vec<(String, f64, f64)>,
+    pub stock: f64,
+    /// Named ingredients it shares with the week's other dishes.
+    pub shares: Vec<String>,
+    /// Lots due soon it pairs with: (lot, its ingredient, the dish's ingredient, score).
+    pub pairs: Vec<(String, String, String, f64)>,
+    pub pairing: f64,
+}
+
+impl Pick {
+    pub fn to_json(&self) -> Json {
+        json!({
+            "dish": self.dish,
+            "score": (self.score * 1000.0).round() / 1000.0,
+            "stock": (self.stock * 1000.0).round() / 1000.0,
+            "uses": self.uses.iter().map(|(l, s, u)| json!({"lot": l, "servings": s, "urgency": (u * 1000.0).round() / 1000.0})).collect::<Vec<_>>(),
+            "shares": self.shares,
+            "pairing": (self.pairing * 1000.0).round() / 1000.0,
+            "pairs": self.pairs.iter().map(|(l, i, d, s)| json!({"lot": l, "ingredient": i, "with": d, "score": s})).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// Ranks dishes for a meal from the graph: the stock each would use on the
+/// meal's day (each need's lots, in date and in the kitchen that day,
+/// allowed by diet, dislikes and bored-of, reached by ingredient for a named
+/// need or by slot for an any-slot need, weighted by urgency 1 / (1 + days to
+/// the use-by)), the needs it shares with the week's other dishes (times
+/// `SHARE_WEIGHT`), and its strong `PAIRS_WITH` links to the
+/// lots due within `kitchen::SOON_DAYS`; then fewer times planned, an older
+/// last time, and the name. Stock a pick would use is held for later meals.
+pub struct Ranker {
+    dishes: Vec<Candidate>,
+    lots: Vec<crate::shop::Lot>,
+    /// Servings of each lot no planned meal holds yet.
+    free: std::collections::BTreeMap<String, f64>,
+    people: f64,
+}
+
+impl Ranker {
+    pub fn load(store: &mut Store, w: &profile::Weights) -> Result<Ranker> {
+        let rows = store.rows(
+            "MATCH (d:Dish)
+             OPTIONAL MATCH (m:Meal)-[:OF_DISH]->(d) WHERE m.status <> 'cancelled'
+             WITH d, count(m) AS times, max(m.date) AS last
+             RETURN d.name AS dish, d.effort AS effort, d.minutes AS minutes, times, toString(last) AS last,
+                    (d.effort = 'high' OR d.minutes <= $max)
+                    AND NOT EXISTS { MATCH (d)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN $excluded }
+                    AND NOT EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(:Ingredient)<-[:NEEDS]-(d) } AS allowed,
+                    [(d)-[r:NEEDS]->(x) | {slot: r.slot, ingredient: CASE WHEN x:Slot THEN null ELSE x.name END, servings: r.servings}] AS needs,
+                    [(d)-[:NEEDS]->(i:Ingredient)-[r:PAIRS_WITH]-(o:Ingredient) | {from: i.name, other: o.name, score: r.score}] AS links
+             ORDER BY dish",
+            json!({"max": w.max_minutes, "excluded": w.excluded, "person": PERSON}),
+        )?;
+        let text = |v: &Json| v.as_str().unwrap_or_default().to_string();
+        let dishes = rows
+            .iter()
+            .map(|r| {
+                let mut needs: Vec<(String, Option<String>, f64)> = r["needs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|n| (text(&n["slot"]), n["ingredient"].as_str().map(str::to_string), n["servings"].as_f64().unwrap_or(0.0)))
+                    .collect();
+                needs.sort_by(|a, b| (a.1.is_none(), &a.0, &a.1).cmp(&(b.1.is_none(), &b.0, &b.1)));
+                let links = r["links"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|l| (text(&l["from"]), text(&l["other"]), l["score"].as_f64().unwrap_or(0.0)))
+                    .collect();
+                Candidate {
+                    dish: text(&r["dish"]),
+                    effort: text(&r["effort"]),
+                    allowed: r["allowed"] == true,
+                    minutes: r["minutes"].as_i64().unwrap_or(0),
+                    times: r["times"].as_i64().unwrap_or(0),
+                    last: text(&r["last"]),
+                    needs,
+                    links,
+                }
+            })
+            .collect();
+        let lots = crate::shop::stock(store, None, w)?;
+        let held = store.rows(
+            "MATCH (:Meal {status: 'planned'})-[r:PLANS_TO_USE]->(l:Lot) RETURN l.id AS lot, sum(r.servings) AS held",
+            Json::Null,
+        )?;
+        let mut free: std::collections::BTreeMap<String, f64> = lots.iter().map(|l| (l.id.clone(), l.left)).collect();
+        for h in held {
+            if let Some(f) = free.get_mut(h["lot"].as_str().unwrap_or_default()) {
+                *f -= h["held"].as_f64().unwrap_or(0.0);
+            }
+        }
+        Ok(Ranker { dishes, lots, free, people: w.servings })
+    }
+
+    /// Whether any dish of this effort is allowed.
+    pub fn has(&self, effort: &str) -> bool {
+        self.dishes.iter().any(|c| c.allowed && c.effort == effort)
+    }
+
+    fn score(&self, c: &Candidate, date: &str, week: &[String]) -> Pick {
+        let today = day_number(date);
+        let urgency = |l: &crate::shop::Lot| 1.0 / (1.0 + (day_number(&l.use_by) - today).max(0) as f64);
+        let mut pick = Pick { dish: c.dish.clone(), ..Default::default() };
+        let mut used: std::collections::BTreeMap<&str, f64> = std::collections::BTreeMap::new();
+        for (slot, ingredient, per) in &c.needs {
+            let need = crate::shop::Need {
+                meal: 0,
+                slot: slot.clone(),
+                ingredient: ingredient.clone(),
+                servings: per * self.people,
+                minutes: c.minutes,
+                days: 0,
+                off_diet: false,
+                window: String::new(),
+            };
+            let mut want = need.servings;
+            for lot in &self.lots {
+                if want <= EPS {
+                    break;
+                }
+                let avail = self.free.get(&lot.id).copied().unwrap_or(0.0) - used.get(lot.id.as_str()).copied().unwrap_or(0.0);
+                if avail <= EPS || !crate::shop::fits(&need, date, lot) {
+                    continue;
+                }
+                let take = avail.min(want);
+                want -= take;
+                *used.entry(&lot.id).or_default() += take;
+                pick.stock += take / need.servings * urgency(lot);
+                pick.uses.push((lot.id.clone(), take, urgency(lot)));
+            }
+        }
+        // Shared: a named ingredient another dish of the week names, and an
+        // any-slot need another dish's named ingredient of that slot can fill
+        // (an any-sauce need takes the week's salsa).
+        let mut week_named: Vec<(&String, &String)> = self
+            .dishes
+            .iter()
+            .filter(|d| week.contains(&d.dish))
+            .flat_map(|d| d.needs.iter().filter_map(|(slot, name, _)| name.as_ref().map(|n| (slot, n))))
+            .collect();
+        week_named.sort();
+        for (slot, name, _) in &c.needs {
+            let shared = match name {
+                Some(n) => week_named.iter().any(|(_, w)| *w == n).then(|| n.clone()),
+                None => week_named.iter().find(|(s, _)| *s == slot).map(|(_, w)| format!("any {slot}: {w}")),
+            };
+            if let Some(s) = shared
+                && !pick.shares.contains(&s)
+            {
+                pick.shares.push(s);
+            }
+        }
+        // Lots due soon, in the kitchen that day and free, that the diet allows.
+        for lot in &self.lots {
+            let days = day_number(&lot.use_by) - today;
+            let in_kitchen = lot.since.as_str() <= date && days >= 0;
+            let free = self.free.get(&lot.id).copied().unwrap_or(0.0) > EPS;
+            if !(in_kitchen && free && lot.allowed && days <= crate::kitchen::SOON_DAYS) {
+                continue;
+            }
+            // The strongest link from any of the dish's named ingredients.
+            let best = c.links.iter().filter(|(_, o, _)| *o == lot.ingredient).max_by(|a, b| a.2.total_cmp(&b.2).then(b.0.cmp(&a.0)));
+            if let Some((with, _, score)) = best {
+                pick.pairing += score;
+                pick.pairs.push((lot.id.clone(), lot.ingredient.clone(), with.clone(), *score));
+            }
+        }
+        pick.score = pick.stock + SHARE_WEIGHT * pick.shares.len() as f64 + pick.pairing;
+        pick
+    }
+
+    /// The best allowed dish of `effort` for a meal on `date`, with
+    /// `week` the dishes already planned that week: none of them again
+    /// while another dish fits. `None` when no dish of the effort is allowed.
+    pub fn best(&self, effort: &str, date: &str, week: &[String]) -> Option<Pick> {
+        let allowed: Vec<&Candidate> = self.dishes.iter().filter(|c| c.allowed && c.effort == effort).collect();
+        let fresh: Vec<&Candidate> = allowed.iter().copied().filter(|c| !week.contains(&c.dish)).collect();
+        let pool = if fresh.is_empty() { allowed } else { fresh };
+        pool.into_iter()
+            .map(|c| (self.score(c, date, week), c))
+            .min_by(|(a, x), (b, y)| {
+                // Scores compare at a millionth, so float noise never decides.
+                let round = |s: f64| (s * 1e6).round() as i64;
+                round(b.score)
+                    .cmp(&round(a.score))
+                    .then(x.times.cmp(&y.times))
+                    .then(x.last.cmp(&y.last))
+                    .then(x.dish.cmp(&y.dish))
+            })
+            .map(|(p, _)| p)
+    }
+
+    /// Plan `pick` on `date`: the stock it uses is held, and it counts as
+    /// planned once more, on that date.
+    pub fn take(&mut self, pick: &Pick, date: &str) {
+        for (lot, servings, _) in &pick.uses {
+            if let Some(f) = self.free.get_mut(lot) {
+                *f -= servings;
+            }
+        }
+        if let Some(c) = self.dishes.iter_mut().find(|c| c.dish == pick.dish) {
+            c.times += 1;
+            if c.last.as_str() < date {
+                c.last = date.to_string();
+            }
+        }
+    }
+}
+
+/// The dishes of the week holding `date` that are not cancelled.
+pub fn week_dishes(store: &mut Store, date: &str) -> Result<Vec<String>> {
     let rows = store.rows(
-        "MATCH (d:Dish {effort: $effort}) WHERE ($effort = 'high' OR d.minutes <= $max)
-           AND NOT EXISTS { MATCH (d)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN $excluded }
-           AND NOT EXISTS { MATCH (:Person {name: $person})-[:DISLIKES]->(:Ingredient)<-[:NEEDS]-(d) }
-         OPTIONAL MATCH (m:Meal)-[:OF_DISH]->(d) WHERE m.status <> 'cancelled'
-         WITH d, count(m) AS times, max(m.date) AS last
-         RETURN d.name AS dish ORDER BY times, last, dish",
-        json!({"effort": effort, "max": max, "excluded": excluded, "person": PERSON}),
+        "MATCH (:Week {start: date.truncate('week', date($date))})-[:HAS]->(m:Meal)-[:OF_DISH]->(d:Dish)
+         WHERE m.status <> 'cancelled' RETURN DISTINCT d.name AS dish ORDER BY dish",
+        json!({"date": date}),
     )?;
     Ok(rows.into_iter().filter_map(|r| r["dish"].as_str().map(str::to_string)).collect())
 }
@@ -278,38 +529,42 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
     let taken_by = |list: &[Free], f: &Free| list.iter().any(|o| o.date == f.date && o.time == f.time);
 
     // High effort: days with time to cook, the weekend first, dinner before lunch.
-    let high_dishes = dishes_for(store, "high", w.max_minutes, &w.excluded)?;
+    let mut ranker = Ranker::load(store, &w)?;
     let mut order: Vec<Free> = free.iter().filter(|f| !f.busy && !taken_by(&outs, f)).cloned().collect();
     order.sort_by_key(|f| (!matches!(DAYS[f.day], "sat" | "sun"), std::cmp::Reverse(rank(f.time)), f.day));
-    let want_high = if high_dishes.is_empty() { 0 } else { high_target.saturating_sub(have_high) };
+    let want_high = if ranker.has("high") { high_target.saturating_sub(have_high) } else { 0 };
     let highs: Vec<Free> = order.into_iter().take(want_high).collect();
 
     let lows: Vec<Free> = free.iter().filter(|f| !taken_by(&outs, f) && !taken_by(&highs, f)).cloned().collect();
-    let low_dishes = dishes_for(store, "low", w.max_minutes, &w.excluded)?;
-    if !lows.is_empty() && low_dishes.is_empty() {
+    if !lows.is_empty() && !ranker.has("low") {
         return Err(Error::invalid(
             "no everyday dish fits the profile's diet, dislikes and minutes",
             "Raise --cook-minutes or change --diet with `pvsc profile set`, or add dishes to data/dishes.csv.",
         ));
     }
 
-    let mut new: Vec<(Free, Option<String>)> = Vec::new();
+    // Each free time in date order takes the dish the graph ranks best.
+    let mut new: Vec<(Free, Option<&str>)> = Vec::new();
     new.extend(outs.into_iter().map(|f| (f, None)));
-    let mut by_date = |list: Vec<Free>, dishes: &[String]| {
-        let mut list = list;
-        list.sort_by_key(|f| (f.day, rank(f.time)));
-        for (n, f) in list.into_iter().enumerate() {
-            new.push((f, Some(dishes[n % dishes.len()].clone())));
-        }
-    };
-    by_date(highs, &high_dishes);
-    by_date(lows, &low_dishes);
+    new.extend(highs.into_iter().map(|f| (f, Some("high"))));
+    new.extend(lows.into_iter().map(|f| (f, Some("low"))));
     new.sort_by_key(|(f, _)| (f.day, rank(f.time)));
+    let mut in_week: Vec<String> = existing.iter().filter_map(|m| m["dish"].as_str().map(str::to_string)).collect();
 
     let (_, mut seq) = next_meal(store)?;
     let mut rows = Vec::new();
-    for (f, dish) in &new {
-        rows.push(json!({"id": format!("meal-{seq}"), "seq": seq, "date": f.date, "time": f.time, "dish": dish}));
+    let mut why = Vec::new();
+    for (f, effort) in &new {
+        let id = format!("meal-{seq}");
+        let pick = effort.and_then(|e| ranker.best(e, &f.date, &in_week));
+        if let Some(p) = &pick {
+            ranker.take(p, &f.date);
+            in_week.push(p.dish.clone());
+            let mut reason = p.to_json();
+            reason["meal"] = json!(id);
+            why.push(reason);
+        }
+        rows.push(json!({"id": id, "seq": seq, "date": f.date, "time": f.time, "dish": pick.map(|p| p.dish)}));
         seq += 1;
     }
     store.run(
@@ -342,6 +597,13 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
         "target": {"meals": total, "out": out_target, "home": home, "low": low_target, "high": high_target, "low_share": LOW_SHARE},
         "planned": {"meals": meals.len(), "out": out, "home": meals.len() - out, "low": meals.len() - out - high, "high": high},
         "added": rows.iter().map(|r| r["id"].clone()).collect::<Vec<_>>(),
+        "why": why,
+        "rules": {
+            "pick": format!(
+                "each free time, in date order, takes the dish with the best graph score: the stock it would use that day (each serving weighted by 1 / (1 + days to its use-by)), plus {SHARE_WEIGHT} for each need it shares with the week's other dishes (an ingredient another names, or an any-slot need another's named ingredient of that slot fills), plus its strong pairing links to the lots due within {} days; then fewer times planned, an older last time, the name. No dish twice in a week while another fits",
+                crate::kitchen::SOON_DAYS
+            ),
+        },
         "meals": meals,
     }))
 }
@@ -441,11 +703,10 @@ mod tests {
         assert!(high.iter().all(|m| m["date"] != "2026-12-12"), "nothing high effort on a busy day");
         assert_eq!(high.iter().filter(|m| m["date"] == "2026-12-13").count(), 3, "Sunday first: {high:?}");
 
-        // No weekend dish is vegetarian, so a vegetarian week is all low effort.
         let mut store = kitchen_with(&[]);
         profile::set(&mut store, &profile::Answers { diet: Some("vegetarian"), ..Default::default() }).unwrap();
         let w = week(&mut store, MONDAY, None).unwrap();
-        assert_eq!(w["planned"], json!({"meals": 14, "out": 1, "home": 13, "low": 13, "high": 0}));
+        assert_eq!(w["planned"], json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2}));
         let meat = store
             .scalar(
                 "MATCH (:Week)-[:HAS]->(:Meal)-[:OF_DISH]->(:Dish)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN ['meat', 'fish'] RETURN count(i)",
@@ -466,6 +727,78 @@ mod tests {
         let out = of(&w, |m| m["out"] == true);
         assert_eq!(out[0]["date"], "2026-12-08", "the meal out goes on the busy day");
         assert_eq!(week(&mut store, MONDAY, Some("lazy")).unwrap_err().code(), "INVALID_INPUT");
+    }
+
+    #[test]
+    fn a_vegetarian_or_vegan_week_plans_its_high_effort_meals() {
+        for (diet, high) in [("vegetarian", 2), ("vegan", 1)] {
+            let mut store = kitchen_with(&[]);
+            profile::set(&mut store, &profile::Answers { diet: Some(diet), ..Default::default() }).unwrap();
+            let w = week(&mut store, MONDAY, None).unwrap();
+            assert_eq!(w["planned"]["high"], json!(2), "{diet}: {w:#}");
+            let dishes: std::collections::BTreeSet<&str> =
+                of(&w, |m| m["effort"] == "high").iter().map(|m| m["dish"].as_str().unwrap()).collect();
+            assert_eq!(dishes.len(), high, "{diet}: {dishes:?}, a dish twice only when no other fits");
+            let excluded = profile::weights(&mut store).unwrap().excluded;
+            let off = store
+                .scalar(
+                    "MATCH (:Week)-[:HAS]->(:Meal)-[:OF_DISH]->(:Dish)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN $excluded RETURN count(i)",
+                    json!({"excluded": excluded}),
+                )
+                .unwrap();
+            assert_eq!(off, json!(0), "{diet}");
+        }
+    }
+
+    #[test]
+    fn stock_due_tomorrow_picks_the_first_everyday_meal() {
+        // Chicken bought Sunday keeps 2 days: due Tuesday, the day after the
+        // week's first meal; the tortillas are made due then too.
+        let mut store = kitchen_with(&[("chicken thighs", "2026-12-06"), ("flour tortillas", "2026-12-06"), ("rice", "2026-12-06")]);
+        store.run("MATCH (l:Lot {id: 'lot-2'}) SET l.use_by = date('2026-12-08')", Json::Null).unwrap();
+        let w = week(&mut store, MONDAY, None).unwrap();
+        let first = &w["meals"][0];
+        assert_eq!((first["date"].as_str(), first["time"].as_str()), (Some(MONDAY), Some("lunch")));
+        let dish = first["dish"].as_str().unwrap();
+        let needs = crate::dishes::get(&mut store, dish).unwrap()["needs"].clone();
+        let needs = needs.as_array().unwrap();
+        let takes_chicken = needs.iter().any(|n| n["slot"] == "protein" && (n["ingredient"].is_null() || n["ingredient"] == "chicken thighs"));
+        let takes_tortillas = needs.iter().any(|n| n["ingredient"] == "flour tortillas");
+        assert!(takes_chicken && takes_tortillas, "{dish}: {needs:?}");
+        let why = &w["why"][0];
+        assert_eq!(why["dish"], dish);
+        let used: Vec<&str> = why["uses"].as_array().unwrap().iter().map(|u| u["lot"].as_str().unwrap()).collect();
+        assert!(used.contains(&"lot-1") && used.contains(&"lot-2"), "{why}");
+        // The chicken is held: no later meal counts it again.
+        let later: Vec<&Json> = w["why"].as_array().unwrap()[1..].iter().filter(|p| p["uses"].as_array().unwrap().iter().any(|u| u["lot"] == "lot-1")).collect();
+        let held: f64 = later.iter().flat_map(|p| p["uses"].as_array().unwrap()).filter(|u| u["lot"] == "lot-1").map(|u| u["servings"].as_f64().unwrap()).sum();
+        assert!(held <= 2.0 + 1e-9, "three servings of chicken, one taken by the first meal: {later:?}");
+    }
+
+    #[test]
+    fn two_runs_give_the_same_plan() {
+        let plan_of = || {
+            let mut store = kitchen_with(&[("chicken thighs", "2026-12-06"), ("broccoli", "2026-12-05"), ("rice", "2026-12-01"), ("salsa", "2026-12-01")]);
+            let w = week(&mut store, MONDAY, None).unwrap();
+            w["meals"].as_array().unwrap().iter().map(|m| (m["date"].clone(), m["time"].clone(), m["dish"].clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(plan_of(), plan_of());
+    }
+
+    #[test]
+    fn a_default_week_shares_sauces() {
+        // Rotating dishes by name planned 7 distinct named sauces (salsa,
+        // greek yogurt, coconut milk, marinara, soy sauce, gochujang, white
+        // miso) for one person's week; sharing needs plans 4.
+        let mut store = kitchen_with(&[]);
+        week(&mut store, MONDAY, None).unwrap();
+        let sauces = store
+            .scalar(
+                "MATCH (:Week)-[:HAS]->(m:Meal)-[:OF_DISH]->(:Dish)-[:NEEDS]->(i:Ingredient {slot: 'sauce'}) RETURN count(DISTINCT i.name)",
+                Json::Null,
+            )
+            .unwrap();
+        assert_eq!(sauces, json!(4));
     }
 
     #[test]

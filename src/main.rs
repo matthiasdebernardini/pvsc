@@ -669,7 +669,7 @@ fn plan_command() -> Command {
     .subcommand(
         Command::new(
             "week",
-            "Fill the empty meal times of the week (Monday to Sunday) holding --date (today when absent) from the profile: meals a day (1 dinner, 2 lunch and dinner, 3 all), busy days, diet and dislikes. --mode sets the week's mode, else it keeps its own (home when new). home: one meal out, about 80% of home meals low effort (rounded up), the rest high effort on days with time to cook, the weekend first; economical: the same with no meal out; premium: as home, shopping premium; out: every meal out. Meals already in the week count toward the split, so a rerun adds nothing; dishes rotate, least planned first.",
+            "Fill the empty meal times of the week (Monday to Sunday) holding --date (today when absent) from the profile: meals a day (1 dinner, 2 lunch and dinner, 3 all), busy days, diet and dislikes. --mode sets the week's mode, else it keeps its own (home when new). home: one meal out, about 80% of home meals low effort (rounded up), the rest high effort on days with time to cook, the weekend first; economical: the same with no meal out; premium: as home, shopping premium; out: every meal out. Meals already in the week count toward the split, so a rerun adds nothing. Each free time, in date order, takes the dish the graph ranks best: the stock it would use that day, due first; the named ingredients it shares with the week's other dishes; its pairing links to lots due soon; then least planned. No dish twice in a week while another fits; `why` gives each pick's reasons.",
         )
         .usage("pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>] [--db=<path>]")
         .handler(|req| async move {

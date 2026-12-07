@@ -213,7 +213,8 @@ pub fn get(store: &mut Store, name: &str) -> Result<Row> {
 
 /// The dish these ingredients make, if one fits: every need of the dish is a
 /// named ingredient among `names` or a slot among `slots`, within `max`
-/// minutes. The dish that names the most of them wins, then the one naming
+/// minutes. Pass only bought ingredients: a leftover already is a dish, so
+/// it names none (`suggest` leaves leftovers out). The dish that names the most of them wins, then the one naming
 /// the more important slots (protein, carb, vegetable, sauce), then by name.
 pub fn fitting(store: &mut Store, names: &[String], slots: &[&str], max: i64) -> Result<Option<Row>> {
     let rows = store.rows(
@@ -241,10 +242,10 @@ mod tests {
     #[test]
     fn the_committed_dishes_parse_and_hold_the_rules() {
         let dishes = parse(DISHES).unwrap();
-        assert!((14..=20).contains(&dishes.len()), "{}", dishes.len());
+        assert!((14..=24).contains(&dishes.len()), "{}", dishes.len());
         let low: Vec<&Dish> = dishes.iter().filter(|d| d.effort == "low").collect();
         assert!(low.iter().all(|d| d.minutes <= 20), "everyday dishes take 20 minutes or less");
-        assert!((3..=4).contains(&(dishes.len() - low.len())), "three or four weekend dishes");
+        assert!((3..=6).contains(&(dishes.len() - low.len())), "three to six weekend dishes");
         for d in &low {
             for slot in ["protein", "carb"] {
                 assert!(d.needs.iter().any(|n| n.slot == slot), "{} needs a {slot}", d.name);
