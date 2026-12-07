@@ -14,7 +14,7 @@ The idea comes from Ethan Chlebowski's video ["Why Grocery Shopping is bleeding 
 - **Plans and dishes.** A small set of dishes (`data/dishes.csv`) and planned meals on dates. `plan week` fills a week stock first: each free meal time, in date order, takes the dish that scores best on the stock it would use that day (each serving weighted by how soon its lot is due), plus the needs it shares with the week's other dishes and its strong pairing links to lots due soon, and says why. Each planned dish holds the lots it will use (`PLANS_TO_USE`), one allocation over every planned meal, rewritten after every command that changes stock or plans. `plan cancel --show-list` shows the trip's list before and after, what dropped off or came on, the dollars saved, and the lots no planned meal takes any more (`freed`).
 - **Swaps.** `pvsc swap <meal> <ingredient>` ranks the lots in stock that could take the place of one need of a planned meal, by their strong pairing links to the rest of the dish (graph question 6 below); `--use=<lot>` swaps one in, keeps the swap in the graph (`SWAP`) so every later allocation honours it, and shows what it does to the trip's list.
 - **Learning.** Ratings, dislikes and "bored of" move the suggestions, a little at a time.
-- **A simulator.** It starts from an empty kitchen and runs the clock day by day: plan, shop, cook, keep leftovers, bin what spoiled, rate.
+- **A simulator.** It starts from an empty kitchen and runs the clock day by day: plan, shop, cook, keep leftovers, bin what spoiled, rate. The seed decides which planned meals are skipped for a meal out and which days are too busy for a long dish.
 
 Run `cargo run --release --` with no command to see every command and its flags.
 
@@ -32,9 +32,22 @@ From the repository root it:
 2. loads the catalogue (`data/catalog.csv`), the saved pairing scores (`data/pairings.csv`) and the dishes,
 3. simulates four weeks from Monday 2026-12-07 with seed 42 and two trips a week, one week in each mode (economical, home, every meal out, premium),
 4. simulates the same weeks with one trip a week, in memory, and compares the binned dollars; then does both again, in memory, for seeds 1, 7, 13 and 99,
-5. plans the next week, then asks the six graph questions below on Monday 2027-01-04 and answers each with its Cypher beside it.
+5. plans the next week, then asks the seven graph questions below on Monday 2027-01-04 and answers each with its Cypher beside it, one purchase start to finish first.
 
-It takes about 5 seconds (4.8 to 5.1 s for a release build on an Apple-silicon Mac). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 186 bytes of Relate's own bookkeeping.
+It takes about 5 seconds (4.9 to 5.4 s for a release build on an Apple-silicon Mac). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 189 bytes of Relate's own bookkeeping.
+
+### Start here: one purchase, start to finish
+
+```bash
+relate query --database data/pvsc.rl --read-only --param 'lot="lot-7"' < queries/7-one-purchase.cypher
+jq '.questions[0]' docs/demo-output.json   # the same trace, with the cancel beside it
+```
+
+One row, whose `steps` read as a story. On the committed store, `lot-7` is 20 servings of rice bought at Kroger on 2026-12-08 for $2.19. Thirteen meals ate it directly. On 2026-12-13 the braised pork belly dinner left "braised pork", made from the pork belly and $0.22 of the rice. On 2026-12-16 a noodle stir fry lunch ate one serving of that and kept the rest as "noodle stir fry leftovers" (a leftover of a leftover, $0.11 of the rice), which a couscous plate ate that dinner. Fifteen meals ate $1.65 of the rice, nothing was binned, and 5 servings ($0.55) are still in the pantry. Five planned meals from 2027-01-04 to 01-09 hold all five servings through `PLANS_TO_USE`. `adds_up` checks that eaten + binned + in stock = $2.19 before rounding; it holds for all 48 purchases in the store, and a test checks it.
+
+The demo then cancels one of those meals inside a Relate transaction and rolls it back: the fried rice on 2027-01-08 (`meal-121`), on the list of the 2027-01-05 trip. Its holds free one serving each of rice ($0.11), eggs ($0.92) and soy sauce ($0.08), each with the planned meals that could take it (question 4's Cypher). Once the allocation is rewritten, the pesto pasta on 01-05 takes the eggs for its any-protein need and the braised pork belly on 01-09 takes the rice. Because the pesto pasta now has eggs, one of two packs of black beans leaves the list, which saves $0.89 ($10.05 to $9.16). The committed store still has the meal planned.
+
+How the demo picks the purchase: the bought lot with the lowest id number that has a leftover of a leftover down its `MADE_FROM` chain and that a planned meal on or after the demo's day still holds. Earlier runs had none: their leftover-of-leftover chains all came from food that keeps a few days (black beans, marinara, pork belly), which was used up long before the next week was planned. So one dish rule changed instead of the store: a braised pork belly batch now keeps its leftover from the pork belly and the rice (`data/dishes.csv`), as a portion of braised pork over rice would. The simulator's existing rules then made the chain.
 
 `docs/demo-output.json` is the answer of the committed run. A few ways into it with `jq`:
 
@@ -43,7 +56,8 @@ jq '.comparison.seeds[] | {seed, binned}' docs/demo-output.json   # binned dolla
 jq '.comparison.working' docs/demo-output.json                     # seed 42: per week, first trip, binned items, fallbacks
 jq '.two_trips.weeks[] | {week, mode, groceries, eat_out, binned}' docs/demo-output.json
 jq '.questions[] | {question, file, rows: (.rows | length)}' docs/demo-output.json
-jq '.questions[2].rows[] | {trip, paid, eaten, binned, in_stock, adds_up}' docs/demo-output.json
+jq '.questions[0].rows[0].steps[] | [.hop, .kind, .id, .date, .servings, .dollars] | @tsv' -r docs/demo-output.json
+jq '.questions[3].rows[] | {trip, paid, eaten, binned, in_stock, adds_up}' docs/demo-output.json
 ```
 
 Then try the everyday commands on the demo store, for example:
@@ -55,11 +69,11 @@ cargo run --release -- shop pcsv --date=2027-01-05
 cargo run --release -- log
 ```
 
-A command that only reads (`kitchen`, `soon`, `suggest`, `shop pcsv` without `--buy`, `plan` with no subcommand, `dishes`, `catalog`, `trip`, `log`, `likes`, `profile`, `status`) opens the store read-only and leaves it byte for byte as it was: the MD5 (Message Digest 5, a file fingerprint) of `data/pvsc.rl` was the same before and after the four commands above and the five queries below. The others (`--buy`, `ate`, `plan add`, `kitchen move`, `bin`, ...) write to `data/pvsc.rl` in one transaction, so a command that fails changes nothing; `git checkout data/pvsc.rl` puts the committed store back. `--db=<path>` or `PVSC_DB` points them at another store (the demo takes only `--db`), and every next action an answer suggests carries that store and the command's `--date`.
+A command that only reads (`kitchen`, `soon`, `suggest`, `shop pcsv` without `--buy`, `plan` with no subcommand, `dishes`, `catalog`, `trip`, `log`, `likes`, `profile`, `status`) opens the store read-only and leaves it byte for byte as it was: the MD5 (Message Digest 5, a file fingerprint) of `data/pvsc.rl` was the same before and after the four commands above and the seven queries below. The others (`--buy`, `ate`, `plan add`, `kitchen move`, `bin`, ...) write to `data/pvsc.rl` in one transaction, so a command that fails changes nothing; `git checkout data/pvsc.rl` puts the committed store back. `--db=<path>` or `PVSC_DB` points them at another store (the demo takes only `--db`), and every next action an answer suggests carries that store and the command's `--date`.
 
 ## The Relate store
 
-**Mode: one single-file `.rl` bundle, `data/pvsc.rl`, committed to the repository** (876,544 bytes, under 1 MB (megabyte) against the 500 MB limit).
+**Mode: one single-file `.rl` bundle, `data/pvsc.rl`, committed to the repository** (872,448 bytes, under 1 MB (megabyte) against the 500 MB limit).
 
 - Judges open it with one command and nothing to build: `relate query --database data/pvsc.rl --read-only "..."`.
 - It has the same transactions as Relate's directory form, but it is one file, so git sees one change instead of a churn of write-ahead-log and snapshot files.
@@ -84,15 +98,16 @@ To install the Relate CLI: `curl -sSfL https://relatedb.ai/install.sh | bash` (t
 Each is one file in `queries/`, with its parameters at the top. The demo runs the same text (the binary includes the files), and you can run it yourself, read-only:
 
 ```bash
+relate query --database data/pvsc.rl --read-only --param 'lot="lot-7"' < queries/7-one-purchase.cypher
 relate query --database data/pvsc.rl --read-only --param 'today="2027-01-04"' < queries/1-grocery-loop.cypher
 relate query --database data/pvsc.rl --read-only --param 'today="2027-01-04"' --param days=2 --param 'store="Kroger"' --param servings=1.0 --param 'excluded=[]' --param max=20 < queries/2-use-it-up.cypher
 relate query --database data/pvsc.rl --read-only < queries/3-follow-the-dollar.cypher
 relate query --database data/pvsc.rl --read-only --param 'meal="meal-115"' < queries/4-cancel-a-meal.cypher
-relate query --database data/pvsc.rl --read-only --param 'lots=["lot-49","lot-41","lot-47","lot-52","lot-23"]' < queries/5-why-this-suggestion.cypher
-relate query --database data/pvsc.rl --read-only --param 'meal="meal-113"' --param 'ingredient="coconut milk"' --param servings=1.0 --param 'excluded=[]' --param 'store="Kroger"' < queries/6-substitute.cypher
+relate query --database data/pvsc.rl --read-only --param 'lots=["lot-48","lot-6","lot-44","lot-53","lot-55"]' < queries/5-why-this-suggestion.cypher
+relate query --database data/pvsc.rl --read-only --param 'meal="meal-113"' --param 'ingredient="any sauce"' --param servings=1.0 --param 'excluded=[]' --param 'store="Kroger"' < queries/6-substitute.cypher
 ```
 
-These are the demo's own parameters: `meal-115` is the meal the demo cancels, and the five lots are the first meal `pvsc suggest --date=2027-01-04` offers. On the committed store they return 49, 2, 8, 4 and 5 rows. Add `--mode table` for a table, `--max-rows 0` for every row. A string parameter needs its JSON quotes, as above.
+These are the demo's own parameters: `lot-7` is the purchase the demo traces, `meal-115` is the meal question 4 cancels, and the five lots are the first meal `pvsc suggest --date=2027-01-04` offers. On the committed store they return 1, 48, 3, 8, 4, 5 and 5 rows. Add `--mode table` for a table, `--max-rows 0` for every row. A string parameter needs its JSON quotes, as above.
 
 What each one is, honestly:
 
@@ -102,6 +117,7 @@ What each one is, honestly:
 4. **Cancel a meal** (`4-cancel-a-meal.cypher`): a pattern match over the reservations. For each need of the meal's dish, the lots the meal reserves (`PLANS_TO_USE`) and their servings; for each lot, the other planned meals that could use it before its use-by, and whether they already reserve it; `use_sooner` marks a lot due within a week that no other planned meal could use. The list before and after is not Cypher: the demo cancels the meal inside a Relate transaction, builds the trip's list twice with the app's list search (`src/shop.rs`), and rolls the transaction back, so the committed store still has the meal planned.
 5. **Why this suggestion** (`5-why-this-suggestion.cypher`): a graph search. From the suggestion's lot due first, the shortest walk over strong pairing links to each other ingredient, staying inside the meal, and what each leftover was made from. The suggestion itself comes from `pvsc suggest`, whose queries are built in `src/suggest.rs` for each set of slots.
 6. **Substitute** (`6-substitute.cypher`): a pattern match over the reservations, the pairing links and the leftover chains. Parameters: `$meal`, a planned meal; `$ingredient`, the need to replace (a named ingredient, `any <slot>`, or a lot the meal holds, by id or name); `$servings`, the household; `$excluded`, the diet's animal kinds; `$store`, for a purchase. The lots in the need's slot that could take its place: in the kitchen and in date on the meal's day, within the dish's minutes, not left out by the diet nor disliked anywhere down their `MADE_FROM` chain, with servings enough once the other planned meals' `PLANS_TO_USE` holds are taken off (`free_servings`, and `held_by_other` when another meal holds part of the lot). They rank by their strong `PAIRS_WITH` links to the dish's other ingredients (the sum of the scores, then the count; each link listed as a path), then due first. When nothing in stock fits, one row with `buy`: the best-paired ingredient of the slot not in stock, at its cheapest at `$store`. `pvsc swap` runs the same file; the demo asks it for the first need of a planned meal from 2027-01-04 that stock could replace.
+7. **One purchase, start to finish** (`7-one-purchase.cypher`, the demo asks it first): a real traversal forward from one bought lot, `$lot`. The trip and the price paid; every meal that `USED` it; every leftover `MADE_FROM` it at any depth (`MADE_FROM*`) and the meals those fed; each `Binning`; what is in stock; the planned meals holding it or its leftovers (`PLANS_TO_USE`). It returns one row with `steps`, each `{hop, kind, id, date, time, servings, dollars, lot, name}`, ordered as a story: what happened by date, then the stock, then the holds. A leftover carries the purchase's dollars in the share it took, as in question 3, and `adds_up` checks that the leaves (eaten, binned, in stock) add up to the price paid.
 
 Plain aggregates, not graph questions: waste and spending per week (`pvsc log`), liking per ingredient (`pvsc likes`), and the one-trip versus two-trip comparison.
 
@@ -109,19 +125,19 @@ Plain aggregates, not graph questions: waste and spending per week (`pvsc log`),
 
 - **Prices are estimates.** Every Kroger and Whole Foods price in `data/catalog.csv` was written by AI as a plausible price and is marked `estimate` with its date. Whole Foods publishes no price API. The app is registered with Kroger's API on its Certification (test) host only, where few products carry a price; live Kroger prices are not wired in yet.
 - **Pairing scores are real but saved.** They come from the Epicure MCP's `pairing_score`, captured once into `data/pairings.csv`. `pvsc pairings refresh` resumes: it scores only the pairs not already in the file, so delete the file to fetch them all again.
-- **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. So whatever the simulation finds follows from the planner's own rules; it is not a measurement of a real kitchen. The demo runs the four weeks from 2026-12-07 twice, with two trips a week and with one, on five seeds (`.comparison` in the output):
+- **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. Two more rules, drawn from the seed, change what happens: each planned home dish is skipped with a chance of 1 in 10 (the person eats out instead, unplanned, and the food it held stays at home), and each day is busy with a chance of 1 in 4 (a planned dish that takes longer than the profile's 20 minutes is cancelled and the first suggestion, which fits them, is eaten). So whatever the simulation finds follows from the planner's own rules; it is not a measurement of a real kitchen. The demo runs the four weeks from 2026-12-07 twice, with two trips a week and with one, on five seeds (`.comparison` in the output):
 
 | Seed | Binned, two trips | Binned, one trip | One trip minus two |
 |---|---|---|---|
-| 42 | $13.89 | $7.83 | -$6.06 |
-| 1 | $13.89 | $7.83 | -$6.06 |
-| 7 | $13.89 | $7.83 | -$6.06 |
-| 13 | $13.89 | $7.83 | -$6.06 |
-| 99 | $13.89 | $7.83 | -$6.06 |
+| 42 | $16.36 | $5.22 | -$11.14 |
+| 1 | $17.44 | $7.62 | -$9.82 |
+| 7 | $15.52 | $7.42 | -$8.10 |
+| 13 | $21.09 | $8.99 | -$12.10 |
+| 99 | $16.43 | $10.29 | -$6.14 |
 
-Two trips binned less on 0 of the 5 seeds; the mean difference, one trip minus two, is -$6.06. The five seeds are one result, not five: the seed draws only the hidden taste behind each rating, the rating noise and the price of each meal out, and none of these changes what is bought, cooked or binned.
+Two trips binned less on 0 of the 5 seeds; the mean difference, one trip minus two, is -$9.46. The seeds give five different results, because each one skips different meals and makes different days busy.
 
-Seed 42, binned per week, two trips against one: the economical week $0.00 and $0.00, the home week $3.49 and $2.09, the week of eating out $10.40 and $5.74, the premium week $0.00 and $0.00. So the whole gap is in the second and third weeks, most of it in the week of eating out, when food already at home spoiled: with two trips sourdough bread, coconut milk, marinara and the bean chili and braised pork leftovers (the largest item, $3.99); with one trip coconut milk, flour tortillas, black beans, marinara, green onions and the bean chili and miso salmon leftovers. The first stocking trip, on the first day, cost $7.66 in both runs; the rest of the groceries cost $158.47 over 7 more trips with two a week and $155.44 over 4 with one. At the end two trips left $56.96 of food in stock and one trip $52.14, $4.82 less. One trip had 4 planned dishes fall back to `suggest` because the stock reserved for them left a need short (bok choy for braised pork belly twice, black beans for a bean quesadilla, lettuce for a big salad); two trips had none. The lists never buy food that would spoil at home before its meal: they freeze it when it keeps frozen, and otherwise leave the need unmet. Under these rules, the run does not support the video's two-trip advice on waste: one trip a week binned less, though it planned 4 dishes it could not cook.
+Seed 42, binned per week, two trips against one: the economical week $0.00 and $0.00, the home week $4.59 and $2.59, the week of eating out $11.77 and $2.63, the premium week $0.00 and $0.00. So the whole gap is in the second and third weeks, most of it in the week of eating out, when food already at home spoiled. With two trips the largest item is the pork belly ($5.99) bought on 2026-12-19 for a braised pork belly that the busy day of 2026-12-20 cancelled; the rest is sourdough bread, coconut milk, pesto, bok choy, marinara and three leftovers. With one trip: sourdough bread, coconut milk, marinara and three leftovers. The first stocking trip, on the first day, cost $7.66 in both runs; the rest of the groceries cost $164.16 over 7 more trips with two a week and $150.77 over 4 with one. At the end two trips left $66.12 of food in stock and one trip $54.07, $12.05 less. The seed skipped 2 planned dishes and made 1 busy in each run. One trip also had 2 planned dishes fall back to `suggest` because the stock reserved for them left a need short (bok choy for a braised pork belly, lettuce for a big salad); two trips had none. The lists never buy food that would spoil at home before its meal: they freeze it when it keeps frozen, and otherwise leave the need unmet. Under these rules, the run does not support the video's two-trip advice on waste: one trip a week binned less on every seed, though it planned 2 dishes it could not cook.
 
 ## What AI wrote
 

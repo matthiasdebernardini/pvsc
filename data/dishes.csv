@@ -73,11 +73,11 @@ ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,seasoning,kombu,
 ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,carb,bread flour,1
 ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,sauce,soy sauce,1
 ramen from scratch,high,240,pork broth,sauce,4,pork bones;kombu,vegetable,green onions,1
-braised pork belly,high,120,braised pork,protein,2,pork belly,protein,pork belly,1
-braised pork belly,high,120,braised pork,protein,2,pork belly,carb,rice,1
-braised pork belly,high,120,braised pork,protein,2,pork belly,sauce,soy sauce,1
-braised pork belly,high,120,braised pork,protein,2,pork belly,seasoning,ginger,1
-braised pork belly,high,120,braised pork,protein,2,pork belly,vegetable,bok choy,1
+braised pork belly,high,120,braised pork,protein,2,pork belly;rice,protein,pork belly,1
+braised pork belly,high,120,braised pork,protein,2,pork belly;rice,carb,rice,1
+braised pork belly,high,120,braised pork,protein,2,pork belly;rice,sauce,soy sauce,1
+braised pork belly,high,120,braised pork,protein,2,pork belly;rice,seasoning,ginger,1
+braised pork belly,high,120,braised pork,protein,2,pork belly;rice,vegetable,bok choy,1
 roast chicken and potatoes,high,60,,,,,protein,chicken thighs,1
 roast chicken and potatoes,high,60,,,,,carb,potatoes,1
 roast chicken and potatoes,high,60,,,,,sauce,greek yogurt,1

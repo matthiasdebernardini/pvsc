@@ -61,6 +61,16 @@ pub const SUBSTITUTE: Question = Question {
     file: "queries/6-substitute.cypher",
     cypher: include_str!("../queries/6-substitute.cypher"),
 };
+pub const ONE_PURCHASE: Question = Question {
+    title: "One purchase, start to finish",
+    file: "queries/7-one-purchase.cypher",
+    cypher: include_str!("../queries/7-one-purchase.cypher"),
+};
+
+/// The planned meals' holds on some lots: per lot and meal, the servings.
+const HOLDS_ON: &str = "MATCH (m:Meal {status: 'planned'})-[p:PLANS_TO_USE]->(l:Lot) WHERE l.id IN $lots
+                        RETURN l.id AS lot, m.id AS meal, toString(m.date) AS date, sum(p.servings) AS servings
+                        ORDER BY lot, date, meal";
 
 /// Load the committed catalogue, pairings and dishes, built into the binary.
 pub fn load_committed(store: &mut Store) -> Result<()> {
@@ -116,6 +126,7 @@ pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
     let w = person.weights();
 
     let questions = vec![
+        one_purchase(store, &today, &person.shop_days)?,
         ask(store, &GROCERY_LOOP, json!({"today": today}))?,
         ask(store, &USE_IT_UP, use_it_up_params(&today, &w))?,
         ask(store, &FOLLOW_THE_DOLLAR, json!({}))?,
@@ -203,8 +214,9 @@ fn working(run: &Json) -> Json {
 fn compare(seeds: Vec<Json>, a: &Json, b: &Json) -> Json {
     let gaps: Vec<f64> = seeds.iter().map(|s| s["binned"]["one_trip_minus_two"].as_f64().unwrap_or(0.0)).collect();
     let count = |f: fn(f64) -> bool| gaps.iter().filter(|g| f(**g)).count();
-    // The seed draws the hidden taste and the prices of meals out; whether
-    // either changes what is bought and binned shows here.
+    // The seed draws the skips, the busy days, the hidden taste and the
+    // prices of meals out; how many different binned results they give
+    // shows here.
     let mut outcomes: Vec<String> = seeds.iter().map(|s| s["binned"].to_string()).collect();
     outcomes.sort();
     outcomes.dedup();
@@ -218,7 +230,11 @@ fn compare(seeds: Vec<Json>, a: &Json, b: &Json) -> Json {
             "same": count(|g| g == 0.0),
             "mean_one_trip_minus_two": cents(gaps.iter().sum::<f64>() / gaps.len().max(1) as f64),
             "distinct_binned_results": outcomes.len(),
-            "what_the_seed_changes": "the hidden taste behind each rating, the rating noise and the price of each meal out; nothing else in a run is random",
+            "what_the_seed_changes": format!(
+                "which planned home dishes are skipped for a meal out (chance {} each), which days are busy (chance {} each: a dish longer than the profile's minutes gives way to the first suggestion), the hidden taste behind each rating, the rating noise and the price of each meal out; nothing else in a run is random",
+                simulate::SKIP_CHANCE,
+                simulate::BUSY_CHANCE
+            ),
         },
         "working": {"seed": SEED, "two_trips": working(a), "one_trip": working(b)},
         "honesty": "plain aggregates over simulated weeks: the simulator eats what the planner offers and follows its own rules, so this shows what those rules give, not what real kitchens do",
@@ -229,6 +245,122 @@ fn compare(seeds: Vec<Json>, a: &Json, b: &Json) -> Json {
 /// diet's excluded animal kinds and the longest a meal may take.
 pub fn use_it_up_params(today: &str, w: &profile::Weights) -> Json {
     json!({"today": today, "days": EXPIRING_DAYS, "store": w.store, "servings": w.servings, "excluded": w.excluded, "max": w.max_minutes})
+}
+
+/// Question 7, asked first: one purchase, start to finish. The purchase is
+/// the bought lot with the lowest id number that has a leftover of a
+/// leftover down its chain and that a planned meal on or after `today`
+/// still holds. Then that
+/// meal's cancel, inside a transaction that is rolled back: the holds it
+/// frees (with dollars) and the planned meals that could take each lot
+/// (question 4's Cypher), the holds the allocation gives other meals once
+/// it is rewritten, and the lines that leave the list of the trip that
+/// shops for the meal. The meal is the first holder, in date order, that a
+/// trip after `today` shops for and whose cancel drops a purchase, else the
+/// first such holder.
+fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<Json> {
+    let picked = store.rows(
+        "MATCH (:Trip)-[:BOUGHT]->(l:Lot)<-[:MADE_FROM*2..]-(:Lot)
+         MATCH (m:Meal {status: 'planned'})-[:PLANS_TO_USE]->(l) WHERE m.date >= date($today)
+         RETURN DISTINCT l.id AS lot ORDER BY size(lot), lot LIMIT 1",
+        json!({"today": today}),
+    )?;
+    let Some(lot) = picked.first().map(|r| text(r, "lot")) else {
+        return Ok(json!({"question": ONE_PURCHASE.title, "file": ONE_PURCHASE.file, "cypher": ONE_PURCHASE.cypher,
+                         "rows": [], "message": "no purchase with a leftover of a leftover is held by a planned meal"}));
+    };
+    let mut answer = ask(store, &ONE_PURCHASE, json!({"lot": lot}))?;
+
+    // The holders a trip after today shops for, each with that trip.
+    let first_trip = shop::next_trip(store, today, shop_days)?;
+    let holders = store.rows(
+        &format!(
+            "MATCH (m:Meal {{status: 'planned'}})-[:PLANS_TO_USE]->(:Lot {{id: $lot}}) WHERE m.date >= date($trip)
+             WITH DISTINCT m, m.time AS time
+             RETURN m.id AS meal, toString(m.date) AS date ORDER BY m.date, {}, m.id",
+            plan::TIME_ORDER
+        ),
+        json!({"lot": lot, "trip": first_trip}),
+    )?;
+    let mut chosen = None;
+    for h in &holders {
+        let (meal, date) = (text(h, "meal"), text(h, "date"));
+        let mut trip = first_trip.clone();
+        loop {
+            let next = shop::next_trip(store, &trip, shop_days)?;
+            if next > date {
+                break;
+            }
+            trip = next;
+        }
+        let holds = store.rows(
+            "MATCH (m:Meal {id: $meal})-[p:PLANS_TO_USE]->(l:Lot)
+             OPTIONAL MATCH (l)-[:IS]->(:Product)-[:OF]->(i:Ingredient)
+             RETURN l.id AS lot, coalesce(l.name, i.name) AS name, p.need AS need, p.servings AS servings,
+                    round(p.servings * l.cost / l.servings, 2) AS dollars
+             ORDER BY lot, need",
+            json!({"meal": meal}),
+        )?;
+        let lots: Vec<String> = holds.iter().map(|r| text(r, "lot")).collect();
+        let before = store.rows(HOLDS_ON, json!({"lots": lots}))?;
+        let (list, after) = store.rolled_back(|s| {
+            let list = shop::cancel_with_list(s, &meal, &trip, None)?;
+            shop::reserve(s)?;
+            Ok((list, s.rows(HOLDS_ON, json!({"lots": lots}))?))
+        })?;
+        let drops = list["dropped"].as_array().is_some_and(|d| !d.is_empty());
+        let found = (meal, date, trip, holds, before, list, after);
+        if drops {
+            chosen = Some(found);
+            break;
+        }
+        chosen.get_or_insert(found);
+    }
+    let Some((meal, date, trip, holds, before, list, after)) = chosen else {
+        answer["cancel"] = json!({"message": format!("no planned meal a trip after {today} shops for holds {lot}")});
+        return Ok(answer);
+    };
+
+    // Who could take each freed lot: question 4's rows for the meal.
+    let could = store.rows(CANCEL_A_MEAL.cypher, json!({"meal": meal}))?;
+    let could_take = |lot: &Json| -> Json {
+        could
+            .iter()
+            .flat_map(|r| r["holds"].as_array().cloned().unwrap_or_default())
+            .find(|h| &h["lot"] == lot)
+            .map_or(json!([]), |h| h["other_planned_meals"].clone())
+    };
+    let freed: Vec<Json> = holds
+        .iter()
+        .map(|h| {
+            let mut row = Json::Object(h.clone());
+            row["could_take"] = could_take(&h["lot"]);
+            row
+        })
+        .collect();
+    // What the rewritten allocation gives the other meals: holds that grew.
+    let servings = |rows: &[Row], lot: &Json, m: &Json| -> f64 {
+        rows.iter().filter(|r| &r["lot"] == lot && &r["meal"] == m).fold(0.0, |s, r| s + r["servings"].as_f64().unwrap_or(0.0))
+    };
+    let taken: Vec<Json> = after
+        .iter()
+        .filter_map(|r| {
+            let was = servings(&before, &r["lot"], &r["meal"]);
+            let now = r["servings"].as_f64().unwrap_or(0.0);
+            (now > was + 1e-9).then(|| json!({"lot": r["lot"], "meal": r["meal"], "date": r["date"], "servings_before": was, "servings_after": now}))
+        })
+        .collect();
+    let dish = store.scalar("MATCH (:Meal {id: $id})-[:OF_DISH]->(d:Dish) RETURN d.name", json!({"id": meal}))?;
+    answer["cancel"] = json!({
+        "meal": meal, "dish": dish, "date": date, "trip": trip, "rolled_back": true,
+        "freed": freed, "taken_after": taken,
+        "list": {"dropped": list["dropped"], "added": list["added"], "saved": list["saved"],
+                 "before": list["before"]["total"], "after": list["after"]["total"]},
+    });
+    answer["why_this_lot"] = json!(
+        "the bought lot with the lowest id number that has a leftover of a leftover down its MADE_FROM chain and that a planned meal on or after today still holds"
+    );
+    Ok(answer)
 }
 
 /// Question 4: the stock a planned meal holds (the Cypher), and what
@@ -333,17 +465,53 @@ mod tests {
         assert_eq!(cmp["finished_weeks"], 4);
         assert!(num(&cmp["seeds"][0]["trips"]["two_trips"]) > num(&cmp["seeds"][0]["trips"]["one_trip"]));
         assert!(demo["next_week"]["planned"]["meals"].as_i64().unwrap() > 0);
-        let q = demo["questions"].as_array().unwrap();
-        assert_eq!(q.len(), 6);
-        for (answer, file) in q.iter().zip(["1-grocery-loop", "2-use-it-up", "3-follow-the-dollar", "4-cancel-a-meal", "5-why-this-suggestion", "6-substitute"]) {
+        let all = demo["questions"].as_array().unwrap();
+        assert_eq!(all.len(), 7);
+        let files = ["7-one-purchase", "1-grocery-loop", "2-use-it-up", "3-follow-the-dollar", "4-cancel-a-meal", "5-why-this-suggestion", "6-substitute"];
+        for (answer, file) in all.iter().zip(files) {
             assert!(answer["file"].as_str().unwrap().contains(file));
             assert!(answer["cypher"].as_str().unwrap().contains("MATCH"));
             assert!(!answer["rows"].as_array().unwrap().is_empty(), "{file} answered nothing");
         }
+        let (trace, q) = (&all[0], &all[1..]);
 
         // The store holds a leftover made from a leftover.
         let deep = store.scalar("MATCH p = (:Lot)-[:MADE_FROM]->(:Lot)-[:MADE_FROM]->(:Lot) RETURN count(p)", Json::Null).unwrap();
         assert!(deep.as_i64().unwrap() > 0, "a depth-2 leftover chain");
+
+        // 7, asked first: one purchase, start to finish. Its leaves add up to
+        // the price paid, its chain goes two leftovers deep, a planned meal
+        // holds it, and the steps read in order.
+        let story = &trace["rows"][0];
+        assert_eq!(story["adds_up"], true, "{story}");
+        assert_eq!(story["deepest_leftover"], 2, "{story}");
+        let steps = story["steps"].as_array().unwrap();
+        assert_eq!(steps[0]["kind"], "bought");
+        assert_eq!(steps[0]["dollars"], story["paid"]);
+        assert!(steps.iter().any(|s| s["kind"] == "eaten" && s["hop"] == 3), "a meal fed by the leftover of a leftover");
+        assert!(steps.iter().any(|s| s["kind"] == "held"), "a planned meal holds it");
+        let leaves: f64 = steps.iter().filter(|s| ["eaten", "binned", "in stock"].contains(&s["kind"].as_str().unwrap())).map(|s| num(&s["dollars"])).sum();
+        assert!((leaves - num(&story["paid"])).abs() < 0.05, "{leaves} vs {}", story["paid"]);
+        let past: Vec<&str> = steps.iter().filter(|s| !["in stock", "held"].contains(&s["kind"].as_str().unwrap())).map(|s| s["date"].as_str().unwrap()).collect();
+        assert!(past.windows(2).all(|w| w[0] <= w[1]), "the story runs by date: {past:?}");
+        // The cancel of a meal holding it was rolled back; it freed the
+        // purchase and dropped a line from the list.
+        let cancel = &trace["cancel"];
+        assert_eq!(cancel["rolled_back"], true);
+        assert!(cancel["freed"].as_array().unwrap().iter().any(|f| f["lot"] == trace["params"]["lot"] && num(&f["dollars"]) > 0.0), "{cancel}");
+        assert!(!cancel["list"]["dropped"].as_array().unwrap().is_empty(), "{cancel}");
+        assert!(num(&cancel["list"]["saved"]) > 0.0);
+        let status = store.scalar("MATCH (m:Meal {id: $id}) RETURN m.status", json!({"id": cancel["meal"]})).unwrap();
+        assert_eq!(status, "planned", "the cancel was rolled back");
+        // Every purchase in the store adds up the same way.
+        let lots = store.rows("MATCH (:Trip)-[:BOUGHT]->(l:Lot) RETURN l.id AS lot", Json::Null).unwrap();
+        for l in &lots {
+            let r = rows(&mut store, &ONE_PURCHASE, json!({"lot": l["lot"]}));
+            assert_eq!(r[0]["adds_up"], true, "{:?}", r[0]);
+        }
+
+        // The seed drives what happens: the five seeds bin five different amounts.
+        assert!(cmp["summary"]["distinct_binned_results"].as_u64().unwrap() > 1, "{}", cmp["summary"]);
 
         // 1. One row per bought lot; a lot fed through a leftover names it,
         // through two leftovers somewhere.
@@ -431,7 +599,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|w| w["eaten"]["from_suggest"].as_i64().unwrap_or(0) + w["eaten"]["out_instead"].as_i64().unwrap_or(0))
+                .map(|w| ["from_suggest", "out_instead", "busy", "skipped"].iter().map(|k| w["eaten"][k].as_i64().unwrap_or(0)).sum::<i64>())
                 .sum();
             let reasons = w["fallbacks"].as_array().unwrap();
             assert_eq!(reasons.len() as i64, fell_back, "{name}");

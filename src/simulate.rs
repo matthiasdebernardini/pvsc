@@ -24,13 +24,19 @@
 //!    person of what is left), and in an economical week every cooked meal
 //!    does. In any week, a meal that eats from a leftover keeps its rest in
 //!    its own leftover when the rest would spoil within the days a new
-//!    Fridge leftover keeps: a leftover made from a leftover. Each week says
-//!    why a planned dish was not eaten as planned (`fallbacks`).
+//!    Fridge leftover keeps: a leftover made from a leftover. Two rules
+//!    drawn from the seed change what happens: each planned home dish is
+//!    skipped with chance `SKIP_CHANCE` (cancelled; the person eats out,
+//!    unplanned), and each day is busy with chance `BUSY_CHANCE` (a planned
+//!    dish longer than the profile's minutes is cancelled and the first
+//!    suggestion eaten). Each week says why a planned dish was not eaten as
+//!    planned (`fallbacks`, with its `reason`: uncovered, skipped or busy).
 //! 5. Rate each meal: the person has a hidden taste for every ingredient,
 //!    drawn from the seed, and rates a meal around the mean taste of what it
 //!    used, with a little noise. Those ratings feed `suggest` and the lists.
 //!
-//! One seed gives one run: the same weeks, the same lists, the same ratings.
+//! One seed gives one run: the same skips and busy days, the same lists, the
+//! same ratings.
 //! The simulator eats what the planner offers and makes up its ratings, so
 //! what it finds follows from these rules.
 
@@ -58,6 +64,16 @@ pub const OUT_PRICES: &[(&str, f64)] = &[("breakfast", 9.0), ("lunch", 15.0), ("
 
 /// A meal out costs its price give or take this share.
 pub const OUT_SPREAD: f64 = 0.3;
+
+/// The chance that the person skips a planned home dish and eats out
+/// instead, unplanned: drawn for each planned dish from the seed, its day
+/// and its time.
+pub const SKIP_CHANCE: f64 = 0.1;
+
+/// The chance that a day is busy, drawn from the seed and the day: a planned
+/// dish that takes longer than the profile's minutes is not cooked that day,
+/// and the person eats the first suggestion, which fits the minutes.
+pub const BUSY_CHANCE: f64 = 0.25;
 
 const EPS: f64 = 1e-9;
 
@@ -94,12 +110,28 @@ impl Rng {
     }
 }
 
+/// A number from 0 (included) to 1 (excluded), fixed by the seed and the key:
+/// the same draw however many others came before it.
+fn draw(seed: u64, key: &str) -> f64 {
+    let hash = key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01B3));
+    let z = mix(hash ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    (z >> 11) as f64 / (1u64 << 53) as f64
+}
+
 /// The person's hidden taste for an ingredient, from -1 to 1: fixed by the
 /// seed and the name, never stored.
 fn taste(seed: u64, name: &str) -> f64 {
-    let hash = name.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01B3));
-    let z = mix(hash ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    (z >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    draw(seed, name) * 2.0 - 1.0
+}
+
+/// Whether the person skips the planned home dish on `day` at `time`.
+fn skips(seed: u64, day: &str, time: &str) -> bool {
+    draw(seed, &format!("skip {day} {time}")) < SKIP_CHANCE
+}
+
+/// Whether `day` is busy.
+fn busy(seed: u64, day: &str) -> bool {
+    draw(seed, &format!("busy {day}")) < BUSY_CHANCE
 }
 
 fn text(row: &Row, key: &str) -> String {
@@ -249,11 +281,13 @@ pub fn simulate(store: &mut Store, o: &Options) -> Result<Json> {
             "trips": "one trip a week keeps only the profile's first shop day, so its list covers the whole week; two keep the first two",
             "cook": "a planned dish is cooked from the lots reserved for it (PLANS_TO_USE: one allocation of stock over every planned meal, the meals of an earlier trip first, then named needs, due first, rewritten after each day's shopping and each meal), each need's servings per person times the household; when the reservations leave a need short the meal is cancelled and the person eats the first suggestion, or eats out when nothing is in stock",
             "leftovers": "a dish with its own leftover (ramen: pork broth) keeps it, made only from the ingredients the dish names for it; another high-effort dish keeps one serving per person of what its protein and carb lots have left; in an economical week every cooked meal keeps one from lots due within 2 days; in any week, a meal that eats from a leftover whose rest would spoil within the 4 days a new Fridge leftover keeps puts that rest in its own leftover (a leftover made from a leftover)",
-            "fallbacks": "each week lists the planned dishes not eaten as planned (from_suggest, out_instead): the meal, its dish, the needs its reservations left short, and the meal eaten instead",
+            "fallbacks": "each week lists the planned dishes not eaten as planned (from_suggest, busy, skipped, out_instead): the meal, its dish, the reason (uncovered, skipped or busy), the needs its reservations left short, and the meal eaten instead",
             "out": OUT_PRICES.iter().map(|(t, p)| json!({"time": t, "price": p})).collect::<Vec<_>>(),
             "out_spread": OUT_SPREAD,
             "rating": "3 + 2 x the mean hidden taste (-1 to 1, fixed by the seed) of the ingredients the meal used, plus noise of up to half a point, rounded to 1 to 5; a meal out rates 3 or 4",
-            "seed": "one seed gives one run: the same lists, meals and ratings",
+            "skip": format!("each planned home dish is skipped with chance {SKIP_CHANCE}, drawn from the seed, its day and its time: the planned meal is cancelled and the person eats out, unplanned, while the stock it held stays at home"),
+            "busy": format!("each day is busy with chance {BUSY_CHANCE}, drawn from the seed and the day: a planned dish longer than the profile's minutes is cancelled and the person eats the first suggestion, which fits them"),
+            "seed": "one seed gives one run: the same skips, busy days, lists, meals and ratings",
             "honesty": "the simulator eats what the planner offers and makes up its ratings, so what it finds follows from these rules",
         },
     }))
@@ -333,23 +367,33 @@ fn out_cost(rng: &mut Rng, time: &str) -> f64 {
 }
 
 /// Eat the meal planned on `day` at `time`, if one is, and rate it. Returns
-/// how it was eaten: `as_planned`, `from_suggest`, `out` or `out_instead`,
-/// and for a planned dish not eaten as planned why: the meal, its dish, the
-/// needs its reservations left short, and the meal eaten instead.
+/// how it was eaten: `as_planned`, `from_suggest`, `busy` (the first
+/// suggestion on a busy day), `skipped` (out, unplanned), `out` or
+/// `out_instead`, and for a planned dish not eaten as planned why: the meal,
+/// its dish, the reason (uncovered, skipped or busy), the needs its
+/// reservations left short, and the meal eaten instead.
 fn eat(store: &mut Store, w: &profile::Weights, seed: u64, rng: &mut Rng, day: &str, time: &str, mode: &str) -> Result<Option<(&'static str, Option<Json>)>> {
     let rows = store.rows(
         "MATCH (m:Meal {status: 'planned'}) WHERE m.date = date($d) AND m.time = $t
          OPTIONAL MATCH (m)-[:OF_DISH]->(d:Dish)
-         RETURN m.id AS meal, coalesce(m.out, false) AS out, d.name AS dish, d.effort AS effort, d.leftover AS own",
+         RETURN m.id AS meal, coalesce(m.out, false) AS out, d.name AS dish, d.effort AS effort, d.leftover AS own,
+                d.minutes AS minutes",
         json!({"d": day, "t": time}),
     )?;
     let Some(planned) = rows.into_iter().next() else {
         return Ok(None);
     };
     let id = text(&planned, "meal");
-    let reserved = if planned["out"] == true { Err(Vec::new()) } else { reserved_lots(store, &id, day)? };
-    let (eaten, how) = if planned["out"] == true {
+    let out = planned["out"] == true;
+    // The seed's rules: a skipped home dish, or a long one on a busy day.
+    let skipped = !out && skips(seed, day, time);
+    let rushed = !out && !skipped && planned["minutes"].as_i64().unwrap_or(0) > w.max_minutes && busy(seed, day);
+    let reserved = if out || skipped || rushed { Err(Vec::new()) } else { reserved_lots(store, &id, day)? };
+    let (eaten, how) = if out {
         (meals::ate_out_planned(store, &id, day, None, out_cost(rng, time))?, "out")
+    } else if skipped {
+        plan::cancel(store, &id)?;
+        (meals::ate_out(store, day, Some(time), out_cost(rng, time))?, "skipped")
     } else if let Ok(takes) = &reserved {
         let dish = text(&planned, "dish");
         let lots: Vec<String> = takes.iter().map(|(lot, _)| lot.clone()).collect();
@@ -379,7 +423,7 @@ fn eat(store: &mut Store, w: &profile::Weights, seed: u64, rng: &mut Rng, day: &
                 let leftover = (!sources.is_empty())
                     .then(|| Leftover { name: &name, servings: w.servings, made_from: Some(sources), ..Default::default() });
                 let prep = meal["vegetable"]["prep"].as_str();
-                (meals::ate(store, &lots, day, Some(time), prep, leftover.as_ref())?, "from_suggest")
+                (meals::ate(store, &lots, day, Some(time), prep, leftover.as_ref())?, if rushed { "busy" } else { "from_suggest" })
             }
             Err(Error::NotFound { kind: "meal", .. }) => (meals::ate_out_planned(store, &id, day, None, out_cost(rng, time))?, "out_instead"),
             Err(e) => return Err(e),
@@ -398,9 +442,16 @@ fn eat(store: &mut Store, w: &profile::Weights, seed: u64, rng: &mut Rng, day: &
         ((3.0 + 2.0 * mean + rng.unit() - 0.5).round() as i64).clamp(1, 5)
     };
     learning::rate(store, &meal, score)?;
+    let reason = if skipped {
+        "skipped"
+    } else if rushed {
+        "busy"
+    } else {
+        "uncovered"
+    };
     let why = match reserved {
-        Err(uncovered) if matches!(how, "from_suggest" | "out_instead") => Some(json!({
-            "meal": id, "date": day, "time": time, "dish": planned["dish"], "how": how,
+        Err(uncovered) if how != "out" => Some(json!({
+            "meal": id, "date": day, "time": time, "dish": planned["dish"], "how": how, "reason": reason,
             "uncovered": uncovered, "eaten_instead": meal,
         })),
         _ => None,
@@ -554,6 +605,37 @@ mod tests {
         // Stock counts leftovers too: their dollars left their sources' stock when they were made.
         let stock = store.scalar("MATCH (l:Lot) RETURN sum(l.servings_left * l.cost / l.servings)", Json::Null).unwrap().as_f64().unwrap();
         assert!((paid - (home + binned + stock)).abs() < 1e-6, "{paid} vs {home} + {binned} + {stock}");
+    }
+
+    #[test]
+    fn the_seed_skips_meals_and_makes_busy_days() {
+        // The draws are fixed by the seed and the key, and come near their chances.
+        let days: Vec<String> = (0..2000).map(|k| format!("day {k}")).collect();
+        let rate = |f: &dyn Fn(&str) -> bool| days.iter().filter(|d| f(d)).count() as f64 / days.len() as f64;
+        assert!((rate(&|d| skips(42, d, "dinner")) - SKIP_CHANCE).abs() < 0.03);
+        assert!((rate(&|d| busy(42, d)) - BUSY_CHANCE).abs() < 0.03);
+        assert_eq!(rate(&|d| busy(42, d)), rate(&|d| busy(42, d)));
+        assert_ne!(days.iter().map(|d| busy(42, d)).collect::<Vec<_>>(), days.iter().map(|d| busy(1, d)).collect::<Vec<_>>());
+
+        // Two weeks with seed 7: each skipped or rushed dish is listed with its reason.
+        let (mut store, a) = run(2, Some("home"), 2);
+        let fallbacks: Vec<&Json> = a["weeks"].as_array().unwrap().iter().flat_map(|w| w["fallbacks"].as_array().unwrap()).collect();
+        let eaten = |how: &str| a["weeks"].as_array().unwrap().iter().map(|w| w["eaten"][how].as_i64().unwrap_or(0)).sum::<i64>();
+        let reasons = |r: &str| fallbacks.iter().filter(|f| f["reason"] == r).count() as i64;
+        assert!(eaten("skipped") > 0, "{a}");
+        assert_eq!(reasons("skipped"), eaten("skipped"));
+        assert_eq!(reasons("busy"), eaten("busy") + fallbacks.iter().filter(|f| f["reason"] == "busy" && f["how"] == "out_instead").count() as i64);
+        // A skipped dish is cancelled and an unplanned meal out takes its time.
+        let skipped = fallbacks.iter().find(|f| f["reason"] == "skipped").unwrap();
+        let rows = store
+            .rows(
+                "MATCH (p:Meal {id: $p}), (o:Meal {id: $o}) RETURN p.status AS planned, o.status AS instead, o.date = p.date AND o.time = p.time AS same_time",
+                json!({"p": skipped["meal"], "o": skipped["eaten_instead"]}),
+            )
+            .unwrap();
+        assert_eq!(rows[0]["planned"], "cancelled");
+        assert_eq!(rows[0]["instead"], "out");
+        assert_eq!(rows[0]["same_time"], true);
     }
 
     #[test]
