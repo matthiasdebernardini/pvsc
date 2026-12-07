@@ -955,16 +955,16 @@ fn log_command() -> Command {
 fn simulate_command() -> Command {
     Command::new(
         "simulate",
-        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the committed catalogue, pairings and dishes, built into the binary, first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots reserved for it, else the first suggestion, else out at a plausible price; the seed skips about 1 planned home dish in 10 for a meal out, and makes about 1 day in 4 busy, when a dish longer than the profile's minutes gives way to the first suggestion); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars; `expiring` is judged on the last simulated day.",
+        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the committed catalogue, pairings and dishes, built into the binary, first). Each day: bin what expired; on a Monday plan the week in its mode if it is not yet planned, and the next week (--modes cycles, default economical,home,out,premium), the same in every run whatever its shop days; shop on the first day and on each shop day (--shop-days, default the profile's), the weekend list on Saturday or Sunday, the PCSV list otherwise, and every Saturday runs the weekend list for its plan changes; a meal a bought list cannot stock (unstocked) is cancelled; thaw each frozen lot a planned meal of that day or the next holds; eat each planned meal (a dish from the lots reserved for it, swapping a short need for the best `pvsc swap` candidate, else the first suggestion, else out at a plausible price; a meal not eaten for want of stock is a miss; the seed skips about 1 planned home dish in 10 for a meal out, and makes about 1 day in 4 busy, when a dish longer than the profile's minutes gives way to the first suggestion); keep leftovers of high-effort dishes, and in an economical week only of what is left in lots due within 2 days; rate each meal around a hidden taste the seed fixes, dislike an ingredient the person secretly dislikes after 2 poorly rated meals with it, and be bored for 7 days of a sauce in 3 of the last 4 home meals. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend, binned dollars, misses and what they cost, and the stock left at the end in dollars; `expiring` is judged on the last simulated day.",
     )
-    .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--trips=<1|2>] [--modes=<mode,mode>] [--db=<path>]")
+    .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--shop-days=<days>] [--modes=<mode,mode>] [--db=<path>]")
     .handler(|req| async move {
         let start = req.flag("start").map(str::to_string).ok_or_else(|| {
             fail(pvsc::Error::invalid("simulate needs --start", "Pass the first day, a Monday, like --start=2026-12-07."))
         })?;
         let weeks = req.flag_parse::<i64>("weeks")?.unwrap_or(4);
         let seed = req.flag_parse::<u64>("seed")?.unwrap_or(1);
-        let trips = req.flag_parse::<usize>("trips")?.unwrap_or(2);
+        let shop_days = req.flag("shop-days").map(str::to_string);
         let modes = req.flag("modes").map(str::to_string);
         // `expiring` is judged on the last simulated day.
         let run = with_store_judged(
@@ -973,12 +973,13 @@ fn simulate_command() -> Command {
             None,
             |s, _| {
                 demo::load_committed(s)?;
-                simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, trips, modes: modes.as_deref() })
+                simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, shop_days: shop_days.as_deref(), modes: modes.as_deref() })
             },
             |run, today| run["end"].as_str().map_or(today, str::to_string),
         )?;
         let (from, to) = (run.value["start"].clone(), run.value["end"].clone());
-        let other = if trips == 1 { "2" } else { "1" };
+        // The other arm of the comparison: one Tuesday trip, or two.
+        let other = if run.value["shop_days"].as_array().is_some_and(|d| d.len() > 1) { "tue" } else { "tue,sat" };
         Ok(run
             .output()
             .next_action(
@@ -988,11 +989,11 @@ fn simulate_command() -> Command {
             )
             .next_action(NextAction::new("pvsc likes --date=<date>", "What the ratings taught").with_param("date", ActionParam::new().value(to)))
             .next_action(
-                NextAction::new("pvsc simulate --start=<start> --weeks=<weeks> --seed=<seed> --trips=<trips> --db=<path>", "The same weeks with the other number of trips, into another store, to compare binned dollars")
+                NextAction::new("pvsc simulate --start=<start> --weeks=<weeks> --seed=<seed> --shop-days=<days> --db=<path>", "The same weeks with other shop days, into another store, to compare binned dollars and misses")
                     .with_param("start", ActionParam::new().value(start.as_str()))
                     .with_param("weeks", ActionParam::new().value(weeks))
                     .with_param("seed", ActionParam::new().value(seed))
-                    .with_param("trips", ActionParam::new().value(other))
+                    .with_param("days", ActionParam::new().value(other))
                     .with_param("path", ActionParam::new().required(true).description("A new store path, not this one")),
             )
             .into())
@@ -1007,8 +1008,8 @@ fn file_key(path: &str) -> (std::path::PathBuf, Option<std::ffi::OsString>) {
     (parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf()), p.file_name().map(|n| n.to_os_string()))
 }
 
-/// Build the demo store at `path` from nothing: the two-trip run there, the
-/// one-trip run in memory. Checked before anything is deleted: `path` must
+/// Build the demo store at `path` from nothing: seed 42's two-trip run
+/// there, the comparison's other runs in memory. Checked before anything is deleted: `path` must
 /// be a `.rl` file and `out` (where the answer goes) must not be it. The
 /// answer carries `expiring`, read on the demo's own day.
 fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
@@ -1031,13 +1032,12 @@ fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
         std::fs::remove_file(file)?;
     }
     let mut store = Store::open(path)?;
-    let mut one = Store::open(":memory:")?;
-    let built = demo::demo(&mut store, &mut one).and_then(|value| {
+    let built = demo::demo(&mut store).and_then(|value| {
         let today = value["today"].as_str().unwrap_or_default().to_string();
         let expiring = kitchen::expiring(&mut store, &today)?;
         Ok(with_expiring(value, expiring))
     });
-    let closed = store.close().and(one.close());
+    let closed = store.close();
     let value = built?;
     closed?;
     Ok(value)
@@ -1046,7 +1046,7 @@ fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
 fn demo_command() -> Command {
     Command::new(
         "demo",
-        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars on seed 42 and four more seeds (each run in memory), with seed 42's weeks, first stocking trip and binned items; plan the next week; then answer the graph questions (first one purchase, start to finish, with the cancel of a meal holding it in a rolled-back transaction; then follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion, substitute), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
+        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 8 weeks from 2026-12-07 (the four week modes twice) with seed 42 and two trips a week (tue,sat); compare three arms (two trips, one on Tuesday, one on Saturday) on seed 42 and four more seeds (each other run in memory): binned dollars beside misses and what they cost, unmet needs, groceries, eating out and the stock left at the end, summed, by week mode and by food, with seed 42's weeks, first stocking trip and binned items; plan the next week; then answer the graph questions (first one purchase, start to finish, with the cancel of a meal holding it in a rolled-back transaction; then follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion, substitute), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
     )
     .usage("pvsc demo [--db=<path.rl>] [--out=<file.json>]")
     .handler(|req| async move {
@@ -1443,7 +1443,7 @@ mod tests {
         std::fs::write(&db, "not a store").unwrap();
         let run = cli().run(["pvsc", "demo", &format!("--db={}", db.display()), &format!("--out={}", out.display())]).await;
         let Envelope::Success(demo) = run.envelope() else { panic!("{}", run.to_json()) };
-        assert_eq!(demo.result["today"], "2027-01-04");
+        assert_eq!(demo.result["today"], "2027-02-01");
         assert!(demo.result["expiring"].is_array());
         assert!(demo.next_actions.iter().any(|a| a.command.starts_with("relate query")));
         let written: Json = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();

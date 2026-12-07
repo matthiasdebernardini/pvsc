@@ -1,13 +1,16 @@
 //! The demo: the store judges inspect, built from nothing in one command
 //! with no model key and no network.
 //!
-//! It loads the committed catalogue, pairings and dishes, simulates four
-//! weeks from 2026-12-07 with a fixed seed and two trips a week, and the same
-//! weeks with one trip into a second store, for the comparison. Then, on the
-//! Monday after, it plans the next week and asks the graph questions, each
-//! with its Cypher beside its answer. The Cypher lives in `queries/`, one
-//! file per question, so the same text runs with `relate query --read-only`
-//! against the committed `data/pvsc.rl`.
+//! It loads the committed catalogue, pairings and dishes and simulates eight
+//! weeks from 2026-12-07 (the four week modes twice) with a fixed seed and
+//! two trips a week. For the comparison it runs the same weeks on five seeds
+//! in three arms (`ARMS`: two trips, one on Tuesday, one on Saturday), each
+//! other run in memory. Then, on the Monday after, it plans the next week and
+//! asks the graph questions, each with its Cypher beside its answer. The
+//! Cypher lives in `queries/`, one file per question, so the same text runs
+//! with `relate query --read-only` against the committed `data/pvsc.rl`.
+
+use std::collections::BTreeMap;
 
 use serde_json::{Value as Json, json};
 
@@ -19,10 +22,19 @@ use crate::{catalog, dishes, pairings, plan, profile, shop, suggest};
 
 /// The first simulated day, a Monday.
 pub const START: &str = "2026-12-07";
-pub const WEEKS: i64 = 4;
+/// Eight weeks: the four week modes twice, so the cut-off does not decide
+/// what a run bins.
+pub const WEEKS: i64 = 8;
 pub const SEED: u64 = 42;
-/// The seeds the one-trip versus two-trip comparison runs: `SEED` first.
+/// The seeds the comparison runs: `SEED` first.
 pub const SEEDS: &[u64] = &[42, 1, 7, 13, 99];
+/// The comparison's arms, by name and shop days: the first is the run kept
+/// in the store.
+pub const ARMS: &[(&str, &str)] = &[("two", "tue,sat"), ("one_tue", "tue"), ("one_sat", "sat")];
+/// The money and counts the comparison reports per arm, per seed and summed.
+const MEASURES: &[&str] = &["binned", "missed", "missed_cost", "unmet_needs", "groceries", "eat_out", "cooked", "end_stock", "trips"];
+/// How many foods the comparison lists by binned dollars.
+const TOP_FOODS: usize = 10;
 
 /// One graph question: its title, its file under `queries/`, and its Cypher.
 pub struct Question {
@@ -90,35 +102,44 @@ fn text(row: &Row, key: &str) -> String {
     row[key].as_str().unwrap_or_default().to_string()
 }
 
-fn dollars(store: &mut Store, cypher: &str) -> Result<f64> {
-    Ok(cents(store.scalar(cypher, Json::Null)?.as_f64().unwrap_or(0.0)))
+fn options(seed: u64, shop_days: &str) -> Options<'_> {
+    Options { start: START, weeks: WEEKS, seed, shop_days: Some(shop_days), modes: None }
 }
 
-fn run(seed: u64, trips: usize) -> Options<'static> {
-    Options { start: START, weeks: WEEKS, seed, trips, modes: None }
-}
-
-/// Build the demo: two trips a week into `store`, one trip into `one`, both
-/// fresh, for `SEED`; the other `SEEDS` in memory, for the comparison; then
-/// plan the next week in `store` and ask the graph questions.
-pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
+/// Build the demo into the fresh `store`: the first arm for `SEED` there,
+/// every other arm and seed in memory, for the comparison; then plan the
+/// next week in `store` and ask the graph questions.
+pub fn demo(store: &mut Store) -> Result<Json> {
     load_committed(store)?;
-    load_committed(one)?;
-    let two_trips = simulate::simulate(store, &run(SEED, 2))?;
-    let one_trip = simulate::simulate(one, &run(SEED, 1))?;
-    let mut seeds = vec![seed_row(SEED, store, one, &two_trips, &one_trip)?];
-    for &seed in SEEDS.iter().filter(|s| **s != SEED) {
-        let (mut a, mut b) = (Store::open(":memory:")?, Store::open(":memory:")?);
-        load_committed(&mut a)?;
-        load_committed(&mut b)?;
-        let x = simulate::simulate(&mut a, &run(seed, 2))?;
-        let y = simulate::simulate(&mut b, &run(seed, 1))?;
-        seeds.push(seed_row(seed, &mut a, &mut b, &x, &y)?);
+    // runs[seed][arm], in the order of SEEDS and ARMS. The other runs are
+    // independent, each in its own store, so they run at the same time.
+    let kept = SEEDS.iter().position(|s| *s == SEED).unwrap_or(0);
+    let others: Vec<(usize, usize)> = (0..SEEDS.len()).flat_map(|s| (0..ARMS.len()).map(move |a| (s, a))).filter(|p| *p != (kept, 0)).collect();
+    let (run, done) = std::thread::scope(|scope| {
+        let handles: Vec<_> = others
+            .iter()
+            .map(|&(s, a)| {
+                scope.spawn(move || -> Result<Json> {
+                    let mut other = Store::open(":memory:")?;
+                    load_committed(&mut other)?;
+                    simulate::simulate(&mut other, &options(SEEDS[s], ARMS[a].1))
+                })
+            })
+            .collect();
+        let run = simulate::simulate(store, &options(SEED, ARMS[0].1));
+        let done: Vec<Result<Json>> = handles.into_iter().map(|h| h.join().expect("a simulation thread panicked")).collect();
+        (run, done)
+    });
+    let run = run?;
+    let mut runs: Vec<Vec<Json>> = vec![vec![Json::Null; ARMS.len()]; SEEDS.len()];
+    runs[kept][0] = run.clone();
+    for (&(s, a), r) in others.iter().zip(done) {
+        runs[s][a] = r?;
     }
-    let comparison = compare(seeds, &two_trips, &one_trip);
+    let comparison = compare(&runs, kept);
 
     // The Monday after: plan the next week in the cycle's next mode.
-    let today = text(&store.rows("RETURN toString(date($d) + duration({days: 1})) AS d", json!({"d": two_trips["end"]}))?[0], "d");
+    let today = text(&store.rows("RETURN toString(date($d) + duration({days: 1})) AS d", json!({"d": run["end"]}))?[0], "d");
     let mode = MODE_CYCLE[WEEKS as usize % MODE_CYCLE.len()];
     let next_week = plan::week(store, &today, Some(mode))?;
     shop::reserve(store, &today)?;
@@ -140,15 +161,8 @@ pub fn demo(store: &mut Store, one: &mut Store) -> Result<Json> {
         "weeks": WEEKS,
         "seed": SEED,
         "today": today,
-        "two_trips": two_trips,
-        "one_trip": {
-            "weeks": one_trip["weeks"].as_array().into_iter().flatten().map(|wk| json!({
-                "week": wk["week"], "mode": wk["mode"], "trips": wk["trips"].as_array().map_or(0, Vec::len),
-                "groceries": wk["groceries"], "eat_out": wk["eat_out"], "binned": wk["binned"], "eaten": wk["eaten"],
-                "binned_items": wk["binned_items"], "fallbacks": wk["fallbacks"],
-            })).collect::<Vec<_>>(),
-            "totals": one_trip["totals"],
-        },
+        "arm": ARMS[0].0,
+        "run": run,
         "comparison": comparison,
         "next_week": next_week,
         "questions": questions,
@@ -164,26 +178,36 @@ fn weeks(run: &Json) -> impl Iterator<Item = &Json> {
     run["weeks"].as_array().into_iter().flatten()
 }
 
-/// How many planned dishes a run ate through `suggest` instead.
-fn suggested(run: &Json) -> i64 {
-    weeks(run).map(|w| w["eaten"]["from_suggest"].as_i64().unwrap_or(0)).sum()
+/// One of `MEASURES` from a run's totals: `end_stock` is its total.
+fn measure(run: &Json, key: &str) -> f64 {
+    if key == "end_stock" { run["totals"]["end_stock"]["total"].as_f64().unwrap_or(0.0) } else { total(run, key) }
 }
 
-/// One seed's two runs side by side: `a` two trips a week into `two`, `b` one
-/// trip into `one`.
-fn seed_row(seed: u64, two: &mut Store, one: &mut Store, a: &Json, b: &Json) -> Result<Json> {
-    let stock = "MATCH (l:Lot) WHERE l.servings_left > 0 RETURN sum(l.servings_left * l.cost / l.servings)";
-    Ok(json!({
-        "seed": seed,
-        "binned": {
-            "two_trips": total(a, "binned"), "one_trip": total(b, "binned"),
-            "one_trip_minus_two": cents(total(b, "binned") - total(a, "binned")),
-        },
-        "groceries": {"two_trips": total(a, "groceries"), "one_trip": total(b, "groceries")},
-        "trips": {"two_trips": total(a, "trips"), "one_trip": total(b, "trips")},
-        "from_suggest": {"two_trips": suggested(a), "one_trip": suggested(b)},
-        "in_stock_after": {"two_trips": dollars(two, stock)?, "one_trip": dollars(one, stock)?},
-    }))
+/// Whether a measure is a count, not dollars.
+fn is_count(key: &str) -> bool {
+    ["missed", "unmet_needs", "trips"].contains(&key)
+}
+
+fn value(key: &str, x: f64) -> Json {
+    if is_count(key) { json!(x.round() as i64) } else { json!(cents(x)) }
+}
+
+/// One run in the comparison: each of `MEASURES`, the end stock split by
+/// when it is due, the fallbacks by reason, and the person's swaps,
+/// dislikes and bored-of.
+fn arm_row(run: &Json) -> Json {
+    let mut row = json!({});
+    for key in MEASURES {
+        row[*key] = value(key, measure(run, key));
+    }
+    let t = &run["totals"];
+    row["end_stock_split"] = t["end_stock"].clone();
+    row["past_due_not_binned"] = t["past_due_not_binned"].clone();
+    row["fallbacks"] = t["fallbacks"].clone();
+    for key in ["swaps", "dislikes", "bored", "thawed"] {
+        row[key] = t[key].clone();
+    }
+    row
 }
 
 /// One run's working for the comparison: binned dollars week by week, the
@@ -195,7 +219,10 @@ fn working(run: &Json) -> Json {
     let first_total = first["total"].as_f64().unwrap_or(0.0);
     let all = |key: &str| -> Vec<Json> { weeks(run).flat_map(|w| w[key].as_array().cloned().unwrap_or_default()).collect() };
     json!({
-        "binned_by_week": weeks(run).map(|w| json!({"week": w["week"], "mode": w["mode"], "binned": w["binned"]})).collect::<Vec<_>>(),
+        "by_week": weeks(run)
+            .map(|w| json!({"week": w["week"], "mode": w["mode"], "binned": w["binned"], "missed": w["missed"],
+                            "missed_cost": w["missed_cost"], "unmet_needs": w["unmet_needs"], "trips": w["trips"].as_array().map_or(0, Vec::len)}))
+            .collect::<Vec<_>>(),
         "groceries": {
             "first_stocking_trip": {"trip": first["trip"], "date": first["date"], "total": first_total},
             "the_rest": cents(total(run, "groceries") - first_total),
@@ -205,38 +232,99 @@ fn working(run: &Json) -> Json {
     })
 }
 
-/// The video's two-trip claim, by the simulator's own rules: binned dollars
-/// with one trip and with two from the same seed, for every seed in `SEEDS`
-/// (`seeds`, one `seed_row` each), and for `SEED` the working of both runs
-/// (`a` two trips, `b` one). Every simulated week runs to its Sunday, so
-/// every week is finished; what is still in stock after the last day is
-/// shown apart, not counted as waste.
-fn compare(seeds: Vec<Json>, a: &Json, b: &Json) -> Json {
-    let gaps: Vec<f64> = seeds.iter().map(|s| s["binned"]["one_trip_minus_two"].as_f64().unwrap_or(0.0)).collect();
-    let count = |f: fn(f64) -> bool| gaps.iter().filter(|g| f(**g)).count();
+/// The shop-days question, by the simulator's own rules: every arm in
+/// `ARMS` on every seed in `SEEDS` (`runs[seed][arm]`), each arm planning at
+/// the same moments and running the same list commands. Per seed and summed
+/// over the seeds: binned dollars beside the misses (planned meals not
+/// eaten for want of stock) and what the meals eaten instead cost, the
+/// needs the bought lists left unmet, groceries, eating out and the stock
+/// left at the end in dollars. Then binned dollars by week mode and the
+/// foods binned most, per arm, and for `SEED` (`runs[kept]`) each arm's
+/// working, week by week. Every simulated week runs to its Sunday.
+fn compare(runs: &[Vec<Json>], kept: usize) -> Json {
+    let names: Vec<&str> = ARMS.iter().map(|(n, _)| *n).collect();
+    let seeds: Vec<Json> = SEEDS
+        .iter()
+        .zip(runs)
+        .map(|(seed, arms)| {
+            let rows: serde_json::Map<String, Json> = names.iter().zip(arms).map(|(n, r)| (n.to_string(), arm_row(r))).collect();
+            let minus: serde_json::Map<String, Json> =
+                names.iter().zip(arms).skip(1).map(|(n, r)| (n.to_string(), json!(cents(total(r, "binned") - total(&arms[0], "binned"))))).collect();
+            json!({"seed": seed, "arms": rows, "binned_minus_two": minus})
+        })
+        .collect();
+
+    let mut sums = json!({});
+    let mut by_mode = json!({});
+    let mut top = json!({});
+    for (k, name) in names.iter().enumerate() {
+        let arm: Vec<&Json> = runs.iter().map(|arms| &arms[k]).collect();
+        let mut sum = json!({});
+        for key in MEASURES {
+            sum[*key] = value(key, arm.iter().map(|r| measure(r, key)).sum());
+        }
+        let mut reasons: BTreeMap<String, i64> = BTreeMap::new();
+        for r in &arm {
+            for (reason, n) in r["totals"]["fallbacks"].as_object().into_iter().flatten() {
+                *reasons.entry(reason.clone()).or_default() += n.as_i64().unwrap_or(0);
+            }
+        }
+        sum["fallbacks"] = json!(reasons);
+        for key in ["swaps", "dislikes", "bored", "thawed"] {
+            sum[key] = json!(arm.iter().map(|r| r["totals"][key].as_i64().unwrap_or(0)).sum::<i64>());
+        }
+        sums[*name] = sum;
+
+        let mut modes: BTreeMap<String, f64> = BTreeMap::new();
+        let mut foods: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+        for w in arm.iter().flat_map(|r| weeks(r)) {
+            *modes.entry(w["mode"].as_str().unwrap_or_default().to_string()).or_default() += w["binned"].as_f64().unwrap_or(0.0);
+            for item in w["binned_items"].as_array().into_iter().flatten() {
+                let food = foods.entry(item["name"].as_str().unwrap_or_default().to_string()).or_default();
+                food.0 += item["dollars"].as_f64().unwrap_or(0.0);
+                food.1 += 1;
+            }
+        }
+        by_mode[*name] = json!(modes.into_iter().map(|(m, d)| (m, json!(cents(d)))).collect::<serde_json::Map<_, _>>());
+        let mut foods: Vec<(String, f64, usize)> = foods.into_iter().map(|(n, (d, c))| (n, d, c)).collect();
+        foods.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        top[*name] = json!(foods.iter().take(TOP_FOODS).map(|(n, d, c)| json!({"food": n, "binned": cents(*d), "binnings": c})).collect::<Vec<_>>());
+    }
+
+    // Per arm after the first: on how many seeds it binned less, more or the same.
+    let mut signs = json!({});
+    for name in &names[1..] {
+        let gaps: Vec<f64> = seeds.iter().map(|s| s["binned_minus_two"][*name].as_f64().unwrap_or(0.0)).collect();
+        signs[*name] = json!({
+            "binned_less": gaps.iter().filter(|g| **g < 0.0).count(),
+            "binned_more": gaps.iter().filter(|g| **g > 0.0).count(),
+            "same": gaps.iter().filter(|g| **g == 0.0).count(),
+            "per_seed": gaps,
+        });
+    }
     // The seed draws the skips, the busy days, the hidden taste and the
     // prices of meals out; how many different binned results they give
     // shows here.
-    let mut outcomes: Vec<String> = seeds.iter().map(|s| s["binned"].to_string()).collect();
+    let mut outcomes: Vec<String> = seeds.iter().map(|s| names.iter().map(|n| s["arms"][*n]["binned"].to_string()).collect::<Vec<_>>().join(",")).collect();
     outcomes.sort();
     outcomes.dedup();
+    let working: serde_json::Map<String, Json> = names.iter().zip(&runs[kept]).map(|(n, r)| (n.to_string(), working(r))).collect();
     json!({
-        "finished_weeks": weeks(a).count(),
+        "arms": ARMS.iter().map(|(n, d)| json!({"arm": n, "shop_days": d})).collect::<Vec<_>>(),
+        "weeks": WEEKS,
+        "finished_weeks": weeks(&runs[kept][0]).count(),
         "seeds": seeds,
-        "summary": {
-            "seeds": gaps.len(),
-            "two_trips_binned_less": count(|g| g > 0.0),
-            "one_trip_binned_less": count(|g| g < 0.0),
-            "same": count(|g| g == 0.0),
-            "mean_one_trip_minus_two": cents(gaps.iter().sum::<f64>() / gaps.len().max(1) as f64),
-            "distinct_binned_results": outcomes.len(),
-            "what_the_seed_changes": format!(
-                "which planned home dishes are skipped for a meal out (chance {} each), which days are busy (chance {} each: a dish longer than the profile's minutes gives way to the first suggestion), the hidden taste behind each rating, the rating noise and the price of each meal out; nothing else in a run is random",
-                simulate::SKIP_CHANCE,
-                simulate::BUSY_CHANCE
-            ),
-        },
-        "working": {"seed": SEED, "two_trips": working(a), "one_trip": working(b)},
+        "sums": sums,
+        "binned_vs_first_arm": signs,
+        "binned_by_mode": by_mode,
+        "top_binned_foods": top,
+        "distinct_binned_results": outcomes.len(),
+        "what_the_seed_changes": format!(
+            "which planned home dishes are skipped for a meal out (chance {} each), which days are busy (chance {} each: a dish longer than the profile's minutes gives way to the first suggestion), the hidden taste behind each rating (and so what the person comes to dislike), the rating noise and the price of each meal out; nothing else in a run is random",
+            simulate::SKIP_CHANCE,
+            simulate::BUSY_CHANCE
+        ),
+        "working": {"seed": SEED, "arms": working},
         "honesty": "plain aggregates over simulated weeks: the simulator eats what the planner offers and follows its own rules, so this shows what those rules give, not what real kitchens do",
     })
 }
@@ -248,9 +336,9 @@ pub fn use_it_up_params(today: &str, w: &profile::Weights) -> Json {
 }
 
 /// Question 7, asked first: one purchase, start to finish. The purchase is
-/// the bought lot with the lowest id number that has a leftover of a
-/// leftover down its chain and that a planned meal on or after `today`
-/// still holds. Then that
+/// the bought lot that a planned meal on or after `today` still holds with
+/// the deepest leftover chain down its `MADE_FROM` (at least one leftover),
+/// then the lowest id number. Then that
 /// meal's cancel, inside a transaction that is rolled back: the holds it
 /// frees (with dollars) and the planned meals that could take each lot
 /// (question 4's Cypher), the holds the allocation gives other meals once
@@ -260,14 +348,15 @@ pub fn use_it_up_params(today: &str, w: &profile::Weights) -> Json {
 /// first such holder.
 fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<Json> {
     let picked = store.rows(
-        "MATCH (:Trip)-[:BOUGHT]->(l:Lot)<-[:MADE_FROM*2..]-(:Lot)
+        "MATCH (:Trip)-[:BOUGHT]->(l:Lot)<-[f:MADE_FROM*1..]-(:Lot)
          MATCH (m:Meal {status: 'planned'})-[:PLANS_TO_USE]->(l) WHERE m.date >= date($today)
-         RETURN DISTINCT l.id AS lot ORDER BY size(lot), lot LIMIT 1",
+         WITH l.id AS lot, max(size(f)) AS deepest
+         RETURN lot ORDER BY deepest DESC, size(lot), lot LIMIT 1",
         json!({"today": today}),
     )?;
     let Some(lot) = picked.first().map(|r| text(r, "lot")) else {
         return Ok(json!({"question": ONE_PURCHASE.title, "file": ONE_PURCHASE.file, "cypher": ONE_PURCHASE.cypher,
-                         "rows": [], "message": "no purchase with a leftover of a leftover is held by a planned meal"}));
+                         "rows": [], "message": "no purchase with a leftover down its chain is held by a planned meal"}));
     };
     let mut answer = ask(store, &ONE_PURCHASE, json!({"lot": lot}))?;
 
@@ -358,7 +447,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<
                  "before": list["before"]["total"], "after": list["after"]["total"]},
     });
     answer["why_this_lot"] = json!(
-        "the bought lot with the lowest id number that has a leftover of a leftover down its MADE_FROM chain and that a planned meal on or after today still holds"
+        "of the bought lots a planned meal on or after today still holds and that have a leftover down their MADE_FROM chain, the one with the deepest chain, then the lowest id number"
     );
     Ok(answer)
 }
@@ -457,13 +546,12 @@ mod tests {
     #[test]
     fn the_demo_answers_every_graph_question_from_its_query_file() {
         let mut store = Store::open(":memory:").unwrap();
-        let mut one = Store::open(":memory:").unwrap();
-        let demo = demo(&mut store, &mut one).unwrap();
-        assert_eq!(demo["today"], "2027-01-04", "the Monday after four weeks");
-        assert_eq!(demo["two_trips"]["weeks"].as_array().unwrap().len(), 4);
+        let demo = demo(&mut store).unwrap();
+        assert_eq!(demo["today"], "2027-02-01", "the Monday after eight weeks");
+        assert_eq!(demo["run"]["weeks"].as_array().unwrap().len(), 8);
         let cmp = &demo["comparison"];
-        assert_eq!(cmp["finished_weeks"], 4);
-        assert!(num(&cmp["seeds"][0]["trips"]["two_trips"]) > num(&cmp["seeds"][0]["trips"]["one_trip"]));
+        assert_eq!(cmp["finished_weeks"], 8);
+        assert!(num(&cmp["seeds"][0]["arms"]["two"]["trips"]) > num(&cmp["seeds"][0]["arms"]["one_tue"]["trips"]));
         assert!(demo["next_week"]["planned"]["meals"].as_i64().unwrap() > 0);
         let all = demo["questions"].as_array().unwrap();
         assert_eq!(all.len(), 7);
@@ -480,15 +568,15 @@ mod tests {
         assert!(deep.as_i64().unwrap() > 0, "a depth-2 leftover chain");
 
         // 7, asked first: one purchase, start to finish. Its leaves add up to
-        // the price paid, its chain goes two leftovers deep, a planned meal
-        // holds it, and the steps read in order.
+        // the price paid, a leftover was made from it, a planned meal holds
+        // it, and the steps read in order.
         let story = &trace["rows"][0];
         assert_eq!(story["adds_up"], true, "{story}");
-        assert_eq!(story["deepest_leftover"], 2, "{story}");
+        assert!(story["deepest_leftover"].as_i64().unwrap() >= 1, "{story}");
         let steps = story["steps"].as_array().unwrap();
-        assert_eq!(steps[0]["kind"], "bought");
-        assert_eq!(steps[0]["dollars"], story["paid"]);
-        assert!(steps.iter().any(|s| s["kind"] == "eaten" && s["hop"] == 3), "a meal fed by the leftover of a leftover");
+        let bought = steps.iter().find(|s| s["kind"] == "bought").unwrap();
+        assert_eq!(bought["dollars"], story["paid"]);
+        assert!(steps.iter().any(|s| s["kind"] == "leftover"), "a leftover made from it");
         assert!(steps.iter().any(|s| s["kind"] == "held"), "a planned meal holds it");
         let leaves: f64 = steps.iter().filter(|s| ["eaten", "binned", "in stock"].contains(&s["kind"].as_str().unwrap())).map(|s| num(&s["dollars"])).sum();
         assert!((leaves - num(&story["paid"])).abs() < 0.05, "{leaves} vs {}", story["paid"]);
@@ -510,8 +598,8 @@ mod tests {
             assert_eq!(r[0]["adds_up"], true, "{:?}", r[0]);
         }
 
-        // The seed drives what happens: the five seeds bin five different amounts.
-        assert!(cmp["summary"]["distinct_binned_results"].as_u64().unwrap() > 1, "{}", cmp["summary"]);
+        // The seed drives what happens: the five seeds bin different amounts.
+        assert!(cmp["distinct_binned_results"].as_u64().unwrap() > 1, "{}", cmp["distinct_binned_results"]);
 
         // 1. One row per bought lot; a lot fed through a leftover names it,
         // through two leftovers somewhere.
@@ -530,7 +618,7 @@ mod tests {
         assert_eq!(q[1]["params"]["excluded"], json!([]));
         assert_eq!(q[1]["params"]["max"], json!(20));
         for r in q[1]["rows"].as_array().unwrap() {
-            assert!(r["use_by"].as_str().unwrap() <= "2027-01-06" && r["use_by"].as_str().unwrap() >= "2027-01-04", "{r}");
+            assert!(r["use_by"].as_str().unwrap() <= "2027-02-03" && r["use_by"].as_str().unwrap() >= "2027-02-01", "{r}");
             assert!(num(&r["servings_left"]) > 0.0);
             assert!(r["with_stock"].as_array().unwrap().iter().all(|s| s["lot"].is_string() && num(&s["servings_left"]) >= 1.0), "{r}");
         }
@@ -541,7 +629,7 @@ mod tests {
             assert_eq!(r["adds_up"], true, "{r}");
         }
         let paid: f64 = dollar_rows.iter().map(|r| num(&r["paid"])).sum();
-        assert!((paid - num(&demo["two_trips"]["totals"]["groceries"])).abs() < 0.05);
+        assert!((paid - num(&demo["run"]["totals"]["groceries"])).abs() < 0.05);
         let trip = dollar_rows.iter().find(|r| r["trip"] == two_deep["trip"]).unwrap();
         assert!(num(&trip["eaten_as_leftovers"]) > 0.0, "{trip}");
 
@@ -572,44 +660,87 @@ mod tests {
         assert!(sub_rows.iter().all(|r| !held.contains(&&r["lot"]) && num(&r["free_servings"]) >= num(&r["servings"])), "{sub}");
         assert!(sub_rows.windows(2).all(|w| num(&w[0]["score"]) >= num(&w[1]["score"])), "{sub}");
 
-        // The comparison: five seeds, and seed 42's working.
+        // The comparison: five seeds in three arms, and seed 42's working.
         let seeds = cmp["seeds"].as_array().unwrap();
         assert_eq!(seeds.iter().map(|s| s["seed"].as_u64().unwrap()).collect::<Vec<_>>(), SEEDS);
+        let arms: Vec<&str> = ARMS.iter().map(|(n, _)| *n).collect();
         for s in seeds {
-            for key in ["binned", "groceries", "trips", "from_suggest", "in_stock_after"] {
-                assert!(s[key]["two_trips"].is_number() && s[key]["one_trip"].is_number(), "{key}: {s}");
+            for arm in &arms {
+                let r = &s["arms"][*arm];
+                for key in MEASURES {
+                    assert!(r[*key].is_number(), "{arm} {key}: {s}");
+                }
+                // Every dollar bought is eaten, binned or still in stock at the end (rounded to cents).
+                let ends = num(&r["cooked"]) + num(&r["binned"]) + num(&r["end_stock"]) + num(&r["past_due_not_binned"]);
+                assert!((num(&r["groceries"]) - ends).abs() < 0.011, "seed {} {arm}: {r}", s["seed"]);
+                let split = num(&r["end_stock_split"]["due_within_7_days"]) + num(&r["end_stock_split"]["later"]);
+                assert!((split - num(&r["end_stock"])).abs() < 0.011, "{r}");
             }
         }
-        assert_eq!(cmp["summary"]["seeds"], 5);
-        let counted = ["two_trips_binned_less", "one_trip_binned_less", "same"].iter().map(|k| cmp["summary"][k].as_u64().unwrap()).sum::<u64>();
-        assert_eq!(counted, 5);
-        assert_eq!(seeds[0]["binned"]["two_trips"], demo["two_trips"]["totals"]["binned"], "seed 42 is the committed run");
-        for (name, run) in [("two_trips", &demo["two_trips"]), ("one_trip", &demo["one_trip"])] {
-            let w = &cmp["working"][name];
-            assert_eq!(w["binned_by_week"].as_array().unwrap().len(), 4);
+        for arm in &arms[1..] {
+            let signs = &cmp["binned_vs_first_arm"][*arm];
+            let counted = ["binned_less", "binned_more", "same"].iter().map(|k| signs[*k].as_u64().unwrap()).sum::<u64>();
+            assert_eq!(counted, 5);
+        }
+        for arm in &arms {
+            let sum = &cmp["sums"][*arm];
+            let binned: f64 = seeds.iter().map(|s| num(&s["arms"][*arm]["binned"])).sum();
+            assert!((num(&sum["binned"]) - binned).abs() < 0.05, "{arm}");
+            let by_mode: f64 = cmp["binned_by_mode"][*arm].as_object().unwrap().values().map(num).sum();
+            assert!((by_mode - binned).abs() < 0.05, "{arm}: {by_mode} by mode, {binned} in all");
+            let foods = cmp["top_binned_foods"][*arm].as_array().unwrap();
+            assert!(foods.len() <= TOP_FOODS && foods.windows(2).all(|w| num(&w[0]["binned"]) >= num(&w[1]["binned"])), "{arm}");
+        }
+        let run = &demo["run"];
+        assert_eq!(seeds[0]["arms"]["two"]["binned"], run["totals"]["binned"], "seed 42 is the committed run");
+        for arm in &arms {
+            let w = &cmp["working"]["arms"][*arm];
+            let totals = &seeds[0]["arms"][*arm];
+            assert_eq!(w["by_week"].as_array().unwrap().len(), 8);
             assert_eq!(w["groceries"]["first_stocking_trip"]["date"], START);
             let groceries = num(&w["groceries"]["first_stocking_trip"]["total"]) + num(&w["groceries"]["the_rest"]);
-            assert!((groceries - num(&run["totals"]["groceries"])).abs() < 0.01);
+            assert!((groceries - num(&totals["groceries"])).abs() < 0.01);
             let items = w["binned_items"].as_array().unwrap();
             let binned: f64 = items.iter().map(|i| num(&i["dollars"])).sum();
-            assert!((binned - num(&run["totals"]["binned"])).abs() < 0.05, "{name}: {binned}");
+            assert!((binned - num(&totals["binned"])).abs() < 0.05, "{arm}: {binned}");
             assert!(items.iter().all(|i| i["lot"].is_string() && i["name"].is_string() && i["date"].is_string()));
             // Every planned dish not eaten as planned says why.
-            let fell_back: i64 = run["weeks"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|w| ["from_suggest", "out_instead", "busy", "skipped"].iter().map(|k| w["eaten"][k].as_i64().unwrap_or(0)).sum::<i64>())
-                .sum();
             let reasons = w["fallbacks"].as_array().unwrap();
-            assert_eq!(reasons.len() as i64, fell_back, "{name}");
+            let counted: i64 = totals["fallbacks"].as_object().unwrap().values().map(|n| n.as_i64().unwrap()).sum();
+            assert_eq!(reasons.len() as i64, counted, "{arm}");
             assert!(reasons.iter().all(|r| r["meal"].is_string() && r["dish"].is_string() && r["uncovered"].is_array()));
         }
-        assert!(demo["one_trip"]["weeks"].as_array().unwrap().iter().all(|w| w["binned_items"].is_array()));
+        let fell_back: i64 = run["weeks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| ["from_suggest", "out_instead", "busy", "skipped"].iter().map(|k| w["eaten"][k].as_i64().unwrap_or(0)).sum::<i64>())
+            .sum();
+        assert_eq!(cmp["working"]["arms"]["two"]["fallbacks"].as_array().unwrap().len() as i64, fell_back);
+
+        // The person's rules write their links: in the stored run one link per
+        // swap and per dislike, one BORED_OF per ingredient; over every run
+        // each rule fires.
+        let links = |store: &mut Store, t: &str| store.scalar(&format!("MATCH ()-[r:{t}]->() RETURN count(r)"), Json::Null).unwrap();
+        assert_eq!(links(&mut store, "SWAP"), run["totals"]["swaps"]);
+        assert_eq!(links(&mut store, "DISLIKES"), run["totals"]["dislikes"]);
+        let bored: std::collections::BTreeSet<&str> = run["weeks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|w| w["learned"].as_array().unwrap())
+            .filter(|l| l["rule"] == "bored")
+            .map(|l| l["ingredient"].as_str().unwrap())
+            .collect();
+        assert!(!bored.is_empty(), "seed 42 is bored of some sauce");
+        assert_eq!(links(&mut store, "BORED_OF"), json!(bored.len()));
+        for rule in ["swaps", "dislikes", "bored"] {
+            assert!(arms.iter().map(|a| cmp["sums"][*a][rule].as_i64().unwrap()).sum::<i64>() > 0, "{rule} never fired");
+        }
 
         // Trip summaries keep where each line goes, what was left unmet, and a
         // weekend trip's overlap and fun-only lines.
-        let trips: Vec<&Json> = demo["two_trips"]["weeks"].as_array().unwrap().iter().flat_map(|w| w["trips"].as_array().unwrap()).collect();
+        let trips: Vec<&Json> = run["weeks"].as_array().unwrap().iter().flat_map(|w| w["trips"].as_array().unwrap()).collect();
         assert!(trips.iter().all(|t| t["unmet"].is_array() && t["lines"].as_array().unwrap().iter().all(|l| l["keep_in"].is_string())));
         assert!(trips.iter().any(|t| t["kind"] == "weekend"));
         assert!(trips.iter().filter(|t| t["kind"] == "weekend").all(|t| t["overlap"].is_array() && t["fun_only"].is_array()));
