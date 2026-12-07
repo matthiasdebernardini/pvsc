@@ -164,8 +164,8 @@ fn lot_param(lot: Option<&Json>) -> ActionParam {
     }
 }
 
-fn use_action(lot: Option<&Json>) -> NextAction {
-    NextAction::new("pvsc kitchen use <lot> [--servings=<n>]", "Take servings out of a lot").with_param("lot", lot_param(lot))
+fn ate_action(lot: Option<&Json>) -> NextAction {
+    NextAction::new("pvsc ate <lot>", "Record a meal made from this lot").with_param("lot", lot_param(lot))
 }
 
 fn bin_action(lot: Option<&Json>) -> NextAction {
@@ -204,17 +204,26 @@ fn kitchen_command() -> Command {
                         .output()
                         .next_action(NextAction::new("pvsc kitchen", "List the kitchen"))
                         .next_action(NextAction::new("pvsc trip <trip>", "See the trip and its total").with_param("trip", ActionParam::new().value(trip)))
-                        .next_action(use_action(id.as_ref())))
+                        .next_action(ate_action(id.as_ref()))
+                        .next_action(bin_action(id.as_ref())))
                 }),
         )
         .subcommand(
-            Command::new("use", "Take servings out of a lot (one when --servings is absent)")
-                .usage("pvsc kitchen use <lot> [--servings=<n>] [--db=<path>]")
+            Command::new("move", "Move a lot to another location on --date (today when absent): its use-by becomes that date plus its shelf life there (thaw a frozen lot in the Fridge, freeze one about to spoil). Refused where the ingredient does not keep, an opened jar outside the Fridge or Freezer, a leftover outside the Fridge or Freezer, and a lot used up or past its use-by")
+                .usage("pvsc kitchen move <lot> --to=<location> [--date=<YYYY-MM-DD>] [--db=<path>]")
                 .handler(|req| async move {
-                    let servings = req.flag_parse::<f64>("servings")?;
                     let id = req.require_arg(0, "lot")?.to_string();
-                    let lot = with_store(&req, |s| kitchen::use_lot(s, &id, servings))?;
-                    Ok(lot.output().next_action(NextAction::new("pvsc soon", "What to eat soon")))
+                    let to = req
+                        .flag("to")
+                        .map(str::to_string)
+                        .ok_or_else(|| fail(pvsc::Error::invalid("a move needs --to", "Pass --to=Fridge, Freezer, Pantry or Ferments.")))?;
+                    let date = req.flag("date").map(str::to_string);
+                    let lot = with_store(&req, |s| {
+                        let today = kitchen::date_or_today(s, date.as_deref())?;
+                        kitchen::move_lot(s, &id, &to, &today)
+                    })?;
+                    let id = lot.value.get("lot").cloned();
+                    Ok(lot.output().next_action(ate_action(id.as_ref())).next_action(NextAction::new("pvsc kitchen", "List the kitchen")))
                 }),
         )
 }
@@ -233,7 +242,7 @@ fn soon_command() -> Command {
             let past = rows.value.iter().find(|r| r["days_left"].as_i64().unwrap_or(0) < 0).and_then(|r| r.get("lot")).cloned();
             let mut out = rows.list();
             if let Some(id) = first {
-                out = out.next_action(use_action(Some(&id)));
+                out = out.next_action(ate_action(Some(&id)));
             }
             if let Some(id) = past {
                 out = out.next_action(bin_action(Some(&id)));
@@ -376,9 +385,9 @@ fn leftover_flags(req: &CommandRequest) -> Result<Option<meals::Leftover<'_>>, C
 fn ate_command() -> Command {
     Command::new(
         "ate",
-        "Record a meal. At home: the lots it was made from (a lot named twice counts once; a lot past its use-by on --date, or bought after it, is refused), each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from, up to its servings of each source ingredient, counting in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots. --meal=<meal> eats a planned meal from `pvsc plan`: it turns eaten (or out), keeps its dish and time, each need of the dish takes its servings per person times the household from the lots in order, and a dish that leaves something (ramen: pork broth) keeps that leftover, made only from the ingredients the dish names for it, unless --leftover says otherwise.",
+        "Record a meal. At home: the lots it was made from (a lot named twice counts once; a lot past its use-by on --date, or bought after it, is refused), each giving the profile's servings, and the next suggestion rotates its sauce, carb and vegetable prep; the meal's cost is the price of every serving used. A jar or can kept in the Pantry opens: it moves to the Fridge with its fridge days from the meal (`opened` in the answer). --leftover=<name> with --leftover-servings keeps a leftover lot (Fridge 4 days, Freezer 60) made from the meal's lots or --made-from (checked like the meal's lots); one serving of it is one serving of each source ingredient, so it has the servings asked or, when a source ingredient holds less after the meal, that less (the answer then shows servings_asked), and it counts in --leftover-slot (by default the most important slot its sources fill). Out: --out --cost=<usd>, no lots. --meal=<meal> eats a planned meal from `pvsc plan`: it turns eaten (or out), keeps its dish and time, each need of the dish takes its servings per person times the household from the lots in order; a lot that fills none of the dish's needs is refused, and so are lots that leave a need short unless --partial (the answer lists what is missing); a dish that leaves something (ramen: pork broth) keeps that leftover, made only from the ingredients the dish names for it, unless --leftover says otherwise.",
     )
-    .usage("pvsc ate [<lots...>] [--meal=<meal>] [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--leftover=<name>] [--leftover-servings=<n>] [--leftover-location=<location>] [--leftover-slot=<slot>] [--made-from=<lots>] [--out] [--cost=<usd>] [--db=<path>]")
+    .usage("pvsc ate [<lots...>] [--meal=<meal>] [--partial] [--prep=<prep>] [--time=<time>] [--date=<YYYY-MM-DD>] [--leftover=<name>] [--leftover-servings=<n>] [--leftover-location=<location>] [--leftover-slot=<slot>] [--made-from=<lots>] [--out] [--cost=<usd>] [--db=<path>]")
     .handler(|req| async move {
         let lots: Vec<String> = req.positionals().to_vec();
         let planned = req.flag("meal").map(str::to_string);
@@ -404,10 +413,14 @@ fn ate_command() -> Command {
         if cost.is_some() {
             return Err(fail(pvsc::Error::invalid("--cost is for a meal out", "Add --out, or drop --cost: a home meal costs what its servings cost.")));
         }
+        let partial = req.flag_on("partial")?;
+        if partial && planned.is_none() {
+            return Err(fail(pvsc::Error::invalid("--partial is for a planned meal", "Add --meal=<meal>, or drop --partial.")));
+        }
         let meal = with_store(&req, |s| {
             let today = kitchen::date_or_today(s, date.as_deref())?;
             match &planned {
-                Some(id) => meals::ate_planned(s, id, &lots, &today, time, prep, leftover.as_ref()),
+                Some(id) => meals::ate_planned(s, id, &lots, &today, time, prep, leftover.as_ref(), partial),
                 None => meals::ate(s, &lots, &today, time, prep, leftover.as_ref()),
             }
         })?;
@@ -983,16 +996,44 @@ mod tests {
         let added = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-07", "--time=lunch", db]).await;
         assert_eq!(added["dish"], "fried rice");
         let meal = added["meal"].as_str().unwrap().to_string();
-        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
-        ok(&["pvsc", "kitchen", "add", "rice", "--date=2026-12-07", db]).await;
-        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", &format!("--meal={meal}"), "--date=2026-12-07", db]).await;
+        for food in ["eggs", "rice", "soy sauce", "frozen peas"] {
+            ok(&["pvsc", "kitchen", "add", food, "--date=2026-12-07", db]).await;
+        }
+        let eat = format!("--meal={meal}");
+        // Eggs and rice alone leave the soy sauce and the vegetable short.
+        let run = cli().run(["pvsc", "ate", "lot-1", "lot-2", &eat, "--date=2026-12-07", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE);
+        assert!(run.to_json().to_string().contains("soy sauce (sauce)"), "{}", run.to_json());
+        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", "lot-3", "lot-4", &eat, "--date=2026-12-07", db]).await;
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["dish"], "fried rice");
         assert_eq!(eaten["time"], "lunch", "the planned time");
+        assert_eq!(eaten["missing"], json!([]));
         let run = cli().run(["pvsc", "plan", "cancel", meal.as_str(), db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn partial_eats_a_planned_dish_short_and_lists_what_is_missing() {
+        let dir = std::env::temp_dir().join(format!("pvsc-partial-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        let added = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-07", db]).await;
+        let eat = format!("--meal={}", added["meal"].as_str().unwrap());
+        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
+        ok(&["pvsc", "kitchen", "add", "rice", "--date=2026-12-07", db]).await;
+        let run = cli().run(["pvsc", "ate", "lot-1", "--partial", "--date=2026-12-07", db]).await;
+        assert_eq!(run.exit_code(), ExitCode::USAGE, "--partial needs --meal");
+        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", &eat, "--partial", "--date=2026-12-07", db]).await;
+        assert_eq!(eaten["status"], "eaten");
+        assert_eq!(
+            eaten["missing"],
+            json!([{"slot": "sauce", "ingredient": "soy sauce", "servings": 1.0}, {"slot": "vegetable", "ingredient": null, "servings": 1.0}])
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -96,12 +96,24 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
         let line = index + 2;
         let record = record.map_err(|e| Error::Csv(e.to_string()))?;
         let get = |c: &str| record.get(cols[c]).unwrap_or("").trim().to_string();
-        let bad = |c: &str, why: &str| Error::Csv(format!("line {line}, column {c}: {why}"));
+        let bad = |c: &str, why: &str| Error::Csv(format!("line {line} ({}), column {c}: {why}", get("ingredient")));
         let int = |c: &str| -> Result<Option<i64>> {
             let v = get(c);
             if v.is_empty() { Ok(None) } else { v.parse().map(Some).map_err(|_| bad(c, "not a whole number")) }
         };
-        let num = |c: &str| -> Result<f64> { get(c).parse().map_err(|_| bad(c, "not a number")) };
+        let days = |c: &str| -> Result<Option<i64>> {
+            match int(c)? {
+                Some(d) if d <= 0 => Err(bad(c, "must be a whole number of days above zero")),
+                d => Ok(d),
+            }
+        };
+        let num = |c: &str| -> Result<f64> {
+            match get(c).parse::<f64>() {
+                Ok(v) if v.is_finite() && v > 0.0 => Ok(v),
+                Ok(_) => Err(bad(c, "must be a finite number above zero")),
+                Err(_) => Err(bad(c, "not a number")),
+            }
+        };
 
         let slot = get("slot");
         if !SLOTS.contains(&slot.as_str()) {
@@ -121,7 +133,7 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
         }
         let mut shelf = BTreeMap::new();
         for location in LOCATIONS {
-            if let Some(days) = int(&format!("{}_days", location.to_lowercase()))? {
+            if let Some(days) = days(&format!("{}_days", location.to_lowercase()))? {
                 shelf.insert(location.to_string(), days);
             }
         }
@@ -277,6 +289,25 @@ mod tests {
             rice,carb,,,15,Pantry,,,730,,rice,Whole Foods,W,premium,bag,20,3.99,false,estimate,2026-12-06\n";
         let err = parse(text).unwrap_err();
         assert!(err.to_string().contains("line 3"), "{err}");
+    }
+
+    #[test]
+    fn bad_numbers_are_refused_naming_the_row() {
+        let head = "ingredient,slot,animal,preps,minutes,home,fridge_days,freezer_days,pantry_days,ferments_days,epicure,store,brand,tier,unit,servings,price,on_sale,price_source,price_date\n";
+        let good = "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06\n";
+        assert!(parse(&format!("{head}{good}")).is_ok());
+        for (bad, column) in [
+            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,0,2.19,false,estimate,2026-12-06", "servings"),
+            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,-2,2.19,false,estimate,2026-12-06", "servings"),
+            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,-2.19,false,estimate,2026-12-06", "price"),
+            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,NaN,2.19,false,estimate,2026-12-06", "servings"),
+            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,inf,false,estimate,2026-12-06", "price"),
+            ("rice,carb,,,20,Pantry,,,0,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06", "pantry_days"),
+            ("rice,carb,,,20,Pantry,-3,,730,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06", "fridge_days"),
+        ] {
+            let err = parse(&format!("{head}{bad}\n")).unwrap_err().to_string();
+            assert!(err.contains("line 2 (rice)") && err.contains(&format!("column {column}")), "{bad}: {err}");
+        }
     }
 
     #[test]

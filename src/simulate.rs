@@ -383,7 +383,7 @@ fn eat(store: &mut Store, w: &profile::Weights, seed: u64, rng: &mut Rng, day: &
         let name = format!("{dish} leftovers");
         let leftover = (!sources.is_empty())
             .then(|| Leftover { name: &name, servings: w.servings, made_from: Some(sources), ..Default::default() });
-        (meals::ate_planned(store, &id, &lots, day, None, None, leftover.as_ref())?, "as_planned")
+        (meals::ate_planned(store, &id, &lots, day, None, None, leftover.as_ref(), false)?, "as_planned")
     } else {
         match suggest::suggest(store, day, 1) {
             Ok(offer) => {
@@ -444,7 +444,7 @@ fn week_summary(store: &mut Store, monday: &str, sunday: &str, mode: &str, trips
     )?;
     let meals: serde_json::Map<String, Json> = statuses.iter().map(|r| (text(r, "status"), r["meals"].clone())).collect();
     let binned_lots = store.scalar(
-        "MATCH (l:Lot) WHERE l.binned > 0 AND l.binned_on >= date($from) AND l.binned_on <= date($to) RETURN count(l)",
+        "MATCH (b:Binning)-[:BINNED]->(l:Lot) WHERE b.date >= date($from) AND b.date <= date($to) RETURN count(DISTINCT l)",
         json!({"from": monday, "to": sunday}),
     )?;
     let premium: f64 = trips.iter().filter_map(|t| t["premium_total"].as_f64()).sum();
@@ -507,7 +507,8 @@ mod tests {
         let early = count(&mut store, "MATCH (m:Meal)-[:USED]->(l:Lot) WHERE m.date < coalesce(l.bought, l.made) RETURN count(*)");
         assert_eq!(early, 0);
         // What was binned had expired; nothing expired is left unbinned before the last day.
-        assert_eq!(count(&mut store, "MATCH (l:Lot) WHERE l.binned > 0 AND l.binned_on <= l.use_by RETURN count(l)"), 0);
+        assert!(count(&mut store, "MATCH (b:Binning) RETURN count(b)") > 0);
+        assert_eq!(count(&mut store, "MATCH (b:Binning)-[:BINNED]->(l:Lot) WHERE b.date <= l.use_by RETURN count(b)"), 0);
         assert_eq!(count(&mut store, "MATCH (l:Lot) WHERE l.servings_left > 0 AND l.use_by < date('2026-12-20') RETURN count(l)"), 0);
 
         // Follow the dollar: what the trips paid is what was eaten, binned or is still in stock.
@@ -538,7 +539,7 @@ mod tests {
         kitchen::add(&mut store, kitchen::NewLot { ingredient: "cucumbers", date: Some(MONDAY), ..Default::default() }).unwrap(); // lot-6
         let lots = dish_lots(&mut store, id, MONDAY, &[], 3.0).unwrap().unwrap();
         assert_eq!(lots, ["lot-2", "lot-1", "lot-5", "lot-3", "lot-4", "lot-6"]);
-        let eaten = meals::ate_planned(&mut store, id, &lots, MONDAY, None, None, None).unwrap();
+        let eaten = meals::ate_planned(&mut store, id, &lots, MONDAY, None, None, None, false).unwrap();
         let mut by_slot: BTreeMap<String, f64> = BTreeMap::new();
         for u in eaten["used"].as_array().unwrap() {
             *by_slot.entry(text(u.as_object().unwrap(), "slot")).or_default() += u["servings"].as_f64().unwrap();

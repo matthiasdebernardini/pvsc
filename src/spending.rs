@@ -1,8 +1,8 @@
 //! The spending log: dollars by week (weeks start on Monday). Groceries are
 //! what the trips paid; eat-out is the cost of meals eaten out; cooked is the
 //! price of the servings home meals used, leftovers included at what they
-//! inherited; binned is the price of the servings thrown away, counted in the
-//! week of the lot's last binning.
+//! inherited; binned is the price of the servings thrown away, each
+//! `Binning` counted in the week of its date.
 
 use serde_json::{Value as Json, json};
 
@@ -21,8 +21,8 @@ pub fn log(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<Js
              UNION ALL
              MATCH (m:Meal {status: 'eaten'}) RETURN m.date AS day, 'cooked' AS kind, m.cost AS dollars, m.id AS item
              UNION ALL
-             MATCH (l:Lot) WHERE l.binned > 0
-             RETURN l.binned_on AS day, 'binned' AS kind, l.binned * l.cost / l.servings AS dollars, l.id AS item
+             MATCH (b:Binning)-[:BINNED]->(l:Lot)
+             RETURN b.date AS day, 'binned' AS kind, b.dollars AS dollars, l.id AS item
          }
          WITH day, kind, dollars, item
          WHERE ($from IS NULL OR day >= date($from)) AND ($to IS NULL OR day <= date($to))
@@ -97,5 +97,16 @@ mod tests {
         assert_eq!(later["weeks"].as_array().unwrap().len(), 1);
         assert_eq!(later["totals"]["groceries"], json!(1.99));
         assert_eq!(log(&mut store, None, Some("2026-11-29")).unwrap()["weeks"], json!([]));
+    }
+
+    #[test]
+    fn each_binning_counts_in_its_own_week() {
+        // Black beans: 2 servings for $0.89. One binned on Sunday 12-13, one on Monday 12-14.
+        let mut store = kitchen_with(&[("black beans", "2026-12-07")]);
+        kitchen::bin(&mut store, "lot-1", Some(1.0), "2026-12-13").unwrap();
+        kitchen::bin(&mut store, "lot-1", Some(1.0), "2026-12-14").unwrap();
+        let weeks = log(&mut store, None, None).unwrap()["weeks"].clone();
+        let binned: Vec<(&str, f64)> = weeks.as_array().unwrap().iter().map(|w| (w["week"].as_str().unwrap(), w["binned"].as_f64().unwrap())).collect();
+        assert_eq!(binned, [("2026-12-07", 0.45), ("2026-12-14", 0.45)]);
     }
 }

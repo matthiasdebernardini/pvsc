@@ -455,7 +455,7 @@ mod tests {
         let meal = add(&mut store, "ramen from scratch", "2026-12-12", None).unwrap();
         let id = meal["meal"].as_str().unwrap();
         let lots: Vec<String> = (1..=7).map(|n| format!("lot-{n}")).collect();
-        let eaten = meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None).unwrap();
+        let eaten = meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None, false).unwrap();
         assert_eq!(eaten["meal"], id);
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["dish"], "ramen from scratch");
@@ -472,14 +472,14 @@ mod tests {
         assert_eq!(left(&mut store, "lot-2"), json!(5.0), "one egg eaten, none into the broth");
         assert_eq!(left(&mut store, "lot-5"), json!(3.0), "one green onion eaten, none into the broth");
         assert_eq!(list(&mut store, None, None).unwrap().len(), 0);
-        assert_eq!(meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None, false).unwrap_err().code(), "INVALID_INPUT");
         let n = store.scalar("MATCH (m:Meal) RETURN count(m)", Json::Null).unwrap();
         assert_eq!(n, json!(1), "the planned meal became the eaten one");
 
         // A planned meal out is eaten out.
         let w = week(&mut store, MONDAY, None).unwrap();
         let out = of(&w, |m| m["out"] == true)[0]["meal"].as_str().unwrap().to_string();
-        assert_eq!(meals::ate_planned(&mut store, &out, &lots, "2026-12-11", None, None, None).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(meals::ate_planned(&mut store, &out, &lots, "2026-12-11", None, None, None, false).unwrap_err().code(), "INVALID_INPUT");
         let done = meals::ate_out_planned(&mut store, &out, "2026-12-11", None, 18.0).unwrap();
         assert_eq!(done["status"], "out");
         assert_eq!(done["cost"], json!(18.0));

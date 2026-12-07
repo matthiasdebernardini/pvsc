@@ -5,8 +5,13 @@
 //! came on a trip: `(Trip)-[:BOUGHT {servings, price}]->(Lot)`, and
 //! `(Trip)-[:AT]->(Store)`. A leftover `PROVIDES` one ingredient in the slot it
 //! counts as and is `MADE_FROM` other lots (see `meals`). Every lot is `IN` a
-//! location; its use-by date is its date plus the shelf life there. Food
-//! thrown away is `binned`: servings and date on the lot.
+//! location; its use-by date is its date plus the shelf life there, and
+//! moving it (`move_lot`) starts that clock again at the new place. A jar or
+//! can kept in the Pantry is `opened` by the first meal or leftover that takes
+//! from it: it moves to the Fridge and keeps its fridge days from then, when
+//! that is sooner. Food leaves the kitchen only when eaten (see `meals`) or
+//! thrown away: each throw is a `(Binning {date, servings, dollars})-[:BINNED]->(Lot)`,
+//! and the lot keeps the running total in `binned`.
 
 use serde_json::{Value as Json, json};
 
@@ -34,7 +39,7 @@ const LOT_VIEW: &str = "
            l.qty AS qty, p.unit AS unit, l.servings AS servings, l.servings_left AS servings_left, round(l.cost, 2) AS cost,
            toString(l.bought) AS bought, toString(l.made) AS made, toString(l.use_by) AS use_by,
            duration.inDays(date($today), l.use_by).days AS days_left,
-           l.binned AS binned, toString(l.binned_on) AS binned_on";
+           toString(l.opened) AS opened, l.binned AS binned";
 
 /// What to put in the kitchen.
 #[derive(Debug, Clone, Default)]
@@ -215,23 +220,81 @@ pub fn lot_by_id(store: &mut Store, id: &str, today: &str) -> Result<Row> {
     rows.into_iter().next().ok_or_else(|| Error::not_found("lot", id))
 }
 
-/// Take servings out of a lot (1 when absent) and return what is left.
-pub fn use_lot(store: &mut Store, id: &str, servings: Option<f64>) -> Result<Row> {
-    let servings = servings.unwrap_or(1.0);
-    if !(servings > 0.0 && servings.is_finite()) {
-        return Err(Error::invalid(format!("servings must be above zero, got {servings}"), "Pass --servings with a positive number."));
-    }
-    let today = store.today()?;
-    let lot = lot_by_id(store, id, &today)?;
-    if lot["servings_left"].as_f64().unwrap_or(0.0) <= 0.0 {
-        return Err(Error::invalid(format!("{id} is already used up"), "Pick another lot from `pvsc kitchen`."));
-    }
-    store.run(
-        "MATCH (l:Lot {id: $id})
-         SET l.servings_left = CASE WHEN l.servings_left > $n THEN l.servings_left - $n ELSE 0.0 END",
-        json!({"id": id, "n": servings}),
+/// Open the bought Pantry lots among `ids` that a meal or a leftover just
+/// took from on `date`, when the ingredient keeps in the Fridge and its
+/// fridge days from `date` end before the lot's use-by: each moves to the
+/// Fridge, records `opened` (the first time) and keeps its fridge days from
+/// then. Freezer and Ferments lots are left as they are. Returns the lots
+/// opened, with their new place and use-by.
+pub fn open_taken(store: &mut Store, ids: &[String], date: &str) -> Result<Vec<Row>> {
+    store.rows(
+        "MATCH (l:Lot {kind: 'bought'})-[r:IN]->(:Location {name: 'Pantry'}), (l)-[:IS]->(:Product)-[:OF]->(i:Ingredient),
+               (fridge:Location {name: 'Fridge'})
+         WHERE l.id IN $ids AND i.fridge_days IS NOT NULL
+           AND date($date) + duration({days: i.fridge_days}) < l.use_by
+         DELETE r
+         CREATE (l)-[:IN]->(fridge)
+         SET l.opened = coalesce(l.opened, date($date)), l.use_by = date($date) + duration({days: i.fridge_days})
+         RETURN l.id AS lot, fridge.name AS location, toString(l.opened) AS opened, toString(l.use_by) AS use_by
+         ORDER BY lot",
+        json!({"ids": ids, "date": date}),
+    )
+}
+
+/// Move a lot to another location on `date` (today when absent): its use-by
+/// becomes `date` plus its shelf life there. A bought lot keeps only where
+/// its ingredient has a shelf life, an opened one only in the Fridge or the
+/// Freezer, and a leftover only where leftovers keep (`LEFTOVER_DAYS`). A
+/// lot used up, past its use-by on `date`, or not yet in the kitchen then,
+/// is refused.
+pub fn move_lot(store: &mut Store, id: &str, to: &str, date: &str) -> Result<Row> {
+    let location = location_name(to)?;
+    let found = store.rows(
+        "MATCH (l:Lot {id: $id})-[:IN]->(loc:Location)
+         OPTIONAL MATCH (l)-[:IS]->(:Product)-[:OF]->(i:Ingredient)
+         RETURN l.kind AS kind, loc.name AS location, l.servings_left AS left, toString(l.use_by) AS use_by,
+                toString(coalesce(l.bought, l.made)) AS since, l.opened IS NOT NULL AS opened,
+                {Freezer: i.freezer_days, Fridge: i.fridge_days, Pantry: i.pantry_days, Ferments: i.ferments_days} AS shelf",
+        json!({"id": id}),
     )?;
-    lot_by_id(store, id, &today)
+    let lot = found.into_iter().next().ok_or_else(|| Error::not_found("lot", id))?;
+    let text = |k: &str| lot[k].as_str().unwrap_or_default().to_string();
+    if text("location") == location {
+        return Err(Error::invalid(format!("{id} is already in the {location}"), "Pass another --to."));
+    }
+    if lot["left"].as_f64().unwrap_or(0.0) <= 0.0 {
+        return Err(Error::invalid(format!("{id} is used up"), "Pick a lot with servings left from `pvsc kitchen`."));
+    }
+    if text("use_by").as_str() < date {
+        return Err(Error::invalid(
+            format!("{id} was due on {}, before {date}", text("use_by")),
+            format!("Bin it with `pvsc bin {id} --date={date}`."),
+        ));
+    }
+    if text("since").as_str() > date {
+        return Err(Error::invalid(format!("{id} came into the kitchen on {}, after {date}", text("since")), "Give the day of the move with --date."));
+    }
+    let keeps: Vec<(&str, i64)> = if lot["kind"] == "leftover" {
+        crate::meals::LEFTOVER_DAYS.to_vec()
+    } else {
+        LOCATIONS
+            .iter()
+            .filter(|l| lot["opened"] != true || ["Fridge", "Freezer"].contains(*l))
+            .filter_map(|l| lot["shelf"][*l].as_i64().map(|d| (*l, d)))
+            .collect()
+    };
+    let days = keeps.iter().find(|(l, _)| *l == location).map(|(_, d)| *d).ok_or_else(|| {
+        let names: Vec<&str> = keeps.iter().map(|(l, _)| *l).collect();
+        Error::invalid(format!("{id} does not keep in the {location}"), format!("Move it to one of: {}.", names.join(", ")))
+    })?;
+    store.run(
+        "MATCH (l:Lot {id: $id})-[r:IN]->(), (loc:Location {name: $location})
+         DELETE r
+         CREATE (l)-[:IN]->(loc)
+         SET l.use_by = date($date) + duration({days: $days})",
+        json!({"id": id, "location": location, "date": date, "days": days}),
+    )?;
+    lot_by_id(store, id, date)
 }
 
 /// Every lot with something left, by location and then use-by date.
@@ -279,9 +342,9 @@ pub fn expiring(store: &mut Store, today: &str) -> Result<Vec<Row>> {
 }
 
 /// Throw food away: take `servings` (all that is left when absent) out of a
-/// lot and record them as binned on `date`. The lot keeps the binned
-/// servings and the date of the last binning; the answer adds the dollars
-/// thrown away.
+/// lot and record them as a `Binning` on `date`, with the dollars thrown
+/// away. The lot keeps the running total of binned servings; the answer adds
+/// this binning's servings and dollars.
 pub fn bin(store: &mut Store, id: &str, servings: Option<f64>, date: &str) -> Result<Row> {
     if let Some(n) = servings
         && !(n > 0.0 && n.is_finite())
@@ -296,8 +359,9 @@ pub fn bin(store: &mut Store, id: &str, servings: Option<f64>, date: &str) -> Re
     let n = servings.unwrap_or(left).min(left);
     let dollars = store.scalar(
         "MATCH (l:Lot {id: $id})
-         SET l.binned = coalesce(l.binned, 0.0) + $n, l.binned_on = date($date), l.servings_left = l.servings_left - $n
-         RETURN $n * l.cost / l.servings",
+         SET l.binned = coalesce(l.binned, 0.0) + $n, l.servings_left = l.servings_left - $n
+         CREATE (b:Binning {date: date($date), servings: $n, dollars: $n * l.cost / l.servings})-[:BINNED]->(l)
+         RETURN b.dollars",
         json!({"id": id, "n": n, "date": date}),
     )?;
     let mut row = lot_by_id(store, id, date)?;
@@ -358,14 +422,29 @@ mod tests {
     }
 
     #[test]
-    fn using_a_lot_lowers_what_is_left_and_empties_it() {
+    fn moving_a_lot_restarts_its_use_by_where_it_keeps() {
         let mut store = kitchen();
-        add_on(&mut store, "eggs", None, "2026-12-01");
-        assert_eq!(use_lot(&mut store, "lot-1", Some(2.0)).unwrap()["servings_left"], json!(4.0));
-        assert_eq!(use_lot(&mut store, "lot-1", Some(10.0)).unwrap()["servings_left"], json!(0.0));
-        assert_eq!(use_lot(&mut store, "lot-1", None).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(use_lot(&mut store, "lot-9", None).unwrap_err().code(), "LOT_NOT_FOUND");
-        assert!(list(&mut store, "2026-12-02", None).unwrap().is_empty());
+        add_on(&mut store, "chicken thighs", Some("Freezer"), "2026-12-01"); // lot-1
+        // Thaw it: two fridge days from the move.
+        let thawed = move_lot(&mut store, "lot-1", "fridge", "2026-12-10").unwrap();
+        assert_eq!(thawed["location"], "Fridge");
+        assert_eq!(thawed["use_by"], "2026-12-12");
+        assert_eq!(store.scalar("MATCH (:Lot {id: 'lot-1'})-[r:IN]->() RETURN count(r)", Json::Null).unwrap(), json!(1));
+        let refused = |store: &mut Store, id: &str, to: &str, date: &str| move_lot(store, id, to, date).unwrap_err();
+        assert!(refused(&mut store, "lot-1", "Pantry", "2026-12-11").fix().contains("Freezer, Fridge"), "chicken keeps nowhere else");
+        assert!(refused(&mut store, "lot-1", "Fridge", "2026-12-11").to_string().contains("already"));
+        assert!(refused(&mut store, "lot-1", "Freezer", "2026-12-13").to_string().contains("due on 2026-12-12"));
+        assert!(refused(&mut store, "lot-1", "Freezer", "2026-11-30").to_string().contains("after 2026-11-30"));
+        assert_eq!(refused(&mut store, "lot-9", "Freezer", "2026-12-11").code(), "LOT_NOT_FOUND");
+        bin(&mut store, "lot-1", None, "2026-12-11").unwrap();
+        assert!(refused(&mut store, "lot-1", "Freezer", "2026-12-11").to_string().contains("used up"));
+
+        // A leftover keeps only in the Fridge or the Freezer.
+        let mut store = crate::testing::kitchen_with(&[("chicken thighs", "2026-12-05")]);
+        let bowl = crate::meals::Leftover { name: "chicken", servings: 1.0, ..Default::default() };
+        crate::meals::ate(&mut store, &["lot-1".into()], "2026-12-05", None, None, Some(&bowl)).unwrap();
+        assert!(move_lot(&mut store, "lot-2", "Pantry", "2026-12-06").unwrap_err().fix().contains("Fridge, Freezer"));
+        assert_eq!(move_lot(&mut store, "lot-2", "Freezer", "2026-12-06").unwrap()["use_by"], "2027-02-04");
     }
 
     #[test]
@@ -440,8 +519,11 @@ mod tests {
         assert_eq!(lot["dollars"], json!(0.5));
         let lot = bin(&mut store, "lot-1", None, "2026-11-29").unwrap();
         assert_eq!(lot["binned"], json!(4.0), "the rest");
-        assert_eq!(lot["binned_on"], "2026-11-29");
         assert_eq!(lot["dollars"], json!(1.49));
+        let binnings = store
+            .rows("MATCH (b:Binning)-[:BINNED]->(:Lot {id: 'lot-1'}) RETURN toString(b.date) AS date, b.servings AS servings ORDER BY date", Json::Null)
+            .unwrap();
+        assert_eq!(json!(binnings), json!([{"date": "2026-11-28", "servings": 1.0}, {"date": "2026-11-29", "servings": 3.0}]), "each binning on its own date");
         assert!(soon(&mut store, "2026-12-06", 0).unwrap().is_empty());
         assert!(expiring(&mut store, "2026-12-06").unwrap().is_empty());
         assert_eq!(bin(&mut store, "lot-1", None, "2026-11-29").unwrap_err().code(), "INVALID_INPUT");
