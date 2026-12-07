@@ -787,9 +787,13 @@ fn round3(x: f64) -> f64 {
 pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&str>, shop: Option<&str>, buy: bool) -> Result<Json> {
     let (profile, _) = profile::get(store)?;
     let w = profile.weights();
+    // Every argument is checked before the first write.
     let busy = busy_weekend(busy, &profile)?;
     if let Some(f) = fun {
         crate::dishes::get(store, f)?;
+    }
+    if let Some(s) = shop {
+        store_name(s)?;
     }
     let row = &store.rows(
         "WITH date.truncate('week', date($d)) AS w

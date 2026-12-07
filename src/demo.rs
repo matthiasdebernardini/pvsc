@@ -57,9 +57,9 @@ pub const WHY_THIS_SUGGESTION: Question = Question {
 
 /// Load the committed catalogue, pairings and dishes, built into the binary.
 pub fn load_committed(store: &mut Store) -> Result<()> {
-    catalog::load(store, &catalog::parse(include_str!("../data/catalog.csv"))?)?;
-    pairings::load(store, &pairings::parse_csv(include_str!("../data/pairings.csv"))?)?;
-    dishes::load(store, &dishes::parse(include_str!("../data/dishes.csv"))?)?;
+    catalog::load(store, &catalog::parse(catalog::BUILT_IN)?)?;
+    pairings::load(store, &pairings::parse_csv(pairings::BUILT_IN)?)?;
+    dishes::load(store, &dishes::parse(dishes::BUILT_IN)?)?;
     Ok(())
 }
 

@@ -17,7 +17,11 @@ use crate::catalog::Ingredient;
 use crate::error::{Error, Result};
 use crate::store::Store;
 
+/// The pairings file `pvsc pairings refresh` writes by default.
 pub const DEFAULT_PAIRINGS: &str = "data/pairings.csv";
+
+/// The committed pairings, built into the binary.
+pub const BUILT_IN: &str = include_str!("../data/pairings.csv");
 pub const EPICURE_URL: &str = "https://epicure-mcp.kaikaku.ai/mcp";
 const HEADER: &str = "a,b,score,label,source";
 

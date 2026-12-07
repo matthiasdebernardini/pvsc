@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use relate::{Connection, Database, Value};
+use relate::{Connection, Database, OpenMode, OpenOptions, Value};
 use serde_json::{Map, Value as Json};
 
 use crate::error::{Error, Result};
@@ -68,6 +68,39 @@ impl Store {
         Ok(store)
     }
 
+    /// Open the store at `path` read-only: every write is refused and the
+    /// file is left exactly as it was. A missing store is not created. On
+    /// `:memory:` there is nothing to keep, so this is a fresh store as
+    /// `open` makes it.
+    pub fn open_read_only(path: &str) -> Result<Store> {
+        if path == ":memory:" {
+            return Store::open(path);
+        }
+        if !std::path::Path::new(path).exists() {
+            return Err(Error::not_found("store", path));
+        }
+        let db = Database::open_with(path, OpenOptions::with_mode(OpenMode::ReadOnly))?;
+        let conn = db.connect()?;
+        Ok(Store { conn, db, path: path.to_string() })
+    }
+
+    /// Start a transaction: what follows is written by `commit` or dropped
+    /// by `rollback`. Transactions do not nest.
+    pub fn begin(&mut self) -> Result<()> {
+        Ok(self.conn.begin()?)
+    }
+
+    /// Write what the transaction did.
+    pub fn commit(&mut self) -> Result<()> {
+        self.conn.commit()?;
+        Ok(())
+    }
+
+    /// Drop what the transaction did.
+    pub fn rollback(&mut self) -> Result<()> {
+        Ok(self.conn.rollback()?)
+    }
+
     /// Checkpoint what this session wrote and release the store.
     pub fn close(self) -> Result<()> {
         let Store { conn, db, .. } = self;
@@ -101,10 +134,26 @@ impl Store {
     /// Run `f` inside a transaction and roll it back, whatever `f` answers:
     /// a "what if" that leaves the store as it was.
     pub fn rolled_back<T>(&mut self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
-        self.conn.begin()?;
+        self.begin()?;
         let out = f(self);
-        self.conn.rollback()?;
+        self.rollback()?;
         out
+    }
+
+    /// Run `f` inside a transaction: commit when it answers Ok, roll back
+    /// when it fails, so a failed command leaves the store as it was.
+    pub fn atomic<T>(&mut self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+        self.begin()?;
+        match f(self) {
+            Ok(value) => {
+                self.commit()?;
+                Ok(value)
+            }
+            Err(e) => {
+                self.rollback()?;
+                Err(e)
+            }
+        }
     }
 
     /// The first row's first column, or `Null` when there is no row.
@@ -217,6 +266,28 @@ mod tests {
         let err = store.rolled_back(|s| s.run("CREATE (:Location {name: 'Fridge'})", Json::Null));
         assert_eq!(err.unwrap_err().code(), "STORE_ERROR", "a failing write still rolls back");
         store.run("CREATE (:Location {name: 'Shelf'})", Json::Null).unwrap();
+    }
+
+    #[test]
+    fn an_atomic_write_commits_on_ok_and_rolls_back_on_err() {
+        let dir = std::env::temp_dir().join(format!("pvsc-atomic-test-{}", std::process::id()));
+        let path = dir.join("t.rl");
+        let path = path.to_str().unwrap();
+        let mut store = Store::open(path).unwrap();
+        store.atomic(|s| s.run("CREATE (:Location {name: 'Shelf'})", Json::Null)).unwrap();
+        let failed: Result<()> = store.atomic(|s| {
+            s.run("CREATE (:Location {name: 'Cellar'})", Json::Null)?;
+            Err(Error::invalid("late failure", "none"))
+        });
+        assert!(failed.is_err());
+        store.close().unwrap();
+        let mut store = Store::open_read_only(path).unwrap();
+        let count = |s: &mut Store, name: &str| s.scalar("MATCH (l:Location {name: $n}) RETURN count(l)", json!({"n": name})).unwrap();
+        assert_eq!(count(&mut store, "Shelf"), json!(1));
+        assert_eq!(count(&mut store, "Cellar"), json!(0), "the failed write was rolled back");
+        assert!(store.run("CREATE (:Location {name: 'Attic'})", Json::Null).is_err(), "a read-only store refuses writes");
+        store.close().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

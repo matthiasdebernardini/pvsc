@@ -53,7 +53,7 @@ cargo run --release -- shop pcsv --date=2027-01-05
 cargo run --release -- log
 ```
 
-These write to `data/pvsc.rl` when they change something (`--buy`, `ate`, `plan`); `git checkout data/pvsc.rl` puts the committed store back. `--db=<path>` or `PVSC_DB` points them at another store.
+A command that only reads (`kitchen`, `soon`, `suggest`, `shop pcsv` without `--buy`, `plan`, `dishes`, `catalog`, `trip`, `log`, `likes`, `profile`, `status`) opens the store read-only and leaves it byte for byte as it was. The others write to `data/pvsc.rl` (`--buy`, `ate`, `plan add`, ...) in one transaction, so a command that fails changes nothing; `git checkout data/pvsc.rl` puts the committed store back. `--db=<path>` or `PVSC_DB` points them at another store (the demo takes only `--db`), and every next action an answer suggests carries that store and the command's `--date`.
 
 ## The Relate store
 

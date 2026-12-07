@@ -31,50 +31,182 @@ fn fail(e: pvsc::Error) -> CommandError {
         .retryable(e.retryable())
 }
 
-/// What a store command answers: its value, and the lots due within two
-/// days of the command's `--date` (else today), after the command ran.
+/// Whether a command may write to the store. A reading command opens it
+/// read-only, so the file stays byte for byte as it was.
+#[derive(Clone, Copy, PartialEq)]
+enum Access {
+    Read,
+    Write,
+}
+
+/// The commands that take `--date`, by their path. A follow-up to one of
+/// them keeps the day the command ran on.
+const DATED: &[&str] = &[
+    "pvsc kitchen",
+    "pvsc kitchen add",
+    "pvsc kitchen move",
+    "pvsc soon",
+    "pvsc bin",
+    "pvsc suggest",
+    "pvsc ate",
+    "pvsc plan add",
+    "pvsc plan cancel",
+    "pvsc plan week",
+    "pvsc shop pcsv",
+    "pvsc shop weekend",
+    "pvsc bored",
+    "pvsc likes",
+];
+
+/// Where a command's follow-ups run: the store it opened and, when it was
+/// given a date, the day it ran on.
+struct Scope {
+    db: String,
+    date: Option<String>,
+}
+
+impl Scope {
+    /// The scope of a command that failed before it resolved its day.
+    fn of(req: &CommandRequest) -> Scope {
+        Scope { db: db_path(req), date: req.flag("date").map(str::to_string) }
+    }
+
+    /// The action, run against the same store and, when the command was
+    /// given a date, on the same day: `--db` and `--date` (`--from` for the
+    /// plan list) are added as filled params, unless the action names them.
+    fn on(&self, mut action: NextAction) -> NextAction {
+        let path: Vec<&str> =
+            action.command.split_whitespace().take_while(|w| !w.starts_with(['<', '[', '-'])).collect();
+        let path = path.join(" ");
+        if !path.starts_with("pvsc ") || path.starts_with("pvsc pairings") || path == "pvsc demo" {
+            return action;
+        }
+        if !action.command.contains("--db=") {
+            action.command.push_str(" --db=<db>");
+            action = action.with_param("db", ActionParam::new().value(self.db.as_str()));
+        }
+        let Some(date) = &self.date else { return action };
+        let flag = match path.as_str() {
+            "pvsc plan" => "from",
+            p if DATED.contains(&p) => "date",
+            _ => return action,
+        };
+        let optional = format!("[--{flag}=<YYYY-MM-DD>]");
+        if action.command.contains(&optional) {
+            action.command = action.command.replace(&optional, &format!("--{flag}=<{flag}>"));
+        } else if action.command.contains(&format!("--{flag}=")) {
+            return action;
+        } else {
+            action.command.push_str(&format!(" --{flag}=<{flag}>"));
+        }
+        action.with_param(flag, ActionParam::new().value(date.as_str()))
+    }
+}
+
+/// What a store command answers: its value, the lots due within two days
+/// of the command's day after it ran, and where its follow-ups run.
 struct Stored<T> {
     value: T,
     expiring: Vec<Row>,
+    scope: Scope,
 }
 
-/// Open the store for one command, run `f`, read what is expiring, and close
-/// (checkpoint) the store. The one place every answer gets `expiring`.
-fn with_store<T>(req: &CommandRequest, f: impl FnOnce(&mut Store) -> pvsc::Result<T>) -> Result<Stored<T>, CommandError> {
-    let mut store = Store::open(&db_path(req)).map_err(fail)?;
-    let out = f(&mut store).and_then(|value| {
-        let today = kitchen::date_or_today(&mut store, req.flag("date"))?;
-        Ok(Stored { value, expiring: kitchen::expiring(&mut store, &today)? })
-    });
+/// Whether the command was given its day.
+fn date_given(req: &CommandRequest) -> bool {
+    ["date", "from", "to", "start"].iter().any(|f| req.flag(f).is_some())
+}
+
+/// Open the store for one command, resolve its day (`day`, else today), run
+/// `f` on it, read what is expiring on that day, and close (checkpoint) the
+/// store. A writing command runs in one transaction: it commits when `f`
+/// answers Ok and rolls back when it fails, so a failed command changes
+/// nothing. The one place every answer gets `expiring`.
+fn with_store<T>(
+    req: &CommandRequest,
+    access: Access,
+    day: Option<&str>,
+    f: impl FnOnce(&mut Store, &str) -> pvsc::Result<T>,
+) -> Result<Stored<T>, CommandError> {
+    with_store_judged(req, access, day, f, |_, today| today)
+}
+
+/// `with_store` for a command whose day is known only once it ran: `judge`
+/// takes the value and the resolved day and answers the day to judge
+/// `expiring` on.
+fn with_store_judged<T>(
+    req: &CommandRequest,
+    access: Access,
+    day: Option<&str>,
+    f: impl FnOnce(&mut Store, &str) -> pvsc::Result<T>,
+    judge: impl FnOnce(&T, String) -> String,
+) -> Result<Stored<T>, CommandError> {
+    let db = db_path(req);
+    let mut store = match access {
+        Access::Read => Store::open_read_only(&db),
+        Access::Write => Store::open(&db),
+    }
+    .map_err(fail)?;
+    let given = date_given(req);
+    let run = |s: &mut Store| -> pvsc::Result<Stored<T>> {
+        let today = kitchen::date_or_today(s, day)?;
+        let value = f(s, &today)?;
+        let day = judge(&value, today);
+        let expiring = kitchen::expiring(s, &day)?;
+        Ok(Stored { value, expiring, scope: Scope { db: db.clone(), date: given.then_some(day) } })
+    };
+    let out = match access {
+        Access::Read => run(&mut store),
+        Access::Write => store.atomic(run),
+    };
     let closed = store.close();
     let value = out.map_err(fail)?;
     closed.map_err(fail)?;
     Ok(value)
 }
 
-impl<T: Into<Json>> Stored<T> {
-    /// The value with `expiring` beside its fields.
-    fn result(self) -> Json {
-        let expiring = Json::Array(self.expiring.into_iter().map(Json::Object).collect());
-        match self.value.into() {
-            Json::Object(mut map) => {
-                map.insert("expiring".into(), expiring);
-                Json::Object(map)
-            }
-            other => json!({"value": other, "expiring": expiring}),
-        }
-    }
+/// A command's output whose next actions keep its scope.
+struct Reply {
+    out: CommandOutput,
+    scope: Scope,
+}
 
-    /// The value as the envelope's result, with `expiring` beside its fields.
-    fn output(self) -> CommandOutput {
-        CommandOutput::new(self.result())
+impl Reply {
+    fn next_action(mut self, action: NextAction) -> Reply {
+        self.out = self.out.next_action(self.scope.on(action));
+        self
+    }
+}
+
+impl From<Reply> for CommandOutput {
+    fn from(reply: Reply) -> CommandOutput {
+        reply.out
+    }
+}
+
+/// The value with `expiring` beside its fields.
+fn with_expiring(value: Json, expiring: Vec<Row>) -> Json {
+    let expiring = Json::Array(expiring.into_iter().map(Json::Object).collect());
+    match value {
+        Json::Object(mut map) => {
+            map.insert("expiring".into(), expiring);
+            Json::Object(map)
+        }
+        other => json!({"value": other, "expiring": expiring}),
+    }
+}
+
+impl<T: Into<Json>> Stored<T> {
+    /// The value as the envelope's result, with `expiring` beside its
+    /// fields; next actions added to it keep the command's scope.
+    fn output(self) -> Reply {
+        Reply { out: CommandOutput::new(with_expiring(self.value.into(), self.expiring)), scope: self.scope }
     }
 }
 
 impl Stored<Vec<Row>> {
     /// Rows as agcli's list result (`items`, `count`, `total`, `truncated`,
     /// `fields`), with `expiring`.
-    fn list(self) -> CommandOutput {
+    fn list(self) -> Reply {
         let mut fields: Vec<String> = self.value.iter().flat_map(|r| r.keys().map(|k| format!("items.{k}"))).collect();
         fields.sort();
         fields.dedup();
@@ -83,16 +215,17 @@ impl Stored<Vec<Row>> {
         Stored {
             value: json!({"items": items, "count": count, "total": count, "truncated": false, "fields": fields}),
             expiring: self.expiring,
+            scope: self.scope,
         }
         .output()
     }
 }
 
 fn status_command() -> Command {
-    Command::new("status", "Open the store, make sure its schema is in place, and count its nodes by label")
+    Command::new("status", "Open the store read-only and count its nodes by label, with its constraint names")
         .usage("pvsc status [--db=<path>]")
         .handler(|req| async move {
-            Ok(with_store(&req, |s| s.status())?.output().next_action(NextAction::new("pvsc", "See every command")))
+            Ok(with_store(&req, Access::Read, None, |s, _| s.status())?.output().next_action(NextAction::new("pvsc", "See every command")).into())
         })
 }
 
@@ -102,7 +235,7 @@ fn read_file(path: &str) -> Result<String, CommandError> {
         CommandError::new(
             ErrorCode::new("FILE_UNREADABLE"),
             format!("cannot read {path}: {e}"),
-            "Run pvsc from the repository root, or pass the file's path.",
+            "Check the file's path (a relative one is read from the working directory).",
         )
         .exit_code(ExitCode::NOT_FOUND)
     })
@@ -113,7 +246,7 @@ fn catalog_command() -> Command {
         .usage("pvsc catalog [--slot=<slot>] [--db=<path>]")
         .handler(|req| async move {
             let slot = req.flag("slot").map(str::to_string);
-            let rows = with_store(&req, |s| catalog::list(s, slot.as_deref()))?;
+            let rows = with_store(&req, Access::Read, None, |s, _| catalog::list(s, slot.as_deref()))?;
             let empty = rows.value.is_empty();
             let mut out = rows.list();
             if empty {
@@ -121,19 +254,20 @@ fn catalog_command() -> Command {
             } else {
                 out = out.next_action(add_action(None));
             }
-            Ok(out)
+            Ok(out.into())
         })
         .subcommand(
-            Command::new("load", "Load data/catalog.csv, data/pairings.csv and data/dishes.csv into the store; only strong pairings become PAIRS_WITH links (the 3 best for either ingredient against the other's slot); safe to rerun")
+            Command::new("load", "Load the catalogue, pairings and dishes into the store: the committed copies built into the binary, or the CSV files --catalog, --pairings and --dishes name; only strong pairings become PAIRS_WITH links (the 3 best for either ingredient against the other's slot); safe to rerun")
                 .usage("pvsc catalog load [--catalog=<csv>] [--pairings=<csv>] [--dishes=<csv>] [--db=<path>]")
                 .handler(|req| async move {
-                    let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG);
-                    let pairings_path = req.flag("pairings").unwrap_or(pairings::DEFAULT_PAIRINGS);
-                    let dishes_path = req.flag("dishes").unwrap_or(dishes::DEFAULT_DISHES);
-                    let ingredients = catalog::parse(&read_file(catalog_path)?).map_err(fail)?;
-                    let saved = pairings::parse_csv(&read_file(pairings_path)?).map_err(fail)?;
-                    let dish_list = dishes::parse(&read_file(dishes_path)?).map_err(fail)?;
-                    let loaded = with_store(&req, |s| {
+                    let text = |flag: &str, built_in: &str| match req.flag(flag) {
+                        Some(path) => read_file(path),
+                        None => Ok(built_in.to_string()),
+                    };
+                    let ingredients = catalog::parse(&text("catalog", catalog::BUILT_IN)?).map_err(fail)?;
+                    let saved = pairings::parse_csv(&text("pairings", pairings::BUILT_IN)?).map_err(fail)?;
+                    let dish_list = dishes::parse(&text("dishes", dishes::BUILT_IN)?).map_err(fail)?;
+                    let loaded = with_store(&req, Access::Write, None, |s, _| {
                         let counts = catalog::load(s, &ingredients)?;
                         let paired = pairings::load(s, &saved)?;
                         let dished = dishes::load(s, &dish_list)?;
@@ -143,7 +277,8 @@ fn catalog_command() -> Command {
                         .output()
                         .next_action(NextAction::new("pvsc catalog", "List the catalogue"))
                         .next_action(NextAction::new("pvsc dishes", "List the dishes"))
-                        .next_action(add_action(None)))
+                        .next_action(add_action(None))
+                        .into())
                 }),
         )
 }
@@ -178,15 +313,12 @@ fn kitchen_command() -> Command {
         .usage("pvsc kitchen [--location=<location>] [--date=<YYYY-MM-DD>] [--db=<path>]")
         .handler(|req| async move {
             let location = req.flag("location").map(str::to_string);
-            let date = req.flag("date").map(str::to_string);
-            let rows = with_store(&req, |s| {
-                let today = kitchen::date_or_today(s, date.as_deref())?;
-                kitchen::list(s, &today, location.as_deref())
-            })?;
+            let rows = with_store(&req, Access::Read, req.flag("date"), |s, today| kitchen::list(s, today, location.as_deref()))?;
             Ok(rows
                 .list()
                 .next_action(NextAction::new("pvsc soon", "What to eat soon, oldest use-by first"))
-                .next_action(add_action(None)))
+                .next_action(add_action(None))
+                .into())
         })
         .subcommand(
             Command::new("add", "Buy a lot: from the profile's store (Kroger unless the tier is premium), kept at the ingredient's usual place unless --location says otherwise; use-by comes from its shelf life there. The purchase goes on --trip, else on the trip of that date and store, made if missing; trips link NEXT in date order")
@@ -195,7 +327,7 @@ fn kitchen_command() -> Command {
                     let qty = req.flag_parse::<f64>("qty")?;
                     let ingredient = req.require_arg(0, "ingredient")?.to_string();
                     let (store, location, date, trip) = (req.flag("store"), req.flag("location"), req.flag("date"), req.flag("trip"));
-                    let lot = with_store(&req, |s| {
+                    let lot = with_store(&req, Access::Write, date, |s, _| {
                         kitchen::add(s, kitchen::NewLot { ingredient: &ingredient, store, qty, location, date, trip })
                     })?;
                     let id = lot.value.get("lot").cloned();
@@ -205,7 +337,8 @@ fn kitchen_command() -> Command {
                         .next_action(NextAction::new("pvsc kitchen", "List the kitchen"))
                         .next_action(NextAction::new("pvsc trip <trip>", "See the trip and its total").with_param("trip", ActionParam::new().value(trip)))
                         .next_action(ate_action(id.as_ref()))
-                        .next_action(bin_action(id.as_ref())))
+                        .next_action(bin_action(id.as_ref()))
+                        .into())
                 }),
         )
         .subcommand(
@@ -217,13 +350,9 @@ fn kitchen_command() -> Command {
                         .flag("to")
                         .map(str::to_string)
                         .ok_or_else(|| fail(pvsc::Error::invalid("a move needs --to", "Pass --to=Fridge, Freezer, Pantry or Ferments.")))?;
-                    let date = req.flag("date").map(str::to_string);
-                    let lot = with_store(&req, |s| {
-                        let today = kitchen::date_or_today(s, date.as_deref())?;
-                        kitchen::move_lot(s, &id, &to, &today)
-                    })?;
+                    let lot = with_store(&req, Access::Write, req.flag("date"), |s, today| kitchen::move_lot(s, &id, &to, today))?;
                     let id = lot.value.get("lot").cloned();
-                    Ok(lot.output().next_action(ate_action(id.as_ref())).next_action(NextAction::new("pvsc kitchen", "List the kitchen")))
+                    Ok(lot.output().next_action(ate_action(id.as_ref())).next_action(NextAction::new("pvsc kitchen", "List the kitchen")).into())
                 }),
         )
 }
@@ -233,11 +362,7 @@ fn soon_command() -> Command {
         .usage("pvsc soon [--days=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
         .handler(|req| async move {
             let days = req.flag_parse::<i64>("days")?.unwrap_or(kitchen::SOON_DAYS);
-            let date = req.flag("date").map(str::to_string);
-            let rows = with_store(&req, |s| {
-                let today = kitchen::date_or_today(s, date.as_deref())?;
-                kitchen::soon(s, &today, days)
-            })?;
+            let rows = with_store(&req, Access::Read, req.flag("date"), |s, today| kitchen::soon(s, today, days))?;
             let first = rows.value.first().and_then(|r| r.get("lot")).cloned();
             let past = rows.value.iter().find(|r| r["days_left"].as_i64().unwrap_or(0) < 0).and_then(|r| r.get("lot")).cloned();
             let mut out = rows.list();
@@ -247,7 +372,7 @@ fn soon_command() -> Command {
             if let Some(id) = past {
                 out = out.next_action(bin_action(Some(&id)));
             }
-            Ok(out.next_action(NextAction::new("pvsc kitchen", "List the whole kitchen")))
+            Ok(out.next_action(NextAction::new("pvsc kitchen", "List the whole kitchen")).into())
         })
 }
 
@@ -257,15 +382,12 @@ fn bin_command() -> Command {
         .handler(|req| async move {
             let servings = req.flag_parse::<f64>("servings")?;
             let id = req.require_arg(0, "lot")?.to_string();
-            let date = req.flag("date").map(str::to_string);
-            let lot = with_store(&req, |s| {
-                let today = kitchen::date_or_today(s, date.as_deref())?;
-                kitchen::bin(s, &id, servings, &today)
-            })?;
+            let lot = with_store(&req, Access::Write, req.flag("date"), |s, today| kitchen::bin(s, &id, servings, today))?;
             Ok(lot
                 .output()
                 .next_action(NextAction::new("pvsc log", "Spending by week, binned dollars included"))
-                .next_action(NextAction::new("pvsc soon", "What to eat soon")))
+                .next_action(NextAction::new("pvsc soon", "What to eat soon"))
+                .into())
         })
 }
 
@@ -274,13 +396,13 @@ fn trip_command() -> Command {
         .usage("pvsc trip <trip> [--db=<path>]")
         .handler(|req| async move {
             let id = req.require_arg(0, "trip")?.to_string();
-            let trip = with_store(&req, |s| kitchen::trip(s, &id))?;
+            let trip = with_store(&req, Access::Read, None, |s, _| kitchen::trip(s, &id))?;
             let next = trip.value.get("next").cloned().unwrap_or(Json::Null);
             let mut out = trip.output().next_action(NextAction::new("pvsc log", "Spending by week"));
             if !next.is_null() {
                 out = out.next_action(NextAction::new("pvsc trip <trip>", "The next trip").with_param("trip", ActionParam::new().value(next)));
             }
-            Ok(out)
+            Ok(out.into())
         })
 }
 
@@ -299,11 +421,14 @@ fn profile_command() -> Command {
     )
     .usage("pvsc profile [--db=<path>]")
     .handler(|req| async move {
-        let profile = with_store(&req, |s| profile::get(s).map(|(p, saved)| profile_json(&p, saved)))?;
-        Ok(profile.output().next_action(NextAction::new(
-            "pvsc profile set [--household=<people>] [--diet=<diet>] [--budget=<usd-per-week>] [--tier=<tier>]",
-            "Change some answers",
-        )))
+        let profile = with_store(&req, Access::Read, None, |s, _| profile::get(s).map(|(p, saved)| profile_json(&p, saved)))?;
+        Ok(profile
+            .output()
+            .next_action(NextAction::new(
+                "pvsc profile set [--household=<people>] [--diet=<diet>] [--budget=<usd-per-week>] [--tier=<tier>]",
+                "Change some answers",
+            ))
+            .into())
     })
     .subcommand(
         Command::new(
@@ -325,8 +450,8 @@ fn profile_command() -> Command {
                 meals_per_day: req.flag_parse("meals")?,
                 tier: req.flag("tier"),
             };
-            let profile = with_store(&req, |s| profile::set(s, &answers).map(|p| profile_json(&p, true)))?;
-            Ok(profile.output().next_action(NextAction::new("pvsc profile", "Show the profile")))
+            let profile = with_store(&req, Access::Write, None, |s, _| profile::set(s, &answers).map(|p| profile_json(&p, true)))?;
+            Ok(profile.output().next_action(NextAction::new("pvsc profile", "Show the profile")).into())
         }),
     )
 }
@@ -339,12 +464,8 @@ fn suggest_command() -> Command {
     .usage("pvsc suggest [--limit=<n>] [--date=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
         let limit = req.flag_parse::<i64>("limit")?.unwrap_or(3).clamp(1, 20);
-        let date = req.flag("date").map(str::to_string);
-        let result = with_store(&req, |s| {
-            let today = kitchen::date_or_today(s, date.as_deref())?;
-            suggest::suggest(s, &today, limit)
-        })
-        .map_err(|e| e.next_action(add_action(None)))?;
+        let result = with_store(&req, Access::Read, req.flag("date"), |s, today| suggest::suggest(s, today, limit))
+            .map_err(|e| e.next_action(Scope::of(&req).on(add_action(None))))?;
         let meal = &result.value["meals"][0];
         let lots: Vec<&str> = ["protein", "carb", "sauce", "vegetable", "seasoning"]
             .iter()
@@ -356,7 +477,7 @@ fn suggest_command() -> Command {
             eat = eat.with_param("prep", ActionParam::new().value(prep));
         }
         let eat = eat.with_param("time", ActionParam::new().enum_values(meals::MEAL_TIMES.iter().copied()).default_value("dinner"));
-        Ok(result.output().next_action(eat).next_action(NextAction::new("pvsc soon", "What to eat soon")))
+        Ok(result.output().next_action(eat).next_action(NextAction::new("pvsc soon", "What to eat soon")).into())
     })
 }
 
@@ -391,7 +512,7 @@ fn ate_command() -> Command {
     .handler(|req| async move {
         let lots: Vec<String> = req.positionals().to_vec();
         let planned = req.flag("meal").map(str::to_string);
-        let (prep, time, date) = (req.flag("prep"), req.flag("time"), req.flag("date").map(str::to_string));
+        let (prep, time, date) = (req.flag("prep"), req.flag("time"), req.flag("date"));
         let out = req.flag_on("out")?;
         let cost = req.flag_parse::<f64>("cost")?;
         let leftover = leftover_flags(&req)?;
@@ -400,15 +521,12 @@ fn ate_command() -> Command {
                 return Err(fail(pvsc::Error::invalid("a meal out uses no lots, prep or leftover", "Drop the lots and leftover flags, or drop --out.")));
             }
             let cost = cost.ok_or_else(|| fail(pvsc::Error::invalid("a meal out needs --cost", "Pass what it cost, like --cost=14.50.")))?;
-            let meal = with_store(&req, |s| {
-                let today = kitchen::date_or_today(s, date.as_deref())?;
-                match &planned {
-                    Some(id) => meals::ate_out_planned(s, id, &today, time, cost),
-                    None => meals::ate_out(s, &today, time, cost),
-                }
+            let meal = with_store(&req, Access::Write, date, |s, today| match &planned {
+                Some(id) => meals::ate_out_planned(s, id, today, time, cost),
+                None => meals::ate_out(s, today, time, cost),
             })?;
             let id = meal.value.get("meal").cloned();
-            return Ok(meal.output().next_action(rate_action(id)).next_action(NextAction::new("pvsc log", "Spending by week")));
+            return Ok(meal.output().next_action(rate_action(id)).next_action(NextAction::new("pvsc log", "Spending by week")).into());
         }
         if cost.is_some() {
             return Err(fail(pvsc::Error::invalid("--cost is for a meal out", "Add --out, or drop --cost: a home meal costs what its servings cost.")));
@@ -417,19 +535,17 @@ fn ate_command() -> Command {
         if partial && planned.is_none() {
             return Err(fail(pvsc::Error::invalid("--partial is for a planned meal", "Add --meal=<meal>, or drop --partial.")));
         }
-        let meal = with_store(&req, |s| {
-            let today = kitchen::date_or_today(s, date.as_deref())?;
-            match &planned {
-                Some(id) => meals::ate_planned(s, id, &lots, &today, time, prep, leftover.as_ref(), partial),
-                None => meals::ate(s, &lots, &today, time, prep, leftover.as_ref()),
-            }
+        let meal = with_store(&req, Access::Write, date, |s, today| match &planned {
+            Some(id) => meals::ate_planned(s, id, &lots, today, time, prep, leftover.as_ref(), partial),
+            None => meals::ate(s, &lots, today, time, prep, leftover.as_ref()),
         })?;
         let id = meal.value.get("meal").cloned();
         Ok(meal
             .output()
             .next_action(rate_action(id))
             .next_action(NextAction::new("pvsc suggest", "Suggest the next meal"))
-            .next_action(NextAction::new("pvsc kitchen", "See what is left")))
+            .next_action(NextAction::new("pvsc kitchen", "See what is left"))
+            .into())
     })
 }
 
@@ -441,14 +557,15 @@ fn dishes_command() -> Command {
     .usage("pvsc dishes [--effort=<low|high>] [--db=<path>]")
     .handler(|req| async move {
         let effort = req.flag("effort").map(str::to_string);
-        let rows = with_store(&req, |s| dishes::list(s, effort.as_deref()))?;
+        let rows = with_store(&req, Access::Read, None, |s, _| dishes::list(s, effort.as_deref()))?;
         let empty = rows.value.is_empty();
         let out = rows.list();
         Ok(if empty {
             out.next_action(NextAction::new("pvsc catalog load", "Load the catalogue, pairings and dishes"))
         } else {
             out.next_action(plan_add_action(None)).next_action(plan_week_action())
-        })
+        }
+        .into())
     })
 }
 
@@ -474,39 +591,44 @@ fn plan_command() -> Command {
     )
     .usage("pvsc plan [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
-        let (from, to) = (req.flag("from").map(str::to_string), req.flag("to").map(str::to_string));
-        let rows = with_store(&req, |s| {
-            let from = kitchen::date_or_today(s, from.as_deref())?;
-            let to = to.as_deref().map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
-            plan::list(s, Some(&from), to.as_deref())
+        let to = req.flag("to");
+        let rows = with_store(&req, Access::Read, req.flag("from"), |s, from| {
+            let to = to.map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
+            plan::list(s, Some(from), to.as_deref())
         })?;
         let first = rows.value.first().cloned();
         let mut out = rows.list();
         if let Some(meal) = first {
+            // Eaten on its own day; a meal planned out is eaten out.
+            let action = if meal["out"] == true {
+                NextAction::new("pvsc ate --out --cost=<usd> --meal=<meal> --date=<date>", "Record the next planned meal, eaten out")
+                    .with_param("usd", ActionParam::new().required(true).description("What it cost, in US dollars"))
+            } else {
+                NextAction::new("pvsc ate <lots...> --meal=<meal> --date=<date>", "Eat the next planned meal")
+                    .with_param("lots", ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`"))
+            };
             out = out.next_action(
-                NextAction::new("pvsc ate <lots...> --meal=<meal>", "Eat the next planned meal")
+                action
                     .with_param("meal", ActionParam::new().value(meal["meal"].clone()))
-                    .with_param("lots", ActionParam::new().required(true).description("Lot ids from `pvsc kitchen`")),
+                    .with_param("date", ActionParam::new().value(meal["date"].clone())),
             );
         }
-        Ok(out.next_action(plan_week_action()).next_action(plan_add_action(None)))
+        Ok(out.next_action(plan_week_action()).next_action(plan_add_action(None)).into())
     })
     .subcommand(
         Command::new("add", "Plan a dish on --date (today when absent) at --time (dinner when absent); one meal per date and time")
             .usage("pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>] [--db=<path>]")
             .handler(|req| async move {
                 let dish = req.require_arg(0, "dish")?.to_string();
-                let (date, time) = (req.flag("date").map(str::to_string), req.flag("time"));
-                let meal = with_store(&req, |s| {
-                    let day = kitchen::date_or_today(s, date.as_deref())?;
-                    plan::add(s, &dish, &day, time)
-                })
-                .map_err(|e| e.next_action(NextAction::new("pvsc dishes", "List the dishes")))?;
+                let time = req.flag("time");
+                let meal = with_store(&req, Access::Write, req.flag("date"), |s, day| plan::add(s, &dish, day, time))
+                    .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc dishes", "List the dishes"))))?;
                 let id = meal.value["meal"].clone();
                 Ok(meal
                     .output()
                     .next_action(NextAction::new("pvsc plan", "List the planned meals"))
-                    .next_action(NextAction::new("pvsc plan cancel <meal>", "Cancel it").with_param("meal", ActionParam::new().value(id))))
+                    .next_action(NextAction::new("pvsc plan cancel <meal>", "Cancel it").with_param("meal", ActionParam::new().value(id)))
+                    .into())
             }),
     )
     .subcommand(
@@ -515,19 +637,15 @@ fn plan_command() -> Command {
             .handler(|req| async move {
                 let id = req.require_arg(0, "meal")?.to_string();
                 let show = req.flag_on("show-list")?;
-                let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
-                let meal = with_store(&req, |s| {
-                    if show {
-                        let day = kitchen::date_or_today(s, date.as_deref())?;
-                        shop::cancel_with_list(s, &id, &day, shop)
-                    } else {
-                        plan::cancel(s, &id).map(|row| json!(row))
-                    }
+                let shop = req.flag("store");
+                let meal = with_store(&req, Access::Write, req.flag("date"), |s, day| {
+                    if show { shop::cancel_with_list(s, &id, day, shop) } else { plan::cancel(s, &id).map(|row| json!(row)) }
                 })?;
                 Ok(meal
                     .output()
                     .next_action(NextAction::new("pvsc plan", "List the planned meals"))
-                    .next_action(shop_action()))
+                    .next_action(shop_action())
+                    .into())
             }),
     )
     .subcommand(
@@ -537,16 +655,16 @@ fn plan_command() -> Command {
         )
         .usage("pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>] [--db=<path>]")
         .handler(|req| async move {
-            let date = req.flag("date").map(str::to_string);
-            let mode = req.flag("mode").map(str::to_string);
-            let week = with_store(&req, |s| {
-                let day = kitchen::date_or_today(s, date.as_deref())?;
-                plan::week(s, &day, mode.as_deref())
-            })?;
-            Ok(week.output().next_action(NextAction::new("pvsc plan", "List the planned meals")).next_action(NextAction::new(
-                "pvsc plan cancel <meal>",
-                "Cancel a planned meal",
-            ).with_param("meal", ActionParam::new().required(true).description("A meal id from this week"))))
+            let mode = req.flag("mode");
+            let week = with_store(&req, Access::Write, req.flag("date"), |s, day| plan::week(s, day, mode))?;
+            Ok(week
+                .output()
+                .next_action(NextAction::new("pvsc plan", "List the planned meals"))
+                .next_action(
+                    NextAction::new("pvsc plan cancel <meal>", "Cancel a planned meal")
+                        .with_param("meal", ActionParam::new().required(true).description("A meal id from this week")),
+                )
+                .into())
         }),
     )
 }
@@ -563,12 +681,10 @@ fn shop_command() -> Command {
         )
         .usage("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>] [--buy] [--db=<path>]")
         .handler(|req| async move {
-            let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
+            let shop = req.flag("store");
             let buy = req.flag_on("buy")?;
-            let list = with_store(&req, |s| {
-                let day = kitchen::date_or_today(s, date.as_deref())?;
-                shop::pcsv(s, &day, shop, buy)
-            })?;
+            let access = if buy { Access::Write } else { Access::Read };
+            let list = with_store(&req, access, req.flag("date"), |s, day| shop::pcsv(s, day, shop, buy))?;
             let (trip, day, store) = (list.value["trip"]["id"].clone(), list.value["trip"]["date"].clone(), list.value["trip"]["store"].clone());
             let (empty, basis, bought) = (list.value["empty"] == true, list.value["basis"].clone(), !list.value["bought"].is_null());
             let mut out = list.output();
@@ -586,7 +702,7 @@ fn shop_command() -> Command {
             if basis == "targets" {
                 out = out.next_action(plan_week_action());
             }
-            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")))
+            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")).into())
         }),
     )
     .subcommand(
@@ -596,14 +712,11 @@ fn shop_command() -> Command {
         )
         .usage("pvsc shop weekend [--date=<YYYY-MM-DD>] [--busy=<days>] [--fun=<dish>] [--store=<store>] [--buy] [--db=<path>]")
         .handler(|req| async move {
-            let (date, shop) = (req.flag("date").map(str::to_string), req.flag("store"));
+            let shop = req.flag("store");
             let (busy, fun) = (req.flag("busy"), req.flag("fun"));
             let buy = req.flag_on("buy")?;
-            let list = with_store(&req, |s| {
-                let day = kitchen::date_or_today(s, date.as_deref())?;
-                shop::weekend(s, &day, busy, fun, shop, buy)
-            })
-            .map_err(|e| e.next_action(NextAction::new("pvsc dishes --effort=high", "List the weekend dishes")))?;
+            let list = with_store(&req, Access::Write, req.flag("date"), |s, day| shop::weekend(s, day, busy, fun, shop, buy))
+                .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc dishes --effort=high", "List the weekend dishes"))))?;
             let v = &list.value;
             let (day, store) = (v["trip"]["date"].clone(), v["trip"]["store"].clone());
             let (empty, bought, no_fun, alone) = (v["empty"] == true, !v["bought"].is_null(), v["fun"].is_null(), !v["warning"].is_null());
@@ -632,7 +745,7 @@ fn shop_command() -> Command {
                         .with_param("date", ActionParam::new().value(next_week)),
                 );
             }
-            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")))
+            Ok(out.next_action(NextAction::new("pvsc plan", "List the planned meals")).into())
         }),
     )
 }
@@ -663,8 +776,8 @@ fn rate_command() -> Command {
         let score: i64 = score.parse().map_err(|_| {
             fail(pvsc::Error::invalid(format!("rating {score:?} is not a whole number"), "Rate the meal from 1 to 5, like `pvsc rate meal-3 4`."))
         })?;
-        let rated = with_store(&req, |s| learning::rate(s, &meal, score))?;
-        Ok(rated.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+        let rated = with_store(&req, Access::Write, None, |s, _| learning::rate(s, &meal, score))?;
+        Ok(rated.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
     })
 }
 
@@ -677,8 +790,8 @@ fn dislike_command() -> Command {
     .handler(|req| async move {
         let ingredient = req.require_arg(0, "ingredient")?.to_string();
         let undo = req.flag_on("undo")?;
-        let marked = with_store(&req, |s| learning::dislike(s, &ingredient, undo))?;
-        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+        let marked = with_store(&req, Access::Write, None, |s, _| learning::dislike(s, &ingredient, undo))?;
+        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
     })
 }
 
@@ -693,12 +806,8 @@ fn bored_command() -> Command {
         let days = req.flag_parse::<i64>("days")?.ok_or_else(|| {
             fail(pvsc::Error::invalid("bored needs --days", "Say how long to skip it, like --days=14."))
         })?;
-        let date = req.flag("date").map(str::to_string);
-        let marked = with_store(&req, |s| {
-            let today = kitchen::date_or_today(s, date.as_deref())?;
-            learning::bored(s, &ingredient, &today, days)
-        })?;
-        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+        let marked = with_store(&req, Access::Write, req.flag("date"), |s, today| learning::bored(s, &ingredient, today, days))?;
+        Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
     })
 }
 
@@ -709,11 +818,7 @@ fn likes_command() -> Command {
     )
     .usage("pvsc likes [--date=<YYYY-MM-DD>] [--db=<path>]")
     .handler(|req| async move {
-        let date = req.flag("date").map(str::to_string);
-        let learned = with_store(&req, |s| {
-            let today = kitchen::date_or_today(s, date.as_deref())?;
-            learning::likes(s, &today)
-        })?;
+        let learned = with_store(&req, Access::Read, req.flag("date"), learning::likes)?;
         let first_unrated = learned.value["unrated"][0]["meal"].clone();
         let mut out = learned.output();
         if !first_unrated.is_null() {
@@ -724,28 +829,29 @@ fn likes_command() -> Command {
                 NextAction::new("pvsc dislike <ingredient>", "Never suggest or buy an ingredient")
                     .with_param("ingredient", ActionParam::new().required(true).description("An ingredient name from `pvsc catalog`")),
             )
-            .next_action(NextAction::new("pvsc suggest", "Suggest the next meal")))
+            .next_action(NextAction::new("pvsc suggest", "Suggest the next meal"))
+            .into())
     })
 }
 
 fn log_command() -> Command {
-    Command::new("log", "Spending by week (Monday first): groceries paid on trips, meals eaten out, the cost of home meals, and the dollars binned")
+    Command::new("log", "Spending by week (Monday first): groceries paid on trips, meals eaten out, the cost of home meals, and the dollars binned; `expiring` is judged on --to (today when absent)")
         .usage("pvsc log [--from=<YYYY-MM-DD>] [--to=<YYYY-MM-DD>] [--db=<path>]")
         .handler(|req| async move {
-            let (from, to) = (req.flag("from").map(str::to_string), req.flag("to").map(str::to_string));
-            let log = with_store(&req, |s| {
-                let from = from.as_deref().map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
-                let to = to.as_deref().map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
+            let (from, to) = (req.flag("from"), req.flag("to"));
+            let log = with_store(&req, Access::Read, to, |s, _| {
+                let from = from.map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
+                let to = to.map(|d| kitchen::date_or_today(s, Some(d))).transpose()?;
                 spending::log(s, from.as_deref(), to.as_deref())
             })?;
-            Ok(log.output().next_action(NextAction::new("pvsc soon", "What to eat before it is binned")))
+            Ok(log.output().next_action(NextAction::new("pvsc soon", "What to eat before it is binned")).into())
         })
 }
 
 fn simulate_command() -> Command {
     Command::new(
         "simulate",
-        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the catalogue, pairings and dishes first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots due first, else the first suggestion, else out at a plausible price); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars.",
+        "Simulate weeks of one kitchen from an empty one, day by day with real dates, into a fresh store (it loads the committed catalogue, pairings and dishes, built into the binary, first). Each day: bin what expired; plan each week in its mode before a trip shops for it (--modes cycles, default economical,home,out,premium); shop on the first day and on each shop day, the weekend list on Saturday or Sunday, the PCSV list otherwise; eat each planned meal (a dish from the lots due first, else the first suggestion, else out at a plausible price); keep leftovers of high-effort dishes, and of every meal in an economical week; rate each meal around a hidden taste the seed fixes. --trips=1 keeps only the profile's first shop day, --trips=2 (default) the first two. One seed gives one run. Answers each week's trips (lines, total, premium total), meals by status, eat-out spend and binned dollars; `expiring` is judged on the last simulated day.",
     )
     .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--trips=<1|2>] [--modes=<mode,mode>] [--db=<path>]")
     .handler(|req| async move {
@@ -756,15 +862,17 @@ fn simulate_command() -> Command {
         let seed = req.flag_parse::<u64>("seed")?.unwrap_or(1);
         let trips = req.flag_parse::<usize>("trips")?.unwrap_or(2);
         let modes = req.flag("modes").map(str::to_string);
-        let ingredients = catalog::parse(&read_file(catalog::DEFAULT_CATALOG)?).map_err(fail)?;
-        let saved = pairings::parse_csv(&read_file(pairings::DEFAULT_PAIRINGS)?).map_err(fail)?;
-        let dish_list = dishes::parse(&read_file(dishes::DEFAULT_DISHES)?).map_err(fail)?;
-        let run = with_store(&req, |s| {
-            catalog::load(s, &ingredients)?;
-            pairings::load(s, &saved)?;
-            dishes::load(s, &dish_list)?;
-            simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, trips, modes: modes.as_deref() })
-        })?;
+        // `expiring` is judged on the last simulated day.
+        let run = with_store_judged(
+            &req,
+            Access::Write,
+            None,
+            |s, _| {
+                demo::load_committed(s)?;
+                simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, trips, modes: modes.as_deref() })
+            },
+            |run, today| run["end"].as_str().map_or(today, str::to_string),
+        )?;
         let (from, to) = (run.value["start"].clone(), run.value["end"].clone());
         let other = if trips == 1 { "2" } else { "1" };
         Ok(run
@@ -782,13 +890,24 @@ fn simulate_command() -> Command {
                     .with_param("seed", ActionParam::new().value(seed))
                     .with_param("trips", ActionParam::new().value(other))
                     .with_param("path", ActionParam::new().required(true).description("A new store path, not this one")),
-            ))
+            )
+            .into())
     })
 }
 
+/// A path as its canonical parent directory and its file name, so two
+/// spellings of one file compare equal before the file exists.
+fn file_key(path: &str) -> (std::path::PathBuf, Option<std::ffi::OsString>) {
+    let p = std::path::Path::new(path);
+    let parent = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    (parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf()), p.file_name().map(|n| n.to_os_string()))
+}
+
 /// Build the demo store at `path` from nothing: the two-trip run there, the
-/// one-trip run in memory. `expiring` is read on the demo's own day.
-fn run_demo(path: &str) -> pvsc::Result<Stored<Json>> {
+/// one-trip run in memory. Checked before anything is deleted: `path` must
+/// be a `.rl` file and `out` (where the answer goes) must not be it. The
+/// answer carries `expiring`, read on the demo's own day.
+fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
     let file = std::path::Path::new(path);
     if path != ":memory:" && (file.extension().is_none_or(|e| e != "rl") || file.is_dir()) {
         return Err(pvsc::Error::invalid(
@@ -796,17 +915,26 @@ fn run_demo(path: &str) -> pvsc::Result<Stored<Json>> {
             "Pass --db=<path>.rl, like --db=data/pvsc.rl (the default).",
         ));
     }
+    if let Some(out) = out
+        && file_key(out) == file_key(path)
+    {
+        return Err(pvsc::Error::invalid(
+            format!("--out={out} is the store the demo builds"),
+            "Write the answer elsewhere, like --out=docs/demo-output.json.",
+        ));
+    }
     if file.is_file() {
         std::fs::remove_file(file)?;
     }
     let mut store = Store::open(path)?;
     let mut one = Store::open(":memory:")?;
-    let out = demo::demo(&mut store, &mut one).and_then(|value| {
+    let built = demo::demo(&mut store, &mut one).and_then(|value| {
         let today = value["today"].as_str().unwrap_or_default().to_string();
-        Ok(Stored { expiring: kitchen::expiring(&mut store, &today)?, value })
+        let expiring = kitchen::expiring(&mut store, &today)?;
+        Ok(with_expiring(value, expiring))
     });
     let closed = store.close().and(one.close());
-    let value = out?;
+    let value = built?;
     closed?;
     Ok(value)
 }
@@ -814,13 +942,12 @@ fn run_demo(path: &str) -> pvsc::Result<Stored<Json>> {
 fn demo_command() -> Command {
     Command::new(
         "demo",
-        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars; plan the next week; then answer the graph questions (follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion), each with its Cypher from queries/. --out also writes the answer to a file.",
+        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars; plan the next week; then answer the graph questions (follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
     )
     .usage("pvsc demo [--db=<path.rl>] [--out=<file.json>]")
     .handler(|req| async move {
-        let path = db_path(&req);
-        let built = run_demo(&path).map_err(fail)?;
-        let result = built.result();
+        let path = req.flag("db").unwrap_or(DEFAULT_DB).to_string();
+        let result = run_demo(&path, req.flag("out")).map_err(fail)?;
         if let Some(out) = req.flag("out") {
             let write = || -> std::io::Result<()> {
                 if let Some(dir) = std::path::Path::new(out).parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -890,7 +1017,7 @@ fn pairings_command() -> Command {
 }
 
 fn cli() -> AgentCli {
-    AgentCli::new("pvsc", "Plan meals and groceries with PCSV (Protein, Carbohydrate, Sauce, Vegetable) on a Relate graph. Every command takes --db=<path> (else PVSC_DB, else data/pvsc.rl), and every command that opens the store answers `expiring`: the lots due within 2 days.")
+    AgentCli::new("pvsc", "Plan meals and groceries with PCSV (Protein, Carbohydrate, Sauce, Vegetable) on a Relate graph. Every command takes --db=<path> (else PVSC_DB, else data/pvsc.rl; demo ignores PVSC_DB), and every command that opens the store answers `expiring`: the lots due within 2 days of the command's day. A command that only reads opens the store read-only; one that writes runs in one transaction, so a failed command changes nothing. Every next action carries the command's --db, and its --date when it was given one.")
         .version(env!("CARGO_PKG_VERSION"))
         .command(status_command())
         .command(catalog_command())
@@ -1013,6 +1140,25 @@ mod tests {
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_meal_planned_out_is_offered_as_eaten_out() {
+        let dir = std::env::temp_dir().join(format!("pvsc-plan-out-test-{}", std::process::id()));
+        let db = format!("--db={}", dir.join("t.rl").display());
+        let db = db.as_str();
+        ok(&["pvsc", "catalog", "load", db]).await;
+        ok(&["pvsc", "plan", "week", "--date=2026-12-07", "--mode=out", db]).await;
+        let run = cli().run(["pvsc", "plan", "--from=2026-12-07", db]).await;
+        let Envelope::Success(plan) = run.envelope() else { panic!("{}", run.to_json()) };
+        assert_eq!(plan.result["items"][0]["out"], true);
+        let action = plan.next_actions.iter().find(|a| a.command.starts_with("pvsc ate")).unwrap();
+        assert!(action.command.starts_with("pvsc ate --out --cost=<usd> --meal=<meal>"), "{}", action.command);
+        let params = action.params.as_ref().unwrap();
+        let (meal, date) = (params["meal"].value.clone().unwrap(), params["date"].value.clone().unwrap());
+        let eaten = ok(&["pvsc", "ate", "--out", "--cost=12", &format!("--meal={}", meal.as_str().unwrap()), &format!("--date={}", date.as_str().unwrap()), db]).await;
+        assert_eq!(eaten["status"], "out");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

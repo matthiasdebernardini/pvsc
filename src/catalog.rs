@@ -10,8 +10,11 @@ use serde_json::{Value as Json, json};
 use crate::error::{Error, Result};
 use crate::store::{Row, Store};
 
-/// The catalogue file the CLI reads by default.
+/// The catalogue file `pvsc pairings refresh` reads by default.
 pub const DEFAULT_CATALOG: &str = "data/catalog.csv";
+
+/// The committed catalogue, built into the binary.
+pub const BUILT_IN: &str = include_str!("../data/catalog.csv");
 
 /// PCSV slots, plus the seasoning that goes with the protein.
 pub const SLOTS: &[&str] = &["protein", "carb", "sauce", "vegetable", "seasoning"];

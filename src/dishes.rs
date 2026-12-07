@@ -17,8 +17,8 @@ use crate::catalog::SLOTS;
 use crate::error::{Error, Result};
 use crate::store::{Row, Store};
 
-/// The dish file the CLI reads by default.
-pub const DEFAULT_DISHES: &str = "data/dishes.csv";
+/// The committed dishes, built into the binary.
+pub const BUILT_IN: &str = include_str!("../data/dishes.csv");
 
 pub const EFFORTS: &[&str] = &["low", "high"];
 
