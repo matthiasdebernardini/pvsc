@@ -79,7 +79,7 @@ pub fn candidates(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
             top["lot"].as_str().unwrap_or_default(),
         ),
         (None, true) => format!(
-            "Nothing in stock fits; {} is the best-paired {} not in stock.",
+            "Nothing in stock fits; {} is the best-paired {} without the servings free in stock.",
             first["buy"]["ingredient"].as_str().unwrap_or_default(),
             first["slot"].as_str().unwrap_or_default(),
         ),

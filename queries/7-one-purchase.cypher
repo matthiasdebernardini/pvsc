@@ -4,7 +4,8 @@
 // MADE_FROM it at any depth, and the meals those leftovers fed; the servings
 // thrown away (one step per Binning); what is still in stock; and the
 // planned meals holding it or its leftovers (PLANS_TO_USE). One row, its
-// `steps` in order: what happened, by date, then what is in stock now, then
+// `steps` in order: what happened, by date (on one day the purchase first,
+// then the meals by time, then any binning), then what is in stock now, then
 // the planned meals that hold it, by date.
 //
 // A step: hop (0 the trip; 1 the lot's own uses and the leftovers made
@@ -67,7 +68,9 @@ UNWIND [{hop: 0, kind: 'bought', id: t.id, date: toString(t.date), servings: b.s
 WITH t, b, l, i, s, leaves, eaten, binned, stock, held, step,
      CASE step.kind WHEN 'in stock' THEN 1 WHEN 'held' THEN 2 ELSE 0 END AS part,
      CASE step.kind WHEN 'bought' THEN 0 WHEN 'leftover' THEN 2 ELSE 1 END AS within,
-     CASE step.time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END AS t_order
+     // The purchase comes before any meal of its day; a binning after them.
+     CASE WHEN step.kind = 'bought' THEN -1
+          ELSE CASE step.time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END END AS t_order
 ORDER BY part, step.date, t_order, within, step.hop, step.id
 WITH t, b, l, i, s, leaves, eaten, binned, stock, held,
      collect({hop: step.hop, kind: step.kind, id: step.id, date: step.date, time: step.time, servings: round(step.servings, 3),

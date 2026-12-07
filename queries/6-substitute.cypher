@@ -10,14 +10,20 @@
 // or anywhere down its MADE_FROM chain, and with servings enough for the
 // need once the other planned meals' PLANS_TO_USE holds on it are taken off
 // (`free`). Candidates rank by their strong PAIRS_WITH links to the dish's
-// other ingredients (its named ones and the ingredients of the lots it holds
-// for its other needs): the sum of the scores, then the count of links, then
-// due first. `links` lists each link as a path, candidate first;
+// other ingredients (its named ones and the bought ingredients down the
+// MADE_FROM chain of each lot it holds for its other needs): the sum of the
+// scores, then the count of links, then due first. A leftover candidate pairs
+// through the bought ingredients down its own MADE_FROM chain, and each
+// distinct pair of ingredients counts once. `links` lists each link as a
+// path: the candidate (a leftover, then the ingredient it pairs as), then
+// the other ingredient (then the leftover the meal holds it in, if any).
 // `held_by_other` says another planned meal holds part of the lot.
 // When nothing in stock fits, one row with a null lot and `buy`: the
-// ingredient of the slot, not in stock, that pairs best with the rest of the
-// dish (within the diet, the dislikes and the dish's minutes), at its
-// cheapest product at $store.
+// ingredient of the slot, other than the need's own and what the meal holds
+// for it, that pairs best with the rest of the dish (within
+// the diet, the dislikes and the dish's minutes), at its cheapest product at
+// $store, unless its lots in the kitchen on the meal's day have the servings
+// free for the need already.
 //
 // Parameters:
 //   $meal        a planned meal id, like "meal-113"
@@ -38,10 +44,12 @@ WITH m, d, n, x, need,
      n.servings * $servings
        + CASE WHEN x:Ingredient AND x.name IN coalesce(d.leftover_from, []) THEN d.leftover_servings ELSE 0.0 END AS wanted,
      [(m)-[r:PLANS_TO_USE]->(h:Lot) WHERE r.need = need | {lot: h.id, servings: r.servings}] AS replaces,
-     [(d)-[:NEEDS]->(y:Ingredient) WHERE y <> x | y]
-       + [(m)-[r:PLANS_TO_USE]->(:Lot)-[:IS|OF|PROVIDES*1..2]->(y:Ingredient) WHERE r.need <> need | y] AS rest
+     [(d)-[:NEEDS]->(y:Ingredient) WHERE y <> x | {ingredient: y, via: null}]
+       + [(m)-[r:PLANS_TO_USE]->(h:Lot)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(y:Ingredient) WHERE r.need <> need
+          | {ingredient: y, via: CASE WHEN h.kind = 'leftover' THEN h.name END}] AS rest
+// The dish's other ingredients, each once: as the dish names it, else in the first lot that holds it.
 WITH m, d, n, x, need, wanted, replaces,
-     reduce(acc = [], y IN rest | CASE WHEN y IN acc THEN acc ELSE acc + [y] END) AS others
+     reduce(acc = [], y IN rest | CASE WHEN y.ingredient IN [a IN acc | a.ingredient] THEN acc ELSE acc + [y] END) AS others
 CALL (m, d, n, need, wanted, others) {
   MATCH (c:Lot)-[:IS|OF|PROVIDES*1..2]->(ci:Ingredient)
   WHERE coalesce(c.slot, ci.slot) = n.slot
@@ -55,21 +63,40 @@ CALL (m, d, n, need, wanted, others) {
        [(o:Meal {status: 'planned'})-[r:PLANS_TO_USE]->(c) WHERE o <> m | {meal: o.id, servings: r.servings}] AS holds
   WITH m, c, ci, others, holds, c.servings_left - reduce(s = 0.0, h IN holds | s + h.servings) AS free
   WHERE free >= wanted - 0.000000001
+  WITH c, ci, holds, free, others,
+       COLLECT { MATCH (c)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(b:Ingredient) RETURN DISTINCT b } AS sources
   WITH c, ci, holds, free,
-       [(ci)-[p:PAIRS_WITH]-(o:Ingredient) WHERE o IN others | {path: [ci.name, o.name], score: p.score}] AS links
+       COLLECT { UNWIND CASE WHEN size(sources) = 0 THEN [ci] ELSE sources END AS s
+                 UNWIND others AS o
+                 MATCH (s)-[p:PAIRS_WITH]-(t:Ingredient) WHERE t = o.ingredient
+                 WITH s, o, p ORDER BY p.score DESC, s.name, o.ingredient.name
+                 RETURN {path: CASE WHEN c.kind = 'leftover' THEN [c.name] ELSE [] END + [s.name, o.ingredient.name]
+                               + CASE WHEN o.via IS NULL THEN [] ELSE [o.via] END,
+                         score: p.score} } AS links
   WITH c, ci, holds, free, links, reduce(s = 0.0, k IN links | s + k.score) AS score
   ORDER BY score DESC, size(links) DESC, c.use_by, c.id
   RETURN collect({lot: c.id, name: coalesce(c.name, ci.name), ingredient: ci.name, kind: c.kind,
                   free_servings: free, use_by: toString(c.use_by), links: links, score: score,
                   link_count: size(links), held_by_other: size(holds) > 0, held_by: holds}) AS candidates
 }
-OPTIONAL CALL (m, d, n, x, others, candidates) {
+OPTIONAL CALL (m, d, n, x, need, wanted, others, candidates) {
   MATCH (b:Ingredient {slot: n.slot})<-[:OF]-(p:Product)<-[:SELLS]-(:Store {name: $store})
   WHERE size(candidates) = 0 AND b <> x
+    AND NOT EXISTS { MATCH (m)-[r:PLANS_TO_USE]->(:Lot)-[:IS|OF|PROVIDES*1..2]->(b) WHERE r.need = need }
     AND NOT b.animal IN $excluded AND b.minutes <= d.minutes
     AND NOT EXISTS { MATCH (:Person)-[:DISLIKES]->(b) }
-    AND NOT EXISTS { MATCH (b)<-[:OF]-(:Product)<-[:IS]-(s:Lot) WHERE s.servings_left > 0 AND s.use_by >= m.date }
-  WITH b, p, [(b)-[q:PAIRS_WITH]-(o:Ingredient) WHERE o IN others | {path: [b.name, o.name], score: q.score}] AS links
+  // What its lots have free for the meal, after the other planned meals' holds.
+  WITH m, wanted, others, b, p,
+       reduce(f = 0.0, s IN COLLECT { MATCH (b)<-[:OF]-(:Product)<-[:IS]-(s:Lot)
+                                     WHERE s.servings_left > 0 AND s.use_by >= m.date AND s.bought <= m.date
+                                       AND NOT EXISTS { MATCH (m)-[:PLANS_TO_USE]->(s) }
+                                     RETURN s.servings_left - reduce(t = 0.0, h IN [(o:Meal {status: 'planned'})-[r:PLANS_TO_USE]->(s) WHERE o <> m | r.servings] | t + h) }
+              | f + CASE WHEN s > 0.0 THEN s ELSE 0.0 END) AS free
+  WHERE free < wanted - 0.000000001
+  WITH b, p, COLLECT { UNWIND others AS o
+                       MATCH (b)-[q:PAIRS_WITH]-(t:Ingredient) WHERE t = o.ingredient
+                       WITH o, q ORDER BY q.score DESC, o.ingredient.name
+                       RETURN {path: [b.name, o.ingredient.name] + CASE WHEN o.via IS NULL THEN [] ELSE [o.via] END, score: q.score} } AS links
   WITH b, p, links, reduce(s = 0.0, k IN links | s + k.score) AS score
   RETURN {ingredient: b.name, product: p.id, brand: p.brand, price: p.price, pack_servings: p.servings,
           links: links, score: score} AS buy

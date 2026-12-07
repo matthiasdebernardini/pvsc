@@ -147,11 +147,11 @@ pub fn demo(store: &mut Store) -> Result<Json> {
     let w = person.weights();
 
     let questions = vec![
-        one_purchase(store, &today, &person.shop_days)?,
+        one_purchase(store, &today, &person.shop_days, &w)?,
         ask(store, &GROCERY_LOOP, json!({"today": today}))?,
         ask(store, &USE_IT_UP, use_it_up_params(&today, &w))?,
         ask(store, &FOLLOW_THE_DOLLAR, json!({}))?,
-        cancel_a_meal(store, &today, &person.shop_days)?,
+        cancel_a_meal(store, &today, &person.shop_days, &w)?,
         why_this_suggestion(store, &today)?,
         substitute(store, &today)?,
     ];
@@ -335,6 +335,12 @@ pub fn use_it_up_params(today: &str, w: &profile::Weights) -> Json {
     json!({"today": today, "days": EXPIRING_DAYS, "store": w.store, "servings": w.servings, "excluded": w.excluded, "max": w.max_minutes})
 }
 
+/// Question 4's parameters: the meal, and from the profile the household's
+/// servings and the diet's excluded animal kinds.
+pub fn cancel_params(meal: &str, w: &profile::Weights) -> Json {
+    json!({"meal": meal, "servings": w.servings, "excluded": w.excluded})
+}
+
 /// Question 7, asked first: one purchase, start to finish. The purchase is
 /// the bought lot that a planned meal on or after `today` still holds with
 /// the deepest leftover chain down its `MADE_FROM` (at least one leftover),
@@ -346,7 +352,7 @@ pub fn use_it_up_params(today: &str, w: &profile::Weights) -> Json {
 /// shops for the meal. The meal is the first holder, in date order, that a
 /// trip after `today` shops for and whose cancel drops a purchase, else the
 /// first such holder.
-fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<Json> {
+fn one_purchase(store: &mut Store, today: &str, shop_days: &[String], w: &profile::Weights) -> Result<Json> {
     let picked = store.rows(
         "MATCH (:Trip)-[:BOUGHT]->(l:Lot)<-[f:MADE_FROM*1..]-(:Lot)
          MATCH (m:Meal {status: 'planned'})-[:PLANS_TO_USE]->(l) WHERE m.date >= date($today)
@@ -411,7 +417,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<
     };
 
     // Who could take each freed lot: question 4's rows for the meal.
-    let could = store.rows(CANCEL_A_MEAL.cypher, json!({"meal": meal}))?;
+    let could = store.rows(CANCEL_A_MEAL.cypher, cancel_params(&meal, w))?;
     let could_take = |lot: &Json| -> Json {
         could
             .iter()
@@ -457,7 +463,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String]) -> Result<
 /// transaction that is rolled back, so the store keeps the meal planned. The
 /// meal is the first planned dish in the trip's window whose cancel drops a
 /// purchase.
-fn cancel_a_meal(store: &mut Store, today: &str, shop_days: &[String]) -> Result<Json> {
+fn cancel_a_meal(store: &mut Store, today: &str, shop_days: &[String], w: &profile::Weights) -> Result<Json> {
     let trip = shop::next_trip(store, today, shop_days)?;
     let until = shop::next_trip(store, &trip, shop_days)?;
     let candidates = store.rows(
@@ -483,7 +489,7 @@ fn cancel_a_meal(store: &mut Store, today: &str, shop_days: &[String]) -> Result
         return Ok(json!({"question": CANCEL_A_MEAL.title, "file": CANCEL_A_MEAL.file, "cypher": CANCEL_A_MEAL.cypher,
                          "rows": [], "message": "no planned meal in the next trip's window drops a purchase"}));
     };
-    let mut answer = ask(store, &CANCEL_A_MEAL, json!({"meal": meal}))?;
+    let mut answer = ask(store, &CANCEL_A_MEAL, cancel_params(&meal, w))?;
     answer["list"] = json!({
         "trip": trip, "dropped": list["dropped"], "added": list["added"], "saved": list["saved"],
         "before": list["before"], "after": list["after"],
@@ -492,18 +498,38 @@ fn cancel_a_meal(store: &mut Store, today: &str, shop_days: &[String]) -> Result
     Ok(answer)
 }
 
-/// Question 5: the first meal `suggest` offers on `today`, and the path
-/// behind it.
+/// How many of `suggest`'s meals question 5 looks through.
+const SUGGESTIONS: i64 = 5;
+
+/// Question 5: the path behind one of the meals `suggest` offers on
+/// `today`. Of its top `SUGGESTIONS`, the first whose answer has a pairing
+/// path of 2 or more hops, so the walk over the graph shows; else the first.
 fn why_this_suggestion(store: &mut Store, today: &str) -> Result<Json> {
-    let offer = suggest::suggest(store, today, 1)?;
-    let meal = offer["meals"][0].clone();
-    let lots: Vec<Json> = ["protein", "carb", "sauce", "vegetable", "seasoning"]
-        .iter()
-        .filter_map(|slot| meal[*slot]["lot"].as_str().map(|l| json!(l)))
-        .collect();
-    let mut answer = ask(store, &WHY_THIS_SUGGESTION, json!({"lots": lots}))?;
-    answer["suggestion"] = meal;
-    Ok(answer)
+    let offer = suggest::suggest(store, today, SUGGESTIONS)?;
+    let mut first = None;
+    for (k, meal) in offer["meals"].as_array().into_iter().flatten().enumerate() {
+        let lots: Vec<Json> = ["protein", "carb", "sauce", "vegetable", "seasoning"]
+            .iter()
+            .filter_map(|slot| meal[*slot]["lot"].as_str().map(|l| json!(l)))
+            .collect();
+        let mut answer = ask(store, &WHY_THIS_SUGGESTION, json!({"lots": lots}))?;
+        answer["suggestion"] = meal.clone();
+        answer["rank"] = json!(k + 1);
+        let deep = answer["rows"].as_array().into_iter().flatten().any(|r| r["hops"].as_i64().is_some_and(|h| h >= 2));
+        if deep {
+            answer["chosen"] = json!(format!("first of the top {SUGGESTIONS} with a path of 2+ hops"));
+            return Ok(answer);
+        }
+        first.get_or_insert(answer);
+    }
+    Ok(match first {
+        Some(mut answer) => {
+            answer["chosen"] = json!(format!("the first of the top {SUGGESTIONS}: none has a path of 2+ hops"));
+            answer
+        }
+        None => json!({"question": WHY_THIS_SUGGESTION.title, "file": WHY_THIS_SUGGESTION.file, "cypher": WHY_THIS_SUGGESTION.cypher,
+                       "rows": [], "message": format!("suggest offers no meal on {today}")}),
+    })
 }
 
 /// Question 6: what could take the place of one need of a planned meal. The
@@ -650,7 +676,12 @@ mod tests {
         assert_eq!(why["rows"][0]["scores"], json!([]));
         for r in why["rows"].as_array().unwrap().iter().filter(|r| !r["path"].is_null()) {
             assert_eq!(r["scores"].as_array().unwrap().len() + 1, r["path"].as_array().unwrap().len(), "a score per link: {r}");
+            assert_eq!(r["hops"], json!(r["scores"].as_array().unwrap().len()), "{r}");
         }
+        // The meal shown is the first of suggest's top 5 with a walk of 2+ links.
+        let deep = why["rows"].as_array().unwrap().iter().any(|r| r["hops"].as_i64().is_some_and(|h| h >= 2));
+        assert_eq!(why["chosen"], format!("first of the top {SUGGESTIONS} with a path of 2+ hops"), "{why}");
+        assert!(deep && why["rank"].as_i64().unwrap() <= SUGGESTIONS, "{why}");
 
         // 6. Candidates for one held need, best paired first, none the meal holds.
         let sub = &q[5];
@@ -758,7 +789,7 @@ mod tests {
     fn the_grocery_loop_tells_every_fate() {
         use crate::meals::{Leftover, ate};
         let mut store = crate::testing::kitchen_with(&[
-            ("chicken thighs", "2026-12-07"), // lot-1: binned, never eaten
+            ("chicken thighs", "2026-12-07"), // lot-1: never eaten, some binned
             ("bok choy", "2026-12-07"),       // lot-2: expired, not binned
             ("lettuce", "2026-12-12"),        // lot-3: not eaten yet
             ("spaghetti", "2026-12-07"),      // lot-4: eaten, the rest in a leftover in stock
@@ -784,7 +815,7 @@ mod tests {
 
         let found = rows(&mut store, &GROCERY_LOOP, json!({"today": "2026-12-14"}));
         let fate = |lot: &str| found.iter().find(|r| r["lot"] == lot).map(|r| r["fate"].as_str().unwrap().to_string());
-        assert_eq!(fate("lot-1").as_deref(), Some("binned, never eaten"));
+        assert_eq!(fate("lot-1").as_deref(), Some("never eaten, some binned"));
         assert_eq!(fate("lot-2").as_deref(), Some("expired, not binned"));
         assert_eq!(fate("lot-3").as_deref(), Some("not eaten yet"));
         assert_eq!(fate("lot-4").as_deref(), Some("eaten, some still in stock"));
@@ -880,7 +911,7 @@ mod tests {
         shop::reserve(&mut store, "2026-12-07").unwrap();
 
         let lettuce = |store: &mut Store| -> Json {
-            let found = rows(store, &CANCEL_A_MEAL, json!({"meal": pasta}));
+            let found = rows(store, &CANCEL_A_MEAL, json!({"meal": pasta, "servings": 1.0, "excluded": []}));
             let need = found.iter().find(|r| r["need"] == "any vegetable").unwrap();
             assert_eq!(need["holds"][0]["lot"], "lot-1");
             need["holds"][0].clone()
@@ -893,13 +924,159 @@ mod tests {
             .map(|o| (o["meal"].as_str().unwrap(), o["need"].as_str().unwrap(), o["reserves"].as_bool().unwrap()))
             .collect();
         assert_eq!(others, [(tacos.as_str(), "any vegetable", true), (salad.as_str(), "lettuce", true)], "not {late}, after the use-by");
+        assert!(held["other_planned_meals"].as_array().unwrap().iter().all(|o| o["short"] == json!(0.0)), "{held}");
+        assert_eq!(held["use_sooner"], true, "both already hold all they need: none takes the freed servings");
+
+        // Two more meals wanting a vegetable by 12-14: the lettuce's 4
+        // servings cannot cover all five, so one is short and would take it.
+        let more = [plan(&mut store, "tacos", "2026-12-11"), plan(&mut store, "tacos", "2026-12-12")];
+        shop::reserve(&mut store, "2026-12-07").unwrap();
+        let held = lettuce(&mut store);
+        assert!(held["other_planned_meals"].as_array().unwrap().iter().any(|o| num(&o["short"]) > 0.0), "{held}");
         assert_eq!(held["use_sooner"], false);
 
-        plan::cancel(&mut store, &tacos).unwrap();
-        plan::cancel(&mut store, &salad).unwrap();
+        for m in [&tacos, &salad, &more[0], &more[1]] {
+            plan::cancel(&mut store, m).unwrap();
+        }
         shop::reserve(&mut store, "2026-12-07").unwrap();
         let held = lettuce(&mut store);
         assert_eq!(held["other_planned_meals"], json!([]));
         assert_eq!(held["use_sooner"], true, "no other meal can use the lettuce by 12-14");
+    }
+
+    #[test]
+    fn cancel_a_meal_offers_a_lot_only_to_a_dish_with_the_minutes_for_it() {
+        let mut store = crate::testing::kitchen_with(&[
+            ("spaghetti", "2026-12-07"), // lot-1: 12 minutes
+            ("marinara", "2026-12-07"),  // lot-2
+        ]);
+        let pasta = plan::add(&mut store, "pasta marinara", "2026-12-08", None).unwrap()["meal"].as_str().unwrap().to_string();
+        plan::add(&mut store, "big salad", "2026-12-09", None).unwrap(); // 10 minutes, any carb
+        shop::reserve(&mut store, "2026-12-07").unwrap();
+        let found = rows(&mut store, &CANCEL_A_MEAL, json!({"meal": pasta, "servings": 1.0, "excluded": []}));
+        let need = found.iter().find(|r| r["need"] == "spaghetti").unwrap();
+        assert_eq!(need["holds"][0]["lot"], "lot-1");
+        assert_eq!(need["holds"][0]["other_planned_meals"], json!([]), "a 10-minute salad cannot take 12-minute spaghetti: {need:?}");
+    }
+
+    #[test]
+    fn one_purchase_puts_the_purchase_before_the_meals_of_its_day() {
+        use crate::meals::ate;
+        let mut store = crate::testing::kitchen_with(&[("black beans", "2026-12-07")]);
+        ate(&mut store, &ids(&["lot-1"]), "2026-12-07", Some("breakfast"), None, None).unwrap();
+        ate(&mut store, &ids(&["lot-1"]), "2026-12-07", Some("dinner"), None, None).unwrap();
+        let found = rows(&mut store, &ONE_PURCHASE, json!({"lot": "lot-1"}));
+        let steps: Vec<(&str, &str)> =
+            found[0]["steps"].as_array().unwrap().iter().take(3).map(|s| (s["kind"].as_str().unwrap(), s["date"].as_str().unwrap())).collect();
+        assert_eq!(steps, [("bought", "2026-12-07"), ("eaten", "2026-12-07"), ("eaten", "2026-12-07")]);
+    }
+
+    /// A kitchen with pork bones and kombu (twice: one lot per pack) made
+    /// into a sauce leftover, `lot-5`, and eggs, `lot-4`. Kombu pairs with
+    /// eggs; pork bones, the ingredient the leftover provides, do not.
+    fn broth_and_eggs() -> Store {
+        use crate::meals::{Leftover, ate};
+        let mut store = crate::testing::kitchen_with(&[
+            ("pork bones", "2026-12-07"), // lot-1
+            ("kombu", "2026-12-07"),      // lot-2
+            ("kombu", "2026-12-07"),      // lot-3
+            ("eggs", "2026-12-07"),       // lot-4
+        ]);
+        let pair = |store: &mut Store, a: &str, b: &str| {
+            store
+                .scalar("RETURN EXISTS { MATCH (:Ingredient {name: $a})-[:PAIRS_WITH]-(:Ingredient {name: $b}) }", json!({"a": a, "b": b}))
+                .unwrap()
+        };
+        assert_eq!(pair(&mut store, "kombu", "eggs"), json!(true));
+        assert_eq!(pair(&mut store, "pork bones", "eggs"), json!(false));
+        let broth = Leftover { name: "broth", servings: 3.0, slot: Some("sauce"), made_from: Some(ids(&["lot-1", "lot-2", "lot-3"])), ..Default::default() };
+        ate(&mut store, &ids(&["lot-1", "lot-2", "lot-3"]), "2026-12-07", None, None, Some(&broth)).unwrap(); // lot-5
+        let provides = store.scalar("MATCH (:Lot {id: 'lot-5'})-[:PROVIDES]->(i:Ingredient) RETURN i.name", Json::Null).unwrap();
+        assert_eq!(provides, "pork bones");
+        store
+    }
+
+    #[test]
+    fn why_this_suggestion_walks_from_what_a_leftover_was_made_from() {
+        let mut store = broth_and_eggs();
+        let found = rows(&mut store, &WHY_THIS_SUGGESTION, json!({"lots": ["lot-4", "lot-5"]}));
+        assert_eq!(found[0]["lot"], "lot-5", "the leftover is due first");
+        let mut made_from: Vec<&str> = found[0]["made_from"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+        made_from.sort();
+        assert_eq!(made_from, ["kombu", "pork bones"], "each once, though two kombu lots went in");
+        assert_eq!(found[1]["lot"], "lot-4");
+        assert_eq!(found[1]["path"], json!(["kombu", "eggs"]), "{:?}", found[1]);
+        assert_eq!(found[1]["hops"], json!(1));
+    }
+
+    #[test]
+    fn substitute_pairs_a_leftover_through_what_it_was_made_from() {
+        let mut store = broth_and_eggs();
+        let meal = plan::add(&mut store, "big salad", "2026-12-08", None).unwrap()["meal"].as_str().unwrap().to_string();
+        store
+            .run(
+                "MATCH (m:Meal {id: $m}), (l:Lot {id: 'lot-4'}) CREATE (m)-[:PLANS_TO_USE {need: 'any protein', slot: 'protein', servings: 1.0}]->(l)",
+                json!({"m": meal}),
+            )
+            .unwrap();
+        let params = json!({"meal": meal, "ingredient": "any sauce", "servings": 1.0, "excluded": [], "store": "Kroger"});
+        let found = rows(&mut store, &SUBSTITUTE, params);
+        let broth = found.iter().find(|r| r["lot"] == "lot-5").expect("the broth can take the sauce's place");
+        assert!(broth["links"].as_array().unwrap().iter().any(|k| k["path"] == json!(["broth", "kombu", "eggs"])), "{broth:?}");
+        assert!(num(&broth["score"]) > 0.0);
+    }
+
+    #[test]
+    fn substitute_buys_an_ingredient_whose_only_lot_another_meal_holds() {
+        let mut store = crate::testing::kitchen_with(&[("lettuce", "2026-12-07")]);
+        let plan = |store: &mut Store, date: &str| plan::add(store, "big salad", date, None).unwrap()["meal"].as_str().unwrap().to_string();
+        let salad = plan(&mut store, "2026-12-08");
+        let params = json!({"meal": salad, "ingredient": "any sauce", "servings": 1.0, "excluded": [], "store": "Kroger"});
+        let found = rows(&mut store, &SUBSTITUTE, params.clone());
+        assert!(found[0]["lot"].is_null());
+        let best = found[0]["buy"]["ingredient"].as_str().expect("a sauce to buy").to_string();
+
+        // One lot of it, all held by another meal: it is still the one to buy.
+        crate::kitchen::add(&mut store, crate::kitchen::NewLot { ingredient: &best, date: Some("2026-12-07"), ..Default::default() }).unwrap();
+        let other = plan(&mut store, "2026-12-09");
+        store
+            .run(
+                "MATCH (m:Meal {id: $m}), (l:Lot)-[:IS]->(:Product)-[:OF]->(:Ingredient {name: $b})
+                 CREATE (m)-[:PLANS_TO_USE {need: 'any sauce', slot: 'sauce', servings: l.servings_left}]->(l)",
+                json!({"m": other, "b": best}),
+            )
+            .unwrap();
+        let found = rows(&mut store, &SUBSTITUTE, params);
+        assert!(found[0]["lot"].is_null(), "{found:?}");
+        assert_eq!(found[0]["buy"]["ingredient"], best.as_str(), "{found:?}");
+    }
+
+    #[test]
+    fn use_it_up_lists_no_stock_slower_than_max_and_no_due_lot_off_the_diet() {
+        let mut store = crate::testing::kitchen_with(&[
+            ("baby spinach", "2026-12-07"),   // lot-1, due 12-12; pairs with bread flour
+            ("bread flour", "2026-12-07"),    // lot-2, 60 minutes
+            ("chicken thighs", "2026-12-10"), // lot-3, due 12-12
+        ]);
+        let w = profile::weights(&mut store).unwrap();
+        let slow = store.scalar("MATCH (i:Ingredient {name: 'bread flour'}) RETURN i.minutes", Json::Null).unwrap().as_i64().unwrap();
+        assert!(slow > w.max_minutes, "{slow}");
+        let stock = |found: &[Row], lot: &str| -> Vec<String> {
+            let row = found.iter().find(|r| r["lot"] == lot).unwrap_or_else(|| panic!("{lot} is due: {found:?}"));
+            row["with_stock"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_string()).collect()
+        };
+        let found = rows(&mut store, &USE_IT_UP, use_it_up_params("2026-12-11", &w));
+        assert!(!stock(&found, "lot-1").contains(&"bread flour".to_string()), "{found:?}");
+        // With time enough it is listed.
+        let mut slow_ok = w.clone();
+        slow_ok.max_minutes = slow;
+        let found = rows(&mut store, &USE_IT_UP, use_it_up_params("2026-12-11", &slow_ok));
+        assert!(stock(&found, "lot-1").contains(&"bread flour".to_string()), "{found:?}");
+        // A vegetarian is not offered the due chicken to use up.
+        assert!(found.iter().any(|r| r["lot"] == "lot-3"));
+        let mut veg = w.clone();
+        veg.excluded = vec!["meat".into(), "fish".into()];
+        let found = rows(&mut store, &USE_IT_UP, use_it_up_params("2026-12-11", &veg));
+        assert!(found.iter().all(|r| r["lot"] != "lot-3"), "{found:?}");
     }
 }

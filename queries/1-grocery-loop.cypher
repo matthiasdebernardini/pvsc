@@ -8,8 +8,9 @@
 // A path of unknown length: SQL would need a recursive query.
 //
 // fate, first that holds:
-//   never eaten: 'binned, never eaten' (the lot binned), 'binned as a leftover'
-//   (a leftover made from it binned), 'expired, not binned', 'not eaten yet';
+//   never eaten: 'never eaten, some binned' (some or all of the lot itself
+//   binned), 'binned as a leftover' (a leftover made from it binned),
+//   'expired, not binned', 'not eaten yet';
 //   eaten: 'eaten, part binned', 'eaten, rest expired, not binned',
 //   'eaten, some still in stock', 'eaten'.
 //
@@ -33,7 +34,7 @@ WITH t, b, l, i, next,
      count(DISTINCT CASE WHEN m IS NOT NULL AND next IS NOT NULL AND m.date >= next.date THEN m END) AS after_next_trip
 // What is left of it, in the lot itself or down its leftover chain.
 WITH t, b, l, i, next, fed, after_next_trip,
-     COUNT { MATCH (l)<-[:MADE_FROM*1..]-(d:Lot) WHERE d.binned > 0 } AS leftovers_binned,
+     COUNT { MATCH (l)<-[:MADE_FROM*1..]-(d:Lot) WHERE d.binned > 0 RETURN DISTINCT d } AS leftovers_binned,
      COLLECT { MATCH (l)<-[:MADE_FROM*0..]-(d:Lot)
                WHERE d.servings_left > 0 AND d.use_by >= date($today)
                RETURN DISTINCT {lot: d.id, name: coalesce(d.name, i.name), servings_left: d.servings_left, use_by: toString(d.use_by)} } AS in_stock,
@@ -47,7 +48,7 @@ RETURN t.id AS trip, toString(t.date) AS bought_on, i.name AS bought, l.id AS lo
        size(fed) AS meals, fed, after_next_trip, toString(next.date) AS next_trip,
        coalesce(l.binned, 0.0) AS binned, leftovers_binned, l.servings_left AS left, in_stock, expired,
        CASE
-         WHEN size(fed) = 0 AND coalesce(l.binned, 0.0) > 0 THEN 'binned, never eaten'
+         WHEN size(fed) = 0 AND coalesce(l.binned, 0.0) > 0 THEN 'never eaten, some binned'
          WHEN size(fed) = 0 AND leftovers_binned > 0 THEN 'binned as a leftover'
          WHEN size(fed) = 0 AND size(expired) > 0 THEN 'expired, not binned'
          WHEN size(fed) = 0 THEN 'not eaten yet'
@@ -56,4 +57,5 @@ RETURN t.id AS trip, toString(t.date) AS bought_on, i.name AS bought, l.id AS lo
          WHEN size(in_stock) > 0 THEN 'eaten, some still in stock'
          ELSE 'eaten'
        END AS fate
-ORDER BY bought_on, trip, bought
+// Lot ids in number order: lot-9 before lot-10.
+ORDER BY bought_on, size(lot), lot
