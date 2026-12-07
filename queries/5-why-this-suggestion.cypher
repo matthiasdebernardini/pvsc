@@ -22,5 +22,5 @@ RETURN l.id AS lot, coalesce(l.name, i.name) AS name, i.name AS ingredient, coal
        [(l)-[:MADE_FROM*1..]->(:Lot)-[:IS]->(:Product)-[:OF]->(b:Ingredient) | b.name] AS made_from,
        due_first.id AS due_first,
        CASE WHEN i = first THEN [first.name] ELSE [x IN nodes(p) | x.name] END AS path,
-       [r IN relationships(p) | r.score] AS scores
+       CASE WHEN i = first THEN [] ELSE [r IN relationships(p) | r.score] END AS scores
 ORDER BY use_by, lot

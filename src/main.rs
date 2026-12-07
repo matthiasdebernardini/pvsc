@@ -960,7 +960,7 @@ fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
 fn demo_command() -> Command {
     Command::new(
         "demo",
-        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars; plan the next week; then answer the graph questions (follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
+        "Build the demo store from nothing, with no key and no network: delete --db (a .rl file, default data/pvsc.rl; PVSC_DB is never used here, so a kitchen it names is safe), load the committed catalogue, pairings and dishes, simulate 4 weeks from 2026-12-07 with seed 42 and two trips a week, and the same weeks with one trip in memory; compare binned dollars on seed 42 and four more seeds (each run in memory), with seed 42's weeks, first stocking trip and binned items; plan the next week; then answer the graph questions (follow the grocery loop, use it up, follow the dollar, cancel a meal in a rolled-back transaction, why this suggestion), each with its Cypher from queries/. --out also writes the answer to a file, never the store itself.",
     )
     .usage("pvsc demo [--db=<path.rl>] [--out=<file.json>]")
     .handler(|req| async move {

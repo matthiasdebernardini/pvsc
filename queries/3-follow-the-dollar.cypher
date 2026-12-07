@@ -6,7 +6,9 @@
 // MADE_FROM.servings / source servings, multiplied along the chain. So for
 // every trip, eaten + binned + in_stock = paid. `meals` is every meal the
 // trip's dollars reached, with the meal's whole cost (what it inherited
-// included) and the part that came from this trip.
+// included) and the part that came from this trip. Each figure is rounded to
+// cents on its own, so the rounded ones can miss `paid` by a cent;
+// `adds_up` checks the sum before rounding.
 //
 // Parameters: none.
 //
@@ -46,5 +48,6 @@ CALL (t) {
 RETURN t.id AS trip, toString(t.date) AS date, t.kind AS kind, s.name AS store,
        round(t.total, 2) AS paid, round(eaten, 2) AS eaten, round(eaten_as_leftovers, 2) AS eaten_as_leftovers,
        round(binned, 2) AS binned, round(in_stock, 2) AS in_stock,
+       abs(t.total - (eaten + binned + in_stock)) < 0.005 AS adds_up,
        size(meals) AS meals_fed, meals
 ORDER BY date, trip
