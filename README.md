@@ -34,7 +34,7 @@ From the repository root it:
 4. simulates the same weeks with one trip a week, in memory, and compares the binned dollars; then does both again, in memory, for seeds 1, 7, 13 and 99,
 5. plans the next week, then asks the seven graph questions below on Monday 2027-01-04 and answers each with its Cypher beside it, one purchase start to finish first.
 
-It takes about 5 seconds (4.9 to 5.4 s for a release build on an Apple-silicon Mac). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 189 bytes of Relate's own bookkeeping.
+It takes about 5 seconds (4.8 to 5.6 s for a release build on an Apple-silicon Mac). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 189 bytes of Relate's own bookkeeping.
 
 ### Start here: one purchase, start to finish
 
@@ -43,7 +43,7 @@ relate query --database data/pvsc.rl --read-only --param 'lot="lot-7"' < queries
 jq '.questions[0]' docs/demo-output.json   # the same trace, with the cancel beside it
 ```
 
-One row, whose `steps` read as a story. On the committed store, `lot-7` is 20 servings of rice bought at Kroger on 2026-12-08 for $2.19. Thirteen meals ate it directly. On 2026-12-13 the braised pork belly dinner left "braised pork", made from the pork belly and $0.22 of the rice. On 2026-12-16 a noodle stir fry lunch ate one serving of that and kept the rest as "noodle stir fry leftovers" (a leftover of a leftover, $0.11 of the rice), which a couscous plate ate that dinner. Fifteen meals ate $1.65 of the rice, nothing was binned, and 5 servings ($0.55) are still in the pantry. Five planned meals from 2027-01-04 to 01-09 hold all five servings through `PLANS_TO_USE`. `adds_up` checks that eaten + binned + in stock = $2.19 before rounding; it holds for all 48 purchases in the store, and a test checks it.
+One row, whose `steps` read as a story. On the committed store, `lot-7` is 20 servings of rice bought at Kroger on 2026-12-08 for $2.19. Thirteen meals ate it directly. On 2026-12-13 the braised pork belly dinner left "braised pork", made from the pork belly and $0.22 of the rice. On 2026-12-16 a noodle stir fry lunch ate one serving of that and kept the rest as "noodle stir fry leftovers" (a leftover of a leftover, $0.11 of the rice), which a couscous plate ate that dinner. Fifteen meals ate $1.64 of the rice, nothing was binned, and 5 servings ($0.55) are still in the pantry. Five planned meals from 2027-01-04 to 01-09 hold all five servings through `PLANS_TO_USE`. `adds_up` checks that eaten + binned + in stock = $2.19 before rounding; it holds for all 48 purchases in the store, and a test checks it.
 
 The demo then cancels one of those meals inside a Relate transaction and rolls it back: the fried rice on 2027-01-08 (`meal-121`), on the list of the 2027-01-05 trip. Its holds free one serving each of rice ($0.11), eggs ($0.92) and soy sauce ($0.08), each with the planned meals that could take it (question 4's Cypher). Once the allocation is rewritten, the pesto pasta on 01-05 takes the eggs for its any-protein need and the braised pork belly on 01-09 takes the rice. Because the pesto pasta now has eggs, one of two packs of black beans leaves the list, which saves $0.89 ($10.05 to $9.16). The committed store still has the meal planned.
 
@@ -73,7 +73,7 @@ A command that only reads (`kitchen`, `soon`, `suggest`, `shop pcsv` without `--
 
 ## The Relate store
 
-**Mode: one single-file `.rl` bundle, `data/pvsc.rl`, committed to the repository** (872,448 bytes, under 1 MB (megabyte) against the 500 MB limit).
+**Mode: one single-file `.rl` bundle, `data/pvsc.rl`, committed to the repository** (872,448 bytes, under 1 MB (megabyte) against the 500 MB limit; 359 nodes and 1,390 links).
 
 - Judges open it with one command and nothing to build: `relate query --database data/pvsc.rl --read-only "..."`.
 - It has the same transactions as Relate's directory form, but it is one file, so git sees one change instead of a churn of write-ahead-log and snapshot files.
@@ -127,17 +127,28 @@ Plain aggregates, not graph questions: waste and spending per week (`pvsc log`),
 - **Pairing scores are real but saved.** They come from the Epicure MCP's `pairing_score`, captured once into `data/pairings.csv`. `pvsc pairings refresh` resumes: it scores only the pairs not already in the file, so delete the file to fetch them all again.
 - **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. Two more rules, drawn from the seed, change what happens: each planned home dish is skipped with a chance of 1 in 10 (the person eats out instead, unplanned, and the food it held stays at home), and each day is busy with a chance of 1 in 4 (a planned dish that takes longer than the profile's 20 minutes is cancelled and the first suggestion, which fits them, is eaten). So whatever the simulation finds follows from the planner's own rules; it is not a measurement of a real kitchen. The demo runs the four weeks from 2026-12-07 twice, with two trips a week and with one, on five seeds (`.comparison` in the output):
 
-| Seed | Binned, two trips | Binned, one trip | One trip minus two |
-|---|---|---|---|
-| 42 | $16.36 | $5.22 | -$11.14 |
-| 1 | $17.44 | $7.62 | -$9.82 |
-| 7 | $15.52 | $7.42 | -$8.10 |
-| 13 | $21.09 | $8.99 | -$12.10 |
-| 99 | $16.43 | $10.29 | -$6.14 |
+| Seed | Binned, two trips | Binned, one trip | One trip minus two | One trip's dishes that fell back to `suggest` |
+|---|---|---|---|---|
+| 42 | $16.36 | $5.22 | -$11.14 | 2 |
+| 1 | $17.44 | $7.62 | -$9.82 | 2 |
+| 7 | $15.52 | $7.42 | -$8.10 | 4 |
+| 13 | $21.09 | $8.99 | -$12.10 | 3 |
+| 99 | $16.43 | $10.29 | -$6.14 | 4 |
+| Mean | $17.37 | $7.91 | -$9.46 | 3 |
 
-Two trips binned less on 0 of the 5 seeds; the mean difference, one trip minus two, is -$9.46. The seeds give five different results, because each one skips different meals and makes different days busy.
+One trip a week binned less on all 5 seeds, two trips on none. The gap runs from -$6.14 to -$12.10: each seed skips different meals and makes different days busy. The last column is `from_suggest`: planned dishes that fell back to `pvsc suggest` because the stock reserved for them left a need short. With two trips it is 0 on every seed.
 
-Seed 42, binned per week, two trips against one: the economical week $0.00 and $0.00, the home week $4.59 and $2.59, the week of eating out $11.77 and $2.63, the premium week $0.00 and $0.00. So the whole gap is in the second and third weeks, most of it in the week of eating out, when food already at home spoiled. With two trips the largest item is the pork belly ($5.99) bought on 2026-12-19 for a braised pork belly that the busy day of 2026-12-20 cancelled; the rest is sourdough bread, coconut milk, pesto, bok choy, marinara and three leftovers. With one trip: sourdough bread, coconut milk, marinara and three leftovers. The first stocking trip, on the first day, cost $7.66 in both runs; the rest of the groceries cost $164.16 over 7 more trips with two a week and $150.77 over 4 with one. At the end two trips left $66.12 of food in stock and one trip $54.07, $12.05 less. The seed skipped 2 planned dishes and made 1 busy in each run. One trip also had 2 planned dishes fall back to `suggest` because the stock reserved for them left a need short (bok choy for a braised pork belly, lettuce for a big salad); two trips had none. The lists never buy food that would spoil at home before its meal: they freeze it when it keeps frozen, and otherwise leave the need unmet. Under these rules, the run does not support the video's two-trip advice on waste: one trip a week binned less on every seed, though it planned 2 dishes it could not cook.
+**What drives the difference.** Summed over the five seeds (the same runs, one at a time, with `pvsc simulate --seed=<n> --trips=1|2`), two trips binned $86.84 and one trip $39.54, a gap of $47.30. Two foods account for all of it ($47.84), and everything else is about even:
+
+- **Pork belly: $32.38 with two trips, $0 with one.** Raw pork belly binned $23.96 on four seeds and its braised pork leftover $8.42 on two. With two trips the Saturday trip buys it fresh for the weekend's braised pork belly, and it keeps 3 days in the fridge. When the seed skips that dinner or makes its day busy (seeds 1, 7, 13 and 42), the pork belly spoils. On seeds 1 and 13 the dish was cooked on 2026-12-20, the day before the week of eating out, and its leftover spoiled instead. With one trip the pork belly is bought on Tuesday 2026-12-08, five days before that dinner, so the list puts it in the freezer. The bok choy the dish also needs keeps nowhere for five days, so the list leaves it unmet. That dinner then falls back to `suggest` (seeds 7, 42 and 99), or a busy day or a skip cancels it (seeds 1 and 13). The pork belly then stays frozen and uneaten for all four weeks: $5.99 still in stock at the end on every seed. It is not binned, but nobody ate it either.
+- **Sourdough bread: $21.46 with two trips, $6.00 with one.** A loaf is 8 servings. It keeps 5 days in the pantry. Two trips bought 2 or 3 loaves a run and one trip bought 1, and the slices nobody ate in time were binned.
+- **Everything else: $33.00 with two trips, $33.54 with one,** about the same. In both runs most of it is binned in the week of eating out, when food already at home spoils.
+
+**This disagrees with the video, and here is why.** The video recommends a second, short trip so that fresh food is bought close to when it is eaten. Here one trip a week binned less on every seed, because the planner already does that job. `plan week` uses the stock due first. The list freezes what would spoil before its meal, and it will not buy fresh food that keeps nowhere until the meal (bok choy keeps 4 days in the fridge and does not freeze). What the second trip added was fresh food bought for a weekend dinner, and that food was thrown away when the plan changed: a skipped dinner, a busy day, a week of eating out. One trip has its own cost. 2 to 4 planned dishes per seed fell back to `suggest` (15 in all; the need left short was bok choy 5 times, lettuce 5, black beans 4, pesto 1), and $5.99 of pork belly sat in the freezer. Groceries were not reliably cheaper with one trip either: less on seeds 7, 13 and 42, more on seeds 1 and 99.
+
+The simulation is circular. The simulated person never changes a plan because of what is in the fridge, which is what a real second trip allows. So this result follows from the planner's rules, and it does not tell you what a real kitchen would do.
+
+Seed 42, binned per week, two trips against one: the economical week $0.00 and $0.00, the home week $4.59 and $2.59, the week of eating out $11.77 and $2.63, the premium week $0.00 and $0.00. With two trips the largest item is the pork belly ($5.99) bought on 2026-12-19 for the braised pork belly that the busy day of 2026-12-20 cancelled. The rest is sourdough bread (two loaves), coconut milk, pesto, bok choy, marinara and three leftovers. With one trip it is sourdough bread, coconut milk, marinara and three leftovers. The first stocking trip, on the first day, cost $7.66 in both runs. The rest of the groceries cost $164.16 over 7 more trips with two a week and $150.77 over 4 with one. At the end two trips left $66.12 of food in stock and one trip left $54.07, including the frozen pork belly. The seed skipped 2 planned dishes and made 1 busy in each run. One trip also had 2 planned dishes fall back to `suggest`: bok choy was short for a braised pork belly and lettuce for a big salad.
 
 ## What AI wrote
 
