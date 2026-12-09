@@ -183,7 +183,10 @@ impl Profile {
             if allowed.contains(&value) {
                 Ok(value.to_string())
             } else {
-                Err(Error::invalid(format!("{field} {value:?} is not one of {allowed:?}"), format!("Pass --{field} as one of: {}.", allowed.join(", "))))
+                Err(Error::invalid(
+                    format!("{field} {value:?} is not one of {allowed:?}"),
+                    format!("Pass --{field} as one of: {}.", allowed.join(", ")),
+                ))
             }
         };
         let days = |field: &str, value: &str| -> Result<Vec<String>> {
@@ -198,7 +201,10 @@ impl Profile {
             if (low..=high).contains(&value) {
                 Ok(value)
             } else {
-                Err(Error::invalid(format!("{field} {value} is outside {low} to {high}"), format!("Pass --{field} from {low} to {high}.")))
+                Err(Error::invalid(
+                    format!("{field} {value} is outside {low} to {high}"),
+                    format!("Pass --{field} from {low} to {high}."),
+                ))
             }
         };
         if let Some(v) = a.household {
@@ -209,7 +215,10 @@ impl Profile {
         }
         if let Some(v) = a.budget {
             if !(v > 0.0 && v.is_finite()) {
-                return Err(Error::invalid(format!("budget {v} must be above zero"), "Pass --budget in US dollars a week."));
+                return Err(Error::invalid(
+                    format!("budget {v} must be above zero"),
+                    "Pass --budget in US dollars a week.",
+                ));
             }
             self.budget = v;
         }
@@ -255,7 +264,13 @@ pub fn get(store: &mut Store) -> Result<(Profile, bool)> {
     let d = Profile::default();
     let text = |k: &str, default: &str| p[k].as_str().unwrap_or(default).to_string();
     let list = |k: &str, default: &[String]| {
-        p[k].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_else(|| default.to_vec())
+        p[k].as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_else(|| default.to_vec())
     };
     Ok((
         Profile {
@@ -317,26 +332,65 @@ mod tests {
     #[test]
     fn set_saves_answers_on_the_person_node_and_keeps_the_rest() {
         let mut store = Store::open(":memory:").unwrap();
-        set(&mut store, &Answers { household: Some(2), diet: Some("vegetarian"), shop_days: Some("Mon, thu"), ..Default::default() }).unwrap();
-        set(&mut store, &Answers { tier: Some("premium"), ..Default::default() }).unwrap();
+        set(
+            &mut store,
+            &Answers {
+                household: Some(2),
+                diet: Some("vegetarian"),
+                shop_days: Some("Mon, thu"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        set(
+            &mut store,
+            &Answers {
+                tier: Some("premium"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let (profile, saved) = get(&mut store).unwrap();
         assert!(saved);
         assert_eq!(profile.household, 2);
         assert_eq!(profile.diet, "vegetarian");
         assert_eq!(profile.shop_days, ["mon", "thu"]);
         assert_eq!(profile.tier, "premium");
-        let count = store.scalar("MATCH (p:Person) RETURN count(p)", Json::Null).unwrap();
+        let count = store
+            .scalar("MATCH (p:Person) RETURN count(p)", Json::Null)
+            .unwrap();
         assert_eq!(count, json!(1));
     }
 
     #[test]
     fn bad_answers_are_refused_with_the_choices() {
         let mut store = Store::open(":memory:").unwrap();
-        let err = set(&mut store, &Answers { meals_per_day: Some(4), ..Default::default() }).unwrap_err();
+        let err = set(
+            &mut store,
+            &Answers {
+                meals_per_day: Some(4),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert!(err.fix().contains("1 to 3"), "{}", err.fix());
-        let err = set(&mut store, &Answers { diet: Some("keto"), ..Default::default() }).unwrap_err();
+        let err = set(
+            &mut store,
+            &Answers {
+                diet: Some("keto"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert!(err.fix().contains("vegan"), "{}", err.fix());
-        let err = set(&mut store, &Answers { shop_days: Some("someday"), ..Default::default() }).unwrap_err();
+        let err = set(
+            &mut store,
+            &Answers {
+                shop_days: Some("someday"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
     }
 
@@ -346,19 +400,37 @@ mod tests {
         let sum = base.cost + base.time + base.variety + base.waste + base.quality;
         assert!((sum - 1.0).abs() < 0.01, "{sum}");
 
-        let picky = Profile { variety: "high".into(), ..Profile::default() }.weights();
+        let picky = Profile {
+            variety: "high".into(),
+            ..Profile::default()
+        }
+        .weights();
         assert!(picky.variety > base.variety);
         assert_eq!((picky.sauce_window, picky.carb_window), (3, 2));
 
-        let premium = Profile { tier: "premium".into(), ..Profile::default() }.weights();
+        let premium = Profile {
+            tier: "premium".into(),
+            ..Profile::default()
+        }
+        .weights();
         assert!(premium.quality > base.quality && premium.cost < base.cost);
         assert_eq!(premium.store, "Whole Foods");
 
-        let relaxed = Profile { cook_minutes: 60, energy: "high".into(), ..Profile::default() }.weights();
+        let relaxed = Profile {
+            cook_minutes: 60,
+            energy: "high".into(),
+            ..Profile::default()
+        }
+        .weights();
         assert!(relaxed.time < base.time);
         assert_eq!(relaxed.max_minutes, 60);
 
-        let vegan = Profile { diet: "vegan".into(), household: 3, ..Profile::default() }.weights();
+        let vegan = Profile {
+            diet: "vegan".into(),
+            household: 3,
+            ..Profile::default()
+        }
+        .weights();
         assert_eq!(vegan.excluded, ["meat", "fish", "egg", "dairy"]);
         assert_eq!(vegan.servings, 3.0);
     }

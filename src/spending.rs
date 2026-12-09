@@ -43,7 +43,10 @@ pub fn log(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<Js
     let mut sums = [0.0; 4];
     let mut weeks: Vec<Json> = Vec::new();
     for mut row in rows {
-        let v: Vec<f64> = MONEY.iter().map(|k| row[*k].as_f64().unwrap_or(0.0)).collect();
+        let v: Vec<f64> = MONEY
+            .iter()
+            .map(|k| row[*k].as_f64().unwrap_or(0.0))
+            .collect();
         for (n, key) in MONEY.iter().enumerate() {
             sums[n] += v[n];
             row.insert((*key).into(), json!(cents(v[n])));
@@ -51,8 +54,11 @@ pub fn log(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<Js
         row.insert("spent".into(), json!(cents(v[0] + v[1])));
         weeks.push(Json::Object(row));
     }
-    let mut totals: serde_json::Map<String, Json> =
-        MONEY.iter().zip(sums).map(|(k, v)| ((*k).to_string(), json!(cents(v)))).collect();
+    let mut totals: serde_json::Map<String, Json> = MONEY
+        .iter()
+        .zip(sums)
+        .map(|(k, v)| ((*k).to_string(), json!(cents(v))))
+        .collect();
     totals.insert("spent".into(), json!(cents(sums[0] + sums[1])));
     Ok(json!({
         "from": from, "to": to, "weeks": weeks, "totals": totals,
@@ -71,10 +77,26 @@ mod tests {
     fn spending_by_week() {
         // Week of 11-30: chicken $2.49 and rice $2.19 on Saturday 12-05.
         let mut store = kitchen_with(&[("chicken thighs", "2026-12-05"), ("rice", "2026-12-05")]);
-        meals::ate(&mut store, &["lot-1".into(), "lot-2".into()], "2026-12-05", None, None, None).unwrap();
+        meals::ate(
+            &mut store,
+            &["lot-1".into(), "lot-2".into()],
+            "2026-12-05",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         meals::ate_out(&mut store, "2026-12-06", Some("lunch"), 12.0).unwrap();
         // Week of 12-07: lettuce $1.99, binned whole; a meal out.
-        kitchen::add(&mut store, NewLot { ingredient: "lettuce", date: Some("2026-12-07"), ..Default::default() }).unwrap();
+        kitchen::add(
+            &mut store,
+            NewLot {
+                ingredient: "lettuce",
+                date: Some("2026-12-07"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         kitchen::bin(&mut store, "lot-3", None, "2026-12-09").unwrap();
         meals::ate_out(&mut store, "2026-12-08", None, 20.25).unwrap();
 
@@ -94,7 +116,10 @@ mod tests {
         let later = log(&mut store, Some("2026-12-07"), None).unwrap();
         assert_eq!(later["weeks"].as_array().unwrap().len(), 1);
         assert_eq!(later["totals"]["groceries"], json!(1.99));
-        assert_eq!(log(&mut store, None, Some("2026-11-29")).unwrap()["weeks"], json!([]));
+        assert_eq!(
+            log(&mut store, None, Some("2026-11-29")).unwrap()["weeks"],
+            json!([])
+        );
     }
 
     #[test]
@@ -104,7 +129,12 @@ mod tests {
         kitchen::bin(&mut store, "lot-1", Some(1.0), "2026-12-13").unwrap();
         kitchen::bin(&mut store, "lot-1", Some(1.0), "2026-12-14").unwrap();
         let weeks = log(&mut store, None, None).unwrap()["weeks"].clone();
-        let binned: Vec<(&str, f64)> = weeks.as_array().unwrap().iter().map(|w| (w["week"].as_str().unwrap(), w["binned"].as_f64().unwrap())).collect();
+        let binned: Vec<(&str, f64)> = weeks
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w["week"].as_str().unwrap(), w["binned"].as_f64().unwrap()))
+            .collect();
         assert_eq!(binned, [("2026-12-07", 0.45), ("2026-12-14", 0.45)]);
     }
 }

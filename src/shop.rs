@@ -60,7 +60,8 @@ use crate::profile::{self, DAYS, PERSON, Profile, Weights};
 use crate::store::{Row, Store};
 
 /// Distinct ingredients per slot a trip with nothing planned aims for.
-pub const TARGETS: &[(&str, usize)] = &[("protein", 2), ("carb", 2), ("vegetable", 3), ("sauce", 2)];
+pub const TARGETS: &[(&str, usize)] =
+    &[("protein", 2), ("carb", 2), ("vegetable", 3), ("sauce", 2)];
 
 /// Search nodes per slot before the search keeps the best list found so far.
 pub const SEARCH_LIMIT: usize = 200_000;
@@ -72,11 +73,18 @@ const EPS: f64 = 1e-9;
 
 /// The premium store: the one every list prices the same lines at.
 fn premium_store() -> &'static str {
-    STORES.iter().find(|(_, tier)| *tier == "premium").map(|(s, _)| *s).unwrap_or("Whole Foods")
+    STORES
+        .iter()
+        .find(|(_, tier)| *tier == "premium")
+        .map(|(s, _)| *s)
+        .unwrap_or("Whole Foods")
 }
 
 fn slot_rank(slot: &str) -> usize {
-    SLOT_ORDER.iter().position(|s| *s == slot).unwrap_or(SLOT_ORDER.len())
+    SLOT_ORDER
+        .iter()
+        .position(|s| *s == slot)
+        .unwrap_or(SLOT_ORDER.len())
 }
 
 fn to_cents(dollars: f64) -> i64 {
@@ -88,7 +96,11 @@ fn dollars(cents: i64) -> f64 {
 }
 
 fn packs_for(servings: f64, pack: f64) -> i64 {
-    if servings <= EPS || pack <= 0.0 { 0 } else { (servings / pack - EPS).ceil() as i64 }
+    if servings <= EPS || pack <= 0.0 {
+        0
+    } else {
+        (servings / pack - EPS).ceil() as i64
+    }
 }
 
 fn text(row: &Row, key: &str) -> String {
@@ -163,7 +175,9 @@ pub(crate) struct Need {
 impl Need {
     /// The need as the graph names it: the ingredient, or `any <slot>`.
     fn label(&self) -> String {
-        self.ingredient.clone().unwrap_or_else(|| format!("any {}", self.slot))
+        self.ingredient
+            .clone()
+            .unwrap_or_else(|| format!("any {}", self.slot))
     }
 }
 
@@ -258,7 +272,11 @@ pub(crate) fn day_of_week(date: &str) -> i64 {
 pub fn next_trip(date: &str, shop_days: &[String]) -> String {
     let dow = day_of_week(date);
     let gap = (1..=7i64)
-        .find(|n| shop_days.iter().any(|d| d == DAYS[((dow - 1 + n) % 7) as usize]))
+        .find(|n| {
+            shop_days
+                .iter()
+                .any(|d| d == DAYS[((dow - 1 + n) % 7) as usize])
+        })
         .unwrap_or(7);
     add_days(date, gap)
 }
@@ -266,11 +284,21 @@ pub fn next_trip(date: &str, shop_days: &[String]) -> String {
 /// The trip's store: the one given, else the premium store when a home meal
 /// the trip buys for is in a premium week (the trip's own week when it buys
 /// for none), else the profile's.
-pub(crate) fn trip_store(store: &mut Store, date: &str, meals: &[Row], given: Option<&str>, w: &Weights) -> Result<&'static str> {
+pub(crate) fn trip_store(
+    store: &mut Store,
+    date: &str,
+    meals: &[Row],
+    given: Option<&str>,
+    w: &Weights,
+) -> Result<&'static str> {
     if let Some(s) = given {
         return store_name(s);
     }
-    let home: Vec<&str> = meals.iter().filter(|m| m["out"] != true).filter_map(|m| m["date"].as_str()).collect();
+    let home: Vec<&str> = meals
+        .iter()
+        .filter(|m| m["out"] != true)
+        .filter_map(|m| m["date"].as_str())
+        .collect();
     let dates = if home.is_empty() { vec![date] } else { home };
     let premium = store.scalar(
         "UNWIND $dates AS d
@@ -278,13 +306,22 @@ pub(crate) fn trip_store(store: &mut Store, date: &str, meals: &[Row], given: Op
          RETURN count(CASE WHEN w.mode = 'premium' THEN 1 END) > 0",
         json!({"dates": dates}),
     )?;
-    if premium == true { Ok(premium_store()) } else { store_name(&w.store) }
+    if premium == true {
+        Ok(premium_store())
+    } else {
+        store_name(&w.store)
+    }
 }
 
 /// The planned meals from `from` up to (not including) `to` (every planned
 /// meal when both are absent), in order, with one row per need (none for a
 /// meal out).
-fn demand(store: &mut Store, from: Option<&str>, to: Option<&str>, w: &Weights) -> Result<(Vec<Row>, Vec<Need>)> {
+fn demand(
+    store: &mut Store,
+    from: Option<&str>,
+    to: Option<&str>,
+    w: &Weights,
+) -> Result<(Vec<Row>, Vec<Need>)> {
     let people = w.servings;
     let rows = store.rows(
         &format!(
@@ -364,7 +401,12 @@ pub(crate) fn stock(store: &mut Store, on: Option<&str>, w: &Weights) -> Result<
             left: num(r, "left"),
             minutes: r["minutes"].as_i64().unwrap_or(0),
             allowed: r["allowed"] == true,
-            bored_until: r["bored"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).max(),
+            bored_until: r["bored"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| b.as_str().map(str::to_string))
+                .max(),
             location: text(r, "location"),
             opened: r["opened"] == true,
             fridge_days: r["fridge_days"].as_i64(),
@@ -375,7 +417,13 @@ pub(crate) fn stock(store: &mut Store, on: Option<&str>, w: &Weights) -> Result<
 /// Every product of one store, with whether the person may be sold it on
 /// `date` and the ingredients it has strong pairing links to. `lifts` is
 /// `learning::lifts`, read once by the list that asks for both stores.
-fn products(store: &mut Store, shop: &str, date: &str, w: &Weights, lifts: &BTreeMap<String, f64>) -> Result<BTreeMap<String, Product>> {
+fn products(
+    store: &mut Store,
+    shop: &str,
+    date: &str,
+    w: &Weights,
+    lifts: &BTreeMap<String, f64>,
+) -> Result<BTreeMap<String, Product>> {
     let rows = store.rows(
         "MATCH (:Store {name: $store})-[:SELLS]->(p:Product)-[:OF]->(i:Ingredient)
          RETURN i.name AS ingredient, i.slot AS slot, i.minutes AS minutes, p.id AS product, p.brand AS brand,
@@ -407,8 +455,15 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights, lifts: &BTre
                 on_sale: r["on_sale"] == true,
                 allowed: r["allowed"] == true,
                 disliked: r["disliked"] == true,
-                lift: lifts.get(r["ingredient"].as_str().unwrap_or_default()).map_or(0, |l| (l * 1000.0).round() as i64),
-                links: r["links"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+                lift: lifts
+                    .get(r["ingredient"].as_str().unwrap_or_default())
+                    .map_or(0, |l| (l * 1000.0).round() as i64),
+                links: r["links"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect(),
                 home: text(r, "home"),
                 home_days: r["home_days"].as_i64().unwrap_or(0),
                 freezer_days: r["freezer_days"].as_i64(),
@@ -426,7 +481,12 @@ fn products(store: &mut Store, shop: &str, date: &str, w: &Weights, lifts: &BTre
 /// minutes and is not something the person is bored of that day.
 pub(crate) fn fits(need: &Need, date: &str, lot: &Lot) -> bool {
     match &need.ingredient {
-        Some(name) => in_slot_and_date(need, date, lot) && !need.off_diet && lot.kind == "bought" && lot.ingredient == *name,
+        Some(name) => {
+            in_slot_and_date(need, date, lot)
+                && !need.off_diet
+                && lot.kind == "bought"
+                && lot.ingredient == *name
+        }
         None => fits_slot(need, date, lot),
     }
 }
@@ -475,10 +535,21 @@ fn allocate(meals: &[Row], needs: &[Need], lots: &[Lot], today: &str) -> (Vec<Js
         let (flow, lacking, order) = max_flow(needs, lots, &date, &forbidden);
         let mut grew = false;
         for (j, lot) in lots.iter().enumerate() {
-            let Some(first) = (0..needs.len()).filter(|&k| flow[k][j] > EPS).map(date).min() else { continue };
-            let Some(until) = open_until(lot, first, today) else { continue };
+            let Some(first) = (0..needs.len())
+                .filter(|&k| flow[k][j] > EPS)
+                .map(date)
+                .min()
+            else {
+                continue;
+            };
+            let Some(until) = open_until(lot, first, today) else {
+                continue;
+            };
             for (k, need) in needs.iter().enumerate() {
-                if date(k) > until.as_str() && fits_slot_or_named(need, date(k), lot) && forbidden.insert((k, j)) {
+                if date(k) > until.as_str()
+                    && fits_slot_or_named(need, date(k), lot)
+                    && forbidden.insert((k, j))
+                {
                     grew = true;
                 }
             }
@@ -503,7 +574,8 @@ fn allocate(meals: &[Row], needs: &[Need], lots: &[Lot], today: &str) -> (Vec<Js
 
 /// Whether a lot could serve the need at all, named or swapped in.
 fn fits_slot_or_named(need: &Need, date: &str, lot: &Lot) -> bool {
-    fits(need, date, lot) || (need.pin.as_deref() == Some(lot.id.as_str()) && fits_slot(need, date, lot))
+    fits(need, date, lot)
+        || (need.pin.as_deref() == Some(lot.id.as_str()) && fits_slot(need, date, lot))
 }
 
 /// The flow behind `allocate`, without the `forbidden` (need, lot) pairs:
@@ -526,12 +598,23 @@ fn max_flow<'a>(
         .map(|k| {
             let pin = pinned(k);
             pin.into_iter()
-                .chain((0..lots.len()).filter(|&j| Some(j) != pin && !forbidden.contains(&(k, j)) && fits(&needs[k], date(k), &lots[j])))
+                .chain((0..lots.len()).filter(|&j| {
+                    Some(j) != pin
+                        && !forbidden.contains(&(k, j))
+                        && fits(&needs[k], date(k), &lots[j])
+                }))
                 .collect()
         })
         .collect();
     let mut order: Vec<usize> = (0..needs.len()).collect();
-    order.sort_by_key(|&k| (needs[k].window.clone(), pinned(k).is_none(), needs[k].ingredient.is_none(), k));
+    order.sort_by_key(|&k| {
+        (
+            needs[k].window.clone(),
+            pinned(k).is_none(),
+            needs[k].ingredient.is_none(),
+            k,
+        )
+    });
     let mut flow = vec![vec![0.0; lots.len()]; needs.len()];
     let mut left: Vec<f64> = lots.iter().map(|l| l.left).collect();
     let mut lacking: Vec<f64> = needs.iter().map(|n| n.servings).collect();
@@ -636,7 +719,10 @@ pub fn reserve(store: &mut Store, today: &str) -> Result<()> {
     }
     let lots = stock(store, None, &w)?;
     let (rows, _) = allocate(&meals, &needs, &lots, today);
-    store.run("MATCH (:Meal)-[r:PLANS_TO_USE]->(:Lot) DELETE r", Json::Null)?;
+    store.run(
+        "MATCH (:Meal)-[r:PLANS_TO_USE]->(:Lot) DELETE r",
+        Json::Null,
+    )?;
     store.run(
         "UNWIND $rows AS r
          MATCH (m:Meal {id: r.meal}), (l:Lot {id: r.lot})
@@ -686,10 +772,14 @@ pub fn held(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<H
     let mut out = Held::new();
     for r in rows {
         let entry = out.entry(text(&r, "meal")).or_default();
-        entry.0.extend(r["lots"].as_array().cloned().unwrap_or_default());
+        entry
+            .0
+            .extend(r["lots"].as_array().cloned().unwrap_or_default());
         let short = num(&r, "per_person") * people - num(&r, "held");
         if short > EPS {
-            entry.1.push(json!({"slot": r["slot"], "need": r["need"], "servings": short}));
+            entry
+                .1
+                .push(json!({"slot": r["slot"], "need": r["need"], "servings": short}));
         }
     }
     Ok(out)
@@ -727,7 +817,8 @@ impl SlotSearch<'_> {
 
     fn key(&self, serv: &[f64]) -> Key {
         let (lines, cents) = self.bound(serv);
-        let (mut packs, mut disliking, mut not_sale, mut links, mut names) = (0, 0, 0, 0, Vec::new());
+        let (mut packs, mut disliking, mut not_sale, mut links, mut names) =
+            (0, 0, 0, 0, Vec::new());
         for (c, p) in self.candidates.iter().enumerate() {
             if serv[c] <= EPS {
                 continue;
@@ -799,7 +890,11 @@ fn open_windows(line: &Line, keep_in: &str, fridge_days: Option<i64>, trip: &str
     let mut serves = line.serves.clone();
     serves.sort_by(|a, b| a["date"].as_str().cmp(&b["date"].as_str()));
     if serves.is_empty() {
-        return vec![Window { servings: line.servings, thaw_on: None, serves }];
+        return vec![Window {
+            servings: line.servings,
+            thaw_on: None,
+            serves,
+        }];
     }
     let mut out: Vec<(Window, Option<String>)> = Vec::new();
     for s in serves {
@@ -812,13 +907,22 @@ fn open_windows(line: &Line, keep_in: &str, fridge_days: Option<i64>, trip: &str
             w.serves.push(s);
             continue;
         }
-        let thaw_on = (keep_in == "Freezer").then(|| thaw_day(&day, trip)).filter(|_| fridge_days.is_some());
+        let thaw_on = (keep_in == "Freezer")
+            .then(|| thaw_day(&day, trip))
+            .filter(|_| fridge_days.is_some());
         let until = match (keep_in, fridge_days, &thaw_on) {
             ("Freezer", Some(d), Some(thaw)) => Some(add_days(thaw, d)),
             ("Pantry" | "Ferments", Some(d), _) => Some(add_days(&day, d)),
             _ => None,
         };
-        out.push((Window { servings, thaw_on, serves: vec![s] }, until));
+        out.push((
+            Window {
+                servings,
+                thaw_on,
+                serves: vec![s],
+            },
+            until,
+        ));
     }
     out.into_iter().map(|(w, _)| w).collect()
 }
@@ -841,7 +945,13 @@ pub fn pcsv(store: &mut Store, date: &str, shop: Option<&str>, mode: ListMode) -
 
 /// The PCSV list; with nothing planned it falls back to the slot targets
 /// only when `targets`, else it is empty.
-fn pcsv_list(store: &mut Store, date: &str, shop: Option<&str>, buy: bool, targets: bool) -> Result<Json> {
+fn pcsv_list(
+    store: &mut Store,
+    date: &str,
+    shop: Option<&str>,
+    buy: bool,
+    targets: bool,
+) -> Result<Json> {
     let (profile, _) = profile::get(store)?;
     let next = next_trip(date, &profile.shop_days);
     build(store, &profile, date, &next, shop, buy, "pcsv", targets)
@@ -851,7 +961,16 @@ fn pcsv_list(store: &mut Store, date: &str, shop: Option<&str>, buy: bool, targe
 /// including) `next`; `kind` is the trip kind `buy` marks. With nothing
 /// planned it buys toward the slot targets when `fallback`, else nothing.
 #[allow(clippy::too_many_arguments)]
-fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Option<&str>, buy: bool, kind: &str, fallback: bool) -> Result<Json> {
+fn build(
+    store: &mut Store,
+    profile: &Profile,
+    date: &str,
+    next: &str,
+    shop: Option<&str>,
+    buy: bool,
+    kind: &str,
+    fallback: bool,
+) -> Result<Json> {
     let w = profile.weights();
     let last_day = add_days(next, -1);
     let (meals, all_needs) = demand(store, Some(date), Some(next), &w)?;
@@ -874,41 +993,68 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
     };
     let spoils = |need: &Need, what: String| {
         let when = meals[need.meal]["date"].as_str().unwrap_or_default();
-        format!("{what}, so bought on {date} it would spoil before the meal on {when}: buy it on a trip nearer the meal")
+        format!(
+            "{what}, so bought on {date} it would spoil before the meal on {when}: buy it on a trip nearer the meal"
+        )
     };
 
     // A meal with an unmet need leaves the demand, and the allocation and the
     // search run again without it, so its stock goes to the other meals and
     // nothing is bought for a dish that cannot be made.
     while !meals.is_empty() {
-        let needs: Vec<Need> = all_needs.iter().filter(|n| !unstocked.contains_key(&n.meal)).cloned().collect();
+        let needs: Vec<Need> = all_needs
+            .iter()
+            .filter(|n| !unstocked.contains_key(&n.meal))
+            .cloned()
+            .collect();
         let (rows, lacking) = allocate(&meals, &needs, &lots, date);
         lines.clear();
         let mut unmet: Vec<(usize, String, Json)> = Vec::new();
         let mut miss = |need: &Need, lacking: f64, why: String| {
-            unmet.push((need.meal, need.label(), json!({"need": serve(need, lacking), "why": why})));
+            unmet.push((
+                need.meal,
+                need.label(),
+                json!({"need": serve(need, lacking), "why": why}),
+            ));
         };
         // Named needs buy their ingredient.
         let mut by_slot: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         let short_needs = needs.iter().enumerate().filter(|(k, _)| lacking[*k] > EPS);
         for (k, need) in short_needs {
             match &need.ingredient {
-                Some(name) if need.off_diet => miss(need, lacking[k], format!("a {} diet leaves out {name}, so it is never bought", profile.diet)),
-                Some(name) if catalogue.get(name).is_some_and(|p| p.disliked) => {
-                    miss(need, lacking[k], format!("you dislike {name}, so it is never bought"))
-                }
+                Some(name) if need.off_diet => miss(
+                    need,
+                    lacking[k],
+                    format!(
+                        "a {} diet leaves out {name}, so it is never bought",
+                        profile.diet
+                    ),
+                ),
+                Some(name) if catalogue.get(name).is_some_and(|p| p.disliked) => miss(
+                    need,
+                    lacking[k],
+                    format!("you dislike {name}, so it is never bought"),
+                ),
                 Some(name) if catalogue.contains_key(name) => {
                     let p = &catalogue[name];
                     let keep = p.keep(need.days);
                     if keep == Keep::Spoils {
-                        let what = format!("{name} keeps {} days in the {} and {}", p.home_days, p.home, match p.freezer_days {
-                            Some(f) => format!("{f} frozen"),
-                            None => "does not freeze".to_string(),
-                        });
+                        let what = format!(
+                            "{name} keeps {} days in the {} and {}",
+                            p.home_days,
+                            p.home,
+                            match p.freezer_days {
+                                Some(f) => format!("{f} frozen"),
+                                None => "does not freeze".to_string(),
+                            }
+                        );
                         miss(need, lacking[k], spoils(need, what));
                         continue;
                     }
-                    let line = lines.entry(name.clone()).or_insert_with(|| Line { why: "named by a planned dish", ..Default::default() });
+                    let line = lines.entry(name.clone()).or_insert_with(|| Line {
+                        why: "named by a planned dish",
+                        ..Default::default()
+                    });
                     line.servings += lacking[k];
                     line.freeze |= keep == Keep::Freezer;
                     line.serves.push(serve(need, lacking[k]));
@@ -922,12 +1068,18 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         let plan_names: BTreeSet<String> = needs
             .iter()
             .filter_map(|n| n.ingredient.clone())
-            .chain(rows.iter().filter_map(|a| a["ingredient"].as_str().map(str::to_string)))
+            .chain(
+                rows.iter()
+                    .filter_map(|a| a["ingredient"].as_str().map(str::to_string)),
+            )
             .collect();
         let mut searches = Vec::new();
         for (slot, ks) in by_slot {
             let candidates: Vec<&Product> = catalogue.values().filter(|p| p.slot == slot).collect();
-            let base: Vec<f64> = candidates.iter().map(|p| lines.get(&p.ingredient).map_or(0.0, |l| l.servings)).collect();
+            let base: Vec<f64> = candidates
+                .iter()
+                .map(|p| lines.get(&p.ingredient).map_or(0.0, |l| l.servings))
+                .collect();
             let mut search_needs = Vec::new();
             let mut searched = Vec::new();
             for k in ks {
@@ -935,13 +1087,17 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     .filter(|&c| candidates[c].allowed && candidates[c].minutes <= needs[k].minutes)
                     .collect();
                 if domain.is_empty() {
-                    let why = format!("no {slot} at {shop} fits the diet, dislikes and the dish's {} minutes", needs[k].minutes);
+                    let why = format!(
+                        "no {slot} at {shop} fits the diet, dislikes and the dish's {} minutes",
+                        needs[k].minutes
+                    );
                     miss(&needs[k], lacking[k], why);
                     continue;
                 }
                 domain.retain(|&c| candidates[c].keep(needs[k].days) != Keep::Spoils);
                 if domain.is_empty() {
-                    let what = format!("no {slot} at {shop} that fits keeps that long, at home or frozen");
+                    let what =
+                        format!("no {slot} at {shop} that fits keeps that long, at home or frozen");
                     miss(&needs[k], lacking[k], spoils(&needs[k], what));
                     continue;
                 }
@@ -982,7 +1138,10 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
             if let Some((_, assign)) = search.best {
                 for (n, k) in searched.into_iter().enumerate() {
                     let p = search.candidates[assign[n]];
-                    let line = lines.entry(p.ingredient.clone()).or_insert_with(|| Line { why: "fills a planned dish's open slot", ..Default::default() });
+                    let line = lines.entry(p.ingredient.clone()).or_insert_with(|| Line {
+                        why: "fills a planned dish's open slot",
+                        ..Default::default()
+                    });
                     line.servings += lacking[k];
                     line.freeze |= p.keep(needs[k].days) == Keep::Freezer;
                     line.serves.push(serve(&needs[k], lacking[k]));
@@ -999,26 +1158,58 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         // date, and holds a meal's servings.
         let lasting: Vec<&Lot> = lots
             .iter()
-            .filter(|l| l.use_by >= last_day && l.allowed && l.minutes <= w.max_minutes && l.left >= w.servings - EPS)
+            .filter(|l| {
+                l.use_by >= last_day
+                    && l.allowed
+                    && l.minutes <= w.max_minutes
+                    && l.left >= w.servings - EPS
+            })
             .filter(|l| l.bored_until.as_deref().is_none_or(|u| u < date))
             .collect();
         let mut anchor: BTreeSet<String> = lasting.iter().map(|l| l.ingredient.clone()).collect();
         let mut report = serde_json::Map::new();
         for (slot, target) in TARGETS {
-            let have: BTreeSet<&str> = lasting.iter().filter(|l| l.slot == *slot).map(|l| l.ingredient.as_str()).collect();
+            let have: BTreeSet<&str> = lasting
+                .iter()
+                .filter(|l| l.slot == *slot)
+                .map(|l| l.ingredient.as_str())
+                .collect();
             let want = target.saturating_sub(have.len());
             let mut picked = Vec::new();
             for _ in 0..want {
                 let pick = catalogue
                     .values()
-                    .filter(|p| p.slot == *slot && p.allowed && p.minutes <= w.max_minutes && !anchor.contains(&p.ingredient))
-                    .min_by_key(|p| (!p.links.iter().any(|l| anchor.contains(l)), -p.lift, !p.on_sale, p.cents, p.ingredient.clone()));
+                    .filter(|p| {
+                        p.slot == *slot
+                            && p.allowed
+                            && p.minutes <= w.max_minutes
+                            && !anchor.contains(&p.ingredient)
+                    })
+                    .min_by_key(|p| {
+                        (
+                            !p.links.iter().any(|l| anchor.contains(l)),
+                            -p.lift,
+                            !p.on_sale,
+                            p.cents,
+                            p.ingredient.clone(),
+                        )
+                    });
                 let Some(p) = pick else { break };
                 anchor.insert(p.ingredient.clone());
                 picked.push(p.ingredient.clone());
-                lines.insert(p.ingredient.clone(), Line { servings: p.pack, why: "slot target", ..Default::default() });
+                lines.insert(
+                    p.ingredient.clone(),
+                    Line {
+                        servings: p.pack,
+                        why: "slot target",
+                        ..Default::default()
+                    },
+                );
             }
-            report.insert((*slot).into(), json!({"target": target, "in_stock": have, "buy": picked}));
+            report.insert(
+                (*slot).into(),
+                json!({"target": target, "in_stock": have, "buy": picked}),
+            );
         }
         targets = Json::Object(report);
     }
@@ -1031,7 +1222,11 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
     let mut premium_lines = Vec::new();
     for (name, line) in &ordered {
         let p = &catalogue[*name];
-        let keep_in = if line.freeze { "Freezer" } else { p.home.as_str() };
+        let keep_in = if line.freeze {
+            "Freezer"
+        } else {
+            p.home.as_str()
+        };
         // Packs are counted per open window: a can opened for one meal, or a
         // pack thawed for one, keeps only so long.
         let windows = open_windows(line, keep_in, p.fridge_days, date);
@@ -1085,7 +1280,11 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
     });
 
     // The meals this trip cannot stock, each with what it lacks and what to do.
-    let unmet: Vec<Json> = unstocked.values().flatten().map(|(_, u)| u.clone()).collect();
+    let unmet: Vec<Json> = unstocked
+        .values()
+        .flatten()
+        .map(|(_, u)| u.clone())
+        .collect();
     let unstocked: Vec<Json> = unstocked
         .iter()
         .map(|(m, missing)| {
@@ -1103,13 +1302,28 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
         .collect();
     let home = meals.iter().filter(|m| m["out"] != true).count();
     let mut message = match (meals.is_empty(), out_lines.is_empty()) {
-        (true, true) if !fallback => format!("Nothing is planned before the next trip on {next}: nothing to buy."),
-        (true, true) => format!("Nothing is planned before the next trip on {next}, and stock meets the slot targets: nothing to buy."),
-        (true, false) => format!("Nothing is planned before the next trip on {next}: the list fills the PCSV slot targets."),
-        (false, true) if home == 0 => format!("Every planned meal before {next} is out: nothing to buy."),
-        (false, true) if home == unstocked.len() => format!("No planned meal before the next trip on {next} can be stocked by this trip: nothing to buy."),
-        (false, true) => format!("Stock covers every planned meal before the next trip on {next} that this trip can stock: nothing to buy."),
-        (false, false) => format!("{} lines cover the planned meals before the next trip on {next}.", out_lines.len()),
+        (true, true) if !fallback => {
+            format!("Nothing is planned before the next trip on {next}: nothing to buy.")
+        }
+        (true, true) => format!(
+            "Nothing is planned before the next trip on {next}, and stock meets the slot targets: nothing to buy."
+        ),
+        (true, false) => format!(
+            "Nothing is planned before the next trip on {next}: the list fills the PCSV slot targets."
+        ),
+        (false, true) if home == 0 => {
+            format!("Every planned meal before {next} is out: nothing to buy.")
+        }
+        (false, true) if home == unstocked.len() => format!(
+            "No planned meal before the next trip on {next} can be stocked by this trip: nothing to buy."
+        ),
+        (false, true) => format!(
+            "Stock covers every planned meal before the next trip on {next} that this trip can stock: nothing to buy."
+        ),
+        (false, false) => format!(
+            "{} lines cover the planned meals before the next trip on {next}.",
+            out_lines.len()
+        ),
     };
     if !unstocked.is_empty() {
         message.push_str(&format!(
@@ -1178,13 +1392,19 @@ fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Opt
                     });
                     if let Some(thaw_on) = thaw_on {
                         got["thaw_on"] = json!(thaw_on);
-                        got["thaw"] = json!(format!("pvsc kitchen move {} --to=Fridge --date={thaw_on}", text_of(&lot["lot"])));
+                        got["thaw"] = json!(format!(
+                            "pvsc kitchen move {} --to=Fridge --date={thaw_on}",
+                            text_of(&lot["lot"])
+                        ));
                     }
                     bought.push(got);
                 }
             }
         }
-        store.run("MATCH (t:Trip {id: $id}) SET t.kind = $kind", json!({"id": trip_id, "kind": kind}))?;
+        store.run(
+            "MATCH (t:Trip {id: $id}) SET t.kind = $kind",
+            json!({"id": trip_id, "kind": kind}),
+        )?;
         answer["bought"] = json!(bought);
     }
     Ok(answer)
@@ -1196,7 +1416,15 @@ fn packs_by_line(list: &Json) -> BTreeMap<String, (i64, f64)> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|l| (text_of(&l["ingredient"]), (l["packs"].as_i64().unwrap_or(0), l["cost"].as_f64().unwrap_or(0.0))))
+        .map(|l| {
+            (
+                text_of(&l["ingredient"]),
+                (
+                    l["packs"].as_i64().unwrap_or(0),
+                    l["cost"].as_f64().unwrap_or(0.0),
+                ),
+            )
+        })
         .collect()
 }
 
@@ -1209,7 +1437,12 @@ fn text_of(v: &Json) -> String {
 /// the dollars saved, and the stock no planned meal takes any more. The
 /// list after the cancel never falls back to the slot targets: with nothing
 /// left planned it is empty.
-pub fn cancel_with_list(store: &mut Store, meal: &str, date: &str, shop: Option<&str>) -> Result<Json> {
+pub fn cancel_with_list(
+    store: &mut Store,
+    meal: &str,
+    date: &str,
+    shop: Option<&str>,
+) -> Result<Json> {
     plan::planned(store, meal)?;
     let before = pcsv(store, date, shop, ListMode::Preview)?;
     let cancelled = plan::cancel(store, meal)?;
@@ -1296,7 +1529,11 @@ pub const WEEKEND: &[&str] = &["sat", "sun"];
 /// else the profile's busy days that fall on the weekend.
 fn busy_weekend(given: Option<&str>, profile: &Profile) -> Result<Vec<&'static str>> {
     let days: Vec<String> = match given {
-        Some(s) => s.split(',').map(|d| d.trim().to_lowercase()).filter(|d| !d.is_empty()).collect(),
+        Some(s) => s
+            .split(',')
+            .map(|d| d.trim().to_lowercase())
+            .filter(|d| !d.is_empty())
+            .collect(),
         None => profile.busy_days.clone(),
     };
     let mut busy = Vec::new();
@@ -1343,7 +1580,14 @@ fn round3(x: f64) -> f64 {
 /// Sunday, with the lots due before that trip and the meals that take them,
 /// and which lines are overlap: bought for the fun dish and a planned meal
 /// after it. With `ListMode::Buy`, the lines are bought on a `weekend` trip.
-pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&str>, shop: Option<&str>, mode: ListMode) -> Result<Json> {
+pub fn weekend(
+    store: &mut Store,
+    date: &str,
+    busy: Option<&str>,
+    fun: Option<&str>,
+    shop: Option<&str>,
+    mode: ListMode,
+) -> Result<Json> {
     let buy = mode == ListMode::Buy;
     let (profile, _) = profile::get(store)?;
     let w = profile.weights();
@@ -1362,9 +1606,17 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
         json!({"d": date}),
     )?[0];
     // The weekend days still ahead of the trip (Sunday always is).
-    let days: Vec<(&str, String)> = WEEKEND.iter().map(|d| (*d, text(row, d))).filter(|(_, day)| day.as_str() >= date).collect();
+    let days: Vec<(&str, String)> = WEEKEND
+        .iter()
+        .map(|d| (*d, text(row, d)))
+        .filter(|(_, day)| day.as_str() >= date)
+        .collect();
     let (first, sunday) = (days[0].1.clone(), days[days.len() - 1].1.clone());
-    let free: Vec<String> = days.iter().filter(|(d, _)| !busy.contains(d)).map(|(_, day)| day.clone()).collect();
+    let free: Vec<String> = days
+        .iter()
+        .filter(|(d, _)| !busy.contains(d))
+        .map(|(_, day)| day.clone())
+        .collect();
     let is_free = |m: &Row| free.iter().any(|d| m["date"] == json!(d));
     let home_planned = |m: &Row| m["status"] == "planned" && m["out"] != true;
     let at = |m: &Row| json!({"date": m["date"], "time": m["time"]});
@@ -1376,7 +1628,10 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     let mut vacated: Vec<Row> = Vec::new();
     if let Some(f) = fun {
         let meals = meals_between(store, &first, &sunday)?;
-        let planned: Vec<&Row> = meals.iter().filter(|m| m["dish"] == f && m["status"] == "planned").collect();
+        let planned: Vec<&Row> = meals
+            .iter()
+            .filter(|m| m["dish"] == f && m["status"] == "planned")
+            .collect();
         if let Some(m) = planned.iter().find(|m| is_free(m)) {
             fun_meal = Some(m["meal"].clone());
         } else {
@@ -1385,9 +1640,17 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
             let mut spots = Vec::new();
             for day in &free {
                 for time in plan::times(profile.meals_per_day).iter().rev() {
-                    match meals.iter().find(|m| m["date"] == json!(day) && m["time"] == *time) {
+                    match meals
+                        .iter()
+                        .find(|m| m["date"] == json!(day) && m["time"] == *time)
+                    {
                         None => spots.push((0, day.clone(), *time, None)),
-                        Some(m) if home_planned(m) => spots.push((if m["effort"] == "high" { 1 } else { 2 }, day.clone(), *time, Some(m))),
+                        Some(m) if home_planned(m) => spots.push((
+                            if m["effort"] == "high" { 1 } else { 2 },
+                            day.clone(),
+                            *time,
+                            Some(m),
+                        )),
                         Some(_) => {}
                     }
                 }
@@ -1427,8 +1690,16 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     // none of them counts it as free.
     reserve(store, date)?;
     let mut ranker = plan::Ranker::load(store, &w)?;
-    let swaps = heavy.iter().map(|m| (m, "swapped", "a busy day gets an everyday dish"));
-    let fills = vacated.iter().map(|m| (m, "filled", "the fun dish left a busy day: an everyday dish takes its time"));
+    let swaps = heavy
+        .iter()
+        .map(|m| (m, "swapped", "a busy day gets an everyday dish"));
+    let fills = vacated.iter().map(|m| {
+        (
+            m,
+            "filled",
+            "the fun dish left a busy day: an everyday dish takes its time",
+        )
+    });
     for (m, change, why) in swaps.chain(fills) {
         let day = text(m, "date");
         let week = plan::week_dishes(store, &day)?;
@@ -1448,12 +1719,17 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     let on = meals_between(store, &first, &sunday)?;
     let fun_row = match &fun_meal {
         Some(id) => on.iter().find(|m| m["meal"] == *id),
-        None => on.iter().find(|m| home_planned(m) && m["effort"] == "high" && is_free(m)),
+        None => on
+            .iter()
+            .find(|m| home_planned(m) && m["effort"] == "high" && is_free(m)),
     }
     .cloned();
 
     let next = next_trip(&sunday, &profile.shop_days);
-    let due: Vec<Lot> = stock(store, Some(date), &w)?.into_iter().filter(|l| l.use_by < next).collect();
+    let due: Vec<Lot> = stock(store, Some(date), &w)?
+        .into_iter()
+        .filter(|l| l.use_by < next)
+        .collect();
     let mut answer = build(store, &profile, date, &next, shop, buy, "weekend", true)?;
 
     let meals = answer["meals"].as_array().cloned().unwrap_or_default();
@@ -1483,14 +1759,26 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     let mut later_meals = 0;
     if let Some(f) = &fun_row {
         let at_fun = pos(&f["meal"]);
-        later_meals = meals.iter().enumerate().filter(|(p, m)| Some(*p) > at_fun && m["out"] != true).count();
+        later_meals = meals
+            .iter()
+            .enumerate()
+            .filter(|(p, m)| Some(*p) > at_fun && m["out"] != true)
+            .count();
         for line in answer["lines"].as_array().into_iter().flatten() {
             let serves = line["serves"].as_array().cloned().unwrap_or_default();
-            let for_fun: f64 = serves.iter().filter(|s| s["meal"] == f["meal"]).filter_map(|s| s["servings"].as_f64()).sum();
+            let for_fun: f64 = serves
+                .iter()
+                .filter(|s| s["meal"] == f["meal"])
+                .filter_map(|s| s["servings"].as_f64())
+                .sum();
             if for_fun <= EPS {
                 continue;
             }
-            let later: Vec<Json> = serves.iter().filter(|s| pos(&s["meal"]) > at_fun).cloned().collect();
+            let later: Vec<Json> = serves
+                .iter()
+                .filter(|s| pos(&s["meal"]) > at_fun)
+                .cloned()
+                .collect();
             let summary = json!({"ingredient": line["ingredient"], "packs": line["packs"], "cost": line["cost"], "fun_servings": for_fun});
             if later.is_empty() {
                 fun_only.push(summary);
@@ -1565,21 +1853,35 @@ mod tests {
                 assert_eq!(add_days(date, -1), dates[n - 1], "the day before {date}");
             }
             // The next trip is the first later Tuesday (2) or Saturday (6).
-            let later = (n + 1..calendar.len()).find(|&k| calendar[k]["dow"] == 2 || calendar[k]["dow"] == 6);
+            let later = (n + 1..calendar.len())
+                .find(|&k| calendar[k]["dow"] == 2 || calendar[k]["dow"] == 6);
             if let Some(trip) = later {
                 assert_eq!(next_trip(date, &days), dates[trip], "after {date}");
             }
         }
         assert_eq!(next_trip("2026-12-31", &days), "2027-01-02");
-        assert_eq!(next_trip("2026-12-31", &[]), "2027-01-07", "no shop day: a week later");
+        assert_eq!(
+            next_trip("2026-12-31", &[]),
+            "2027-01-07",
+            "no shop day: a week later"
+        );
     }
 
     fn line<'a>(list: &'a Json, ingredient: &str) -> Option<&'a Json> {
-        list["lines"].as_array().unwrap().iter().find(|l| l["ingredient"] == ingredient)
+        list["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["ingredient"] == ingredient)
     }
 
     fn names(list: &Json) -> Vec<String> {
-        list["lines"].as_array().unwrap().iter().map(|l| text_of(&l["ingredient"])).collect()
+        list["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| text_of(&l["ingredient"]))
+            .collect()
     }
 
     #[test]
@@ -1589,7 +1891,10 @@ mod tests {
         plan::add(&mut store, "tacos", "2026-12-12", None).unwrap(); // the next trip's day: not this list
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert_eq!(list["trip"]["next_trip"], "2026-12-12");
-        assert_eq!(list["trip"]["covers"], json!({"from": TUESDAY, "to": "2026-12-11"}));
+        assert_eq!(
+            list["trip"]["covers"],
+            json!({"from": TUESDAY, "to": "2026-12-11"})
+        );
         assert_eq!(list["trip"]["store"], "Kroger");
         assert_eq!(list["meals"].as_array().unwrap().len(), 1);
         assert_eq!(list["basis"], "planned");
@@ -1597,8 +1902,18 @@ mod tests {
         let list = pcsv(&mut store, "2026-12-12", None, ListMode::Preview).unwrap();
         assert_eq!(list["trip"]["next_trip"], "2026-12-15");
         // No shop days: a week.
-        profile::set(&mut store, &profile::Answers { shop_days: Some(""), ..Default::default() }).unwrap();
-        assert_eq!(pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["trip"]["next_trip"], "2026-12-15");
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some(""),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["trip"]["next_trip"],
+            "2026-12-15"
+        );
     }
 
     #[test]
@@ -1615,13 +1930,36 @@ mod tests {
         assert_eq!(eggs["servings_needed"], json!(2.0));
         assert_eq!(eggs["serves"].as_array().unwrap().len(), 2);
         // Both meals' vegetables share one line: the cheapest a pack, cucumbers.
-        let vegetables: Vec<&Json> = list["lines"].as_array().unwrap().iter().filter(|l| l["slot"] == "vegetable").collect();
+        let vegetables: Vec<&Json> = list["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["slot"] == "vegetable")
+            .collect();
         assert_eq!(vegetables.len(), 1, "{list}");
         assert_eq!(vegetables[0]["ingredient"], "cucumbers");
-        assert_eq!(vegetables[0]["packs"], json!(1), "a pack holds two servings");
-        assert_eq!(names(&list), ["eggs", "flour tortillas", "rice", "cucumbers", "salsa", "soy sauce"]);
+        assert_eq!(
+            vegetables[0]["packs"],
+            json!(1),
+            "a pack holds two servings"
+        );
+        assert_eq!(
+            names(&list),
+            [
+                "eggs",
+                "flour tortillas",
+                "rice",
+                "cucumbers",
+                "salsa",
+                "soy sauce"
+            ]
+        );
         assert_eq!(list["count"], json!(6));
-        assert_eq!(list["total"], json!(13.54), "3.29 + 2.49 + 2.19 + 0.79 + 2.29 + 2.49");
+        assert_eq!(
+            list["total"],
+            json!(13.54),
+            "3.29 + 2.49 + 2.19 + 0.79 + 2.29 + 2.49"
+        );
         assert!(list["premium"]["total"].as_f64().unwrap() > list["total"].as_f64().unwrap());
         assert_eq!(list["premium"]["store"], "Whole Foods");
         assert_eq!(list["premium"]["lines"].as_array().unwrap().len(), 6);
@@ -1633,19 +1971,24 @@ mod tests {
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert_eq!(list["trip"]["store"], "Whole Foods");
         assert_eq!(list["total"], list["premium"]["total"]);
-        assert_eq!(pcsv(&mut store, TUESDAY, Some("aldi"), ListMode::Preview).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            pcsv(&mut store, TUESDAY, Some("aldi"), ListMode::Preview)
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
     }
 
     #[test]
     fn stock_first_due_first_and_in_date_on_the_meal() {
         // Eggs keep 35 days; the lettuce bought on 12-01 is due 12-08.
         let mut store = kitchen_with(&[
-            ("eggs", "2026-12-01"),       // lot-1, 6 servings
-            ("rice", "2026-12-01"),       // lot-2
-            ("soy sauce", "2026-12-01"),  // lot-3
-            ("lettuce", "2026-12-01"),    // lot-4, due 12-08
-            ("carrots", "2026-12-06"),    // lot-5
-            ("eggs", "2026-12-07"),       // lot-6, due later than lot-1
+            ("eggs", "2026-12-01"),      // lot-1, 6 servings
+            ("rice", "2026-12-01"),      // lot-2
+            ("soy sauce", "2026-12-01"), // lot-3
+            ("lettuce", "2026-12-01"),   // lot-4, due 12-08
+            ("carrots", "2026-12-06"),   // lot-5
+            ("eggs", "2026-12-07"),      // lot-6, due later than lot-1
         ]);
         plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
@@ -1655,7 +1998,11 @@ mod tests {
         let alloc = list["allocation"].as_array().unwrap();
         let lot_for = |slot: &str| alloc.iter().find(|a| a["slot"] == slot).unwrap()["lot"].clone();
         assert_eq!(lot_for("protein"), "lot-1", "the eggs due first");
-        assert_eq!(lot_for("vegetable"), "lot-5", "the lettuce is out of date on the meal's day");
+        assert_eq!(
+            lot_for("vegetable"),
+            "lot-5",
+            "the lettuce is out of date on the meal's day"
+        );
     }
 
     #[test]
@@ -1667,12 +2014,31 @@ mod tests {
             ("rice", "2026-12-08"),
             ("carrots", "2026-12-08"),
         ]);
-        let broth = Leftover { name: "pork broth", servings: 1.0, slot: Some("sauce"), ..Default::default() };
-        crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-06", None, None, Some(&broth)).unwrap();
+        let broth = Leftover {
+            name: "pork broth",
+            servings: 1.0,
+            slot: Some("sauce"),
+            ..Default::default()
+        };
+        crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string()],
+            "2026-12-06",
+            None,
+            None,
+            Some(&broth),
+        )
+        .unwrap();
         plan::add(&mut store, "rice bowl", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert_eq!(list["empty"], true, "{list}");
-        let sauce = list["allocation"].as_array().unwrap().iter().find(|a| a["slot"] == "sauce").unwrap().clone();
+        let sauce = list["allocation"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["slot"] == "sauce")
+            .unwrap()
+            .clone();
         assert_eq!(sauce["name"], "pork broth");
         assert_eq!(sauce["lot"], "lot-5");
     }
@@ -1681,15 +2047,41 @@ mod tests {
     fn slot_needs_skip_dislikes_the_diet_and_slow_ingredients() {
         let mut store = kitchen_with(&[("pork belly", "2026-12-08")]); // 120 minutes: too slow for tacos
         store.run("MERGE (p:Person {name: 'me'}) WITH p MATCH (i:Ingredient {name: 'cucumbers'}) CREATE (p)-[:DISLIKES]->(i)", Json::Null).unwrap();
-        profile::set(&mut store, &profile::Answers { diet: Some("pescatarian"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                diet: Some("pescatarian"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        let protein = list["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "protein").unwrap();
-        assert_eq!(protein["ingredient"], "black beans", "cheapest allowed, on sale: {list}");
+        let protein = list["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["slot"] == "protein")
+            .unwrap();
+        assert_eq!(
+            protein["ingredient"], "black beans",
+            "cheapest allowed, on sale: {list}"
+        );
         assert!(line(&list, "cucumbers").is_none(), "disliked");
-        assert!(list["allocation"].as_array().unwrap().is_empty(), "the pork belly is too slow and not pescatarian");
-        let vegetable = list["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "vegetable").unwrap();
-        assert_eq!(vegetable["ingredient"], "green onions", "the cheapest pack once cucumbers are out");
+        assert!(
+            list["allocation"].as_array().unwrap().is_empty(),
+            "the pork belly is too slow and not pescatarian"
+        );
+        let vegetable = list["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["slot"] == "vegetable")
+            .unwrap();
+        assert_eq!(
+            vegetable["ingredient"], "green onions",
+            "the cheapest pack once cucumbers are out"
+        );
     }
 
     #[test]
@@ -1697,7 +2089,10 @@ mod tests {
         let mut store = kitchen_with(&[("eggs", "2026-12-20")]);
         plan::add(&mut store, "fried rice", TUESDAY, None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(line(&list, "eggs").is_some(), "the eggs come on 12-20: {list}");
+        assert!(
+            line(&list, "eggs").is_some(),
+            "the eggs come on 12-20: {list}"
+        );
         assert!(list["allocation"].as_array().unwrap().is_empty());
     }
 
@@ -1716,16 +2111,35 @@ mod tests {
             ("carrots", "2026-12-07"),
         ]);
         store.run("MATCH (l:Lot {id: 'lot-1'}) SET l.servings_left = 1.0, l.use_by = date('2026-12-11')", Json::Null).unwrap();
-        kitchen::add(&mut store, NewLot { ingredient: "chicken thighs", location: Some("Freezer"), date: Some("2026-12-07"), ..Default::default() }).unwrap(); // lot-7
+        kitchen::add(
+            &mut store,
+            NewLot {
+                ingredient: "chicken thighs",
+                location: Some("Freezer"),
+                date: Some("2026-12-07"),
+                ..Default::default()
+            },
+        )
+        .unwrap(); // lot-7
         plan::add(&mut store, "rice bowl", TUESDAY, Some("lunch")).unwrap();
         plan::add(&mut store, "big salad", TUESDAY, Some("dinner")).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert_eq!(list["lines"], json!([]), "{list}");
         assert_eq!(list["unmet"], json!([]));
         let protein = |meal: &str| {
-            list["allocation"].as_array().unwrap().iter().find(|a| a["meal"] == meal && a["slot"] == "protein").unwrap()["lot"].clone()
+            list["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["meal"] == meal && a["slot"] == "protein")
+                .unwrap()["lot"]
+                .clone()
         };
-        assert_eq!(protein("meal-1"), "lot-7", "the rice bowl gives up the chickpeas for the chicken");
+        assert_eq!(
+            protein("meal-1"),
+            "lot-7",
+            "the rice bowl gives up the chickpeas for the chicken"
+        );
         assert_eq!(protein("meal-2"), "lot-1");
     }
 
@@ -1733,27 +2147,81 @@ mod tests {
     fn a_leftover_never_fills_a_named_need() {
         // The braised pork left by a meal provides pork belly; the dish still buys raw pork belly.
         let mut store = kitchen_with(&[("pork belly", "2026-12-07")]); // lot-1, 3 servings
-        let braised = Leftover { name: "braised pork", servings: 2.0, slot: Some("protein"), ..Default::default() };
-        crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-07", None, None, Some(&braised)).unwrap(); // lot-2
+        let braised = Leftover {
+            name: "braised pork",
+            servings: 2.0,
+            slot: Some("protein"),
+            ..Default::default()
+        };
+        crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string()],
+            "2026-12-07",
+            None,
+            None,
+            Some(&braised),
+        )
+        .unwrap(); // lot-2
         let meal = plan::add(&mut store, "braised pork belly", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(list["allocation"].as_array().unwrap().iter().all(|a| a["lot"] != "lot-2"), "{list}");
+        assert!(
+            list["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["lot"] != "lot-2"),
+            "{list}"
+        );
         assert!(line(&list, "pork belly").is_some());
         // Nor does eating the planned dish take it for the pork belly.
-        let err = crate::meals::ate_planned(&mut store, meal["meal"].as_str().unwrap(), &["lot-2".to_string()], "2026-12-09", None, None, None, Shortfall::Allow);
+        let err = crate::meals::ate_planned(
+            &mut store,
+            meal["meal"].as_str().unwrap(),
+            &["lot-2".to_string()],
+            "2026-12-09",
+            None,
+            None,
+            None,
+            Shortfall::Allow,
+        );
         assert!(err.unwrap_err().to_string().contains("fills none"));
     }
 
     #[test]
     fn a_named_need_the_diet_leaves_out_is_unmet() {
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { diet: Some("vegan"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                diet: Some("vegan"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "ramen from scratch", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(line(&list, "eggs").is_none() && line(&list, "pork bones").is_none(), "{list}");
-        let unmet: Vec<&str> = list["unmet"].as_array().unwrap().iter().map(|u| u["why"].as_str().unwrap()).collect();
-        assert!(unmet.iter().any(|w| w.contains("vegan diet leaves out eggs")), "{unmet:?}");
-        assert!(unmet.iter().any(|w| w.contains("vegan diet leaves out pork bones")), "{unmet:?}");
+        assert!(
+            line(&list, "eggs").is_none() && line(&list, "pork bones").is_none(),
+            "{list}"
+        );
+        let unmet: Vec<&str> = list["unmet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u["why"].as_str().unwrap())
+            .collect();
+        assert!(
+            unmet
+                .iter()
+                .any(|w| w.contains("vegan diet leaves out eggs")),
+            "{unmet:?}"
+        );
+        assert!(
+            unmet
+                .iter()
+                .any(|w| w.contains("vegan diet leaves out pork bones")),
+            "{unmet:?}"
+        );
     }
 
     #[test]
@@ -1761,7 +2229,11 @@ mod tests {
         let mut store = kitchen_with(&[]);
         plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
         let shown = cancel_with_list(&mut store, "meal-1", TUESDAY, None).unwrap();
-        assert_eq!(shown["after"]["lines"], json!([]), "no fallback to the slot targets: {shown}");
+        assert_eq!(
+            shown["after"]["lines"],
+            json!([]),
+            "no fallback to the slot targets: {shown}"
+        );
         assert_eq!(shown["after"]["basis"], "planned");
         assert_eq!(shown["added"], json!([]));
         assert_eq!(shown["saved"], shown["before"]["total"]);
@@ -1771,14 +2243,34 @@ mod tests {
     #[test]
     fn freed_is_what_no_planned_meal_takes_after_the_cancel() {
         // Two chickpea wraps for two share the chickpeas (2 servings) and the tortillas (5).
-        let mut store = kitchen_with(&[("canned chickpeas", "2026-12-07"), ("flour tortillas", "2026-12-07")]);
-        profile::set(&mut store, &profile::Answers { household: Some(2), ..Default::default() }).unwrap();
+        let mut store = kitchen_with(&[
+            ("canned chickpeas", "2026-12-07"),
+            ("flour tortillas", "2026-12-07"),
+        ]);
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                household: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "chickpea wrap", "2026-12-09", None).unwrap();
         plan::add(&mut store, "chickpea wrap", "2026-12-10", None).unwrap();
         let shown = cancel_with_list(&mut store, "meal-1", TUESDAY, None).unwrap();
         // The other wrap now takes the chickpeas; only two tortillas go free.
-        assert_eq!(shown["freed"], json!([{"lot": "lot-2", "name": "flour tortillas", "ingredient": "flour tortillas", "use_by": "2026-12-21", "servings": 2.0}]), "{shown}");
-        assert!(shown["dropped"].as_array().unwrap().iter().any(|d| d["ingredient"] == "canned chickpeas"));
+        assert_eq!(
+            shown["freed"],
+            json!([{"lot": "lot-2", "name": "flour tortillas", "ingredient": "flour tortillas", "use_by": "2026-12-21", "servings": 2.0}]),
+            "{shown}"
+        );
+        assert!(
+            shown["dropped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["ingredient"] == "canned chickpeas")
+        );
     }
 
     #[test]
@@ -1788,14 +2280,29 @@ mod tests {
         assert_eq!(list["targets"]["protein"]["in_stock"], json!(["eggs"]));
         learning::dislike(&mut store, "eggs").unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert_eq!(list["targets"]["protein"]["in_stock"], json!([]), "{}", list["targets"]);
-        assert_eq!(list["targets"]["protein"]["buy"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            list["targets"]["protein"]["in_stock"],
+            json!([]),
+            "{}",
+            list["targets"]
+        );
+        assert_eq!(
+            list["targets"]["protein"]["buy"].as_array().unwrap().len(),
+            2
+        );
     }
 
     #[test]
     fn the_list_answers_the_weeks_budget() {
         let mut store = kitchen_with(&[("salsa", "2026-12-07")]); // $2.29, Monday of the trip's week
-        profile::set(&mut store, &profile::Answers { budget: Some(10.0), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                budget: Some(10.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         let total = list["total"].as_f64().unwrap();
@@ -1803,9 +2310,25 @@ mod tests {
         assert_eq!(list["budget"]["spent_before"], json!(2.29));
         assert_eq!(list["budget"]["this_list"], list["total"]);
         assert!((list["budget"]["left"].as_f64().unwrap() - (10.0 - 2.29 - total)).abs() < 0.005);
-        assert!(list["warnings"][0].as_str().unwrap().contains("past the $10.00 budget"), "{list}");
-        profile::set(&mut store, &profile::Answers { budget: Some(100.0), ..Default::default() }).unwrap();
-        assert_eq!(pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["warnings"], json!([]));
+        assert!(
+            list["warnings"][0]
+                .as_str()
+                .unwrap()
+                .contains("past the $10.00 budget"),
+            "{list}"
+        );
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                budget: Some(100.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["warnings"],
+            json!([])
+        );
     }
 
     #[test]
@@ -1819,8 +2342,24 @@ mod tests {
         plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
         reserve(&mut store, TUESDAY).unwrap();
         assert!(reserved(&mut store).is_empty(), "nothing in stock");
-        kitchen::add(&mut store, NewLot { ingredient: "eggs", date: Some(TUESDAY), ..Default::default() }).unwrap();
-        kitchen::add(&mut store, NewLot { ingredient: "carrots", date: Some(TUESDAY), ..Default::default() }).unwrap();
+        kitchen::add(
+            &mut store,
+            NewLot {
+                ingredient: "eggs",
+                date: Some(TUESDAY),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        kitchen::add(
+            &mut store,
+            NewLot {
+                ingredient: "carrots",
+                date: Some(TUESDAY),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         reserve(&mut store, TUESDAY).unwrap();
         assert_eq!(
             json!(reserved(&mut store)),
@@ -1829,16 +2368,37 @@ mod tests {
                 {"meal": "meal-1", "lot": "lot-2", "servings": 1.0, "slot": "vegetable", "need": "any vegetable"},
             ])
         );
-        profile::set(&mut store, &profile::Answers { household: Some(2), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                household: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         reserve(&mut store, TUESDAY).unwrap();
-        assert!(reserved(&mut store).iter().all(|r| r["servings"] == json!(2.0)), "servings for the household");
+        assert!(
+            reserved(&mut store)
+                .iter()
+                .all(|r| r["servings"] == json!(2.0)),
+            "servings for the household"
+        );
         let held = held(&mut store, None, None).unwrap();
         let (lots, uncovered) = &held["meal-1"];
         assert_eq!(lots.len(), 2);
-        assert_eq!(uncovered.iter().map(|u| text_of(&u["need"])).collect::<Vec<_>>(), ["rice", "soy sauce"]);
+        assert_eq!(
+            uncovered
+                .iter()
+                .map(|u| text_of(&u["need"]))
+                .collect::<Vec<_>>(),
+            ["rice", "soy sauce"]
+        );
         plan::cancel(&mut store, "meal-1").unwrap();
         reserve(&mut store, TUESDAY).unwrap();
-        assert!(reserved(&mut store).is_empty(), "a cancelled meal holds nothing");
+        assert!(
+            reserved(&mut store).is_empty(),
+            "a cancelled meal holds nothing"
+        );
     }
 
     #[test]
@@ -1846,13 +2406,35 @@ mod tests {
         let mut store = kitchen_with(&[]);
         plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
         let before = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        let cheapest = before["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "protein").unwrap()["ingredient"].clone();
+        let cheapest = before["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["slot"] == "protein")
+            .unwrap()["ingredient"]
+            .clone();
         assert_ne!(cheapest, "chicken thighs", "{before}");
         // Chicken rated 5, eggs rated 1: chicken's lift is +0.5. Bin what is left so stock covers nothing.
         let mut history = |ingredient: &str, score: i64| {
-            let lot = kitchen::add(&mut store, NewLot { ingredient, date: Some("2026-12-01"), ..Default::default() }).unwrap();
+            let lot = kitchen::add(
+                &mut store,
+                NewLot {
+                    ingredient,
+                    date: Some("2026-12-01"),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let lot = text_of(&lot[0]["lot"]);
-            let meal = crate::meals::ate(&mut store, std::slice::from_ref(&lot), "2026-12-01", None, None, None).unwrap();
+            let meal = crate::meals::ate(
+                &mut store,
+                std::slice::from_ref(&lot),
+                "2026-12-01",
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             learning::rate(&mut store, &text_of(&meal["meal"]), score).unwrap();
             kitchen::bin(&mut store, &lot, None, "2026-12-01").unwrap();
         };
@@ -1860,7 +2442,12 @@ mod tests {
         history("eggs", 1);
         // Chicken is liked but dearer: the cheaper protein stays.
         let after = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        let protein = after["lines"].as_array().unwrap().iter().find(|l| l["slot"] == "protein").unwrap();
+        let protein = after["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["slot"] == "protein")
+            .unwrap();
         assert_eq!(protein["ingredient"], cheapest, "{after}");
         assert_eq!(after["total"], before["total"]);
     }
@@ -1872,17 +2459,37 @@ mod tests {
         learning::dislike(&mut store, "eggs").unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert!(line(&list, "eggs").is_none(), "{list}");
-        assert!(list["unmet"][0]["why"].as_str().unwrap().contains("dislike eggs"), "{list}");
+        assert!(
+            list["unmet"][0]["why"]
+                .as_str()
+                .unwrap()
+                .contains("dislike eggs"),
+            "{list}"
+        );
 
         let mut store = kitchen_with(&[("black beans", "2026-12-08")]);
         plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
         learning::bored(&mut store, "black beans", TUESDAY, 2).unwrap(); // through the meal's day
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(list["allocation"].as_array().unwrap().iter().all(|a| a["ingredient"] != "black beans"), "{list}");
+        assert!(
+            list["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["ingredient"] != "black beans"),
+            "{list}"
+        );
         assert!(line(&list, "black beans").is_none());
         learning::bored(&mut store, "black beans", TUESDAY, 1).unwrap(); // through the trip's day only
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(list["allocation"].as_array().unwrap().iter().any(|a| a["ingredient"] == "black beans"), "{list}");
+        assert!(
+            list["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["ingredient"] == "black beans"),
+            "{list}"
+        );
     }
 
     #[test]
@@ -1897,8 +2504,17 @@ mod tests {
         assert_eq!(t["vegetable"]["buy"].as_array().unwrap().len(), 3);
         assert_eq!(t["sauce"]["buy"].as_array().unwrap().len(), 2);
         assert_eq!(list["count"], json!(8));
-        assert!(list["lines"].as_array().unwrap().iter().all(|l| l["packs"] == 1 && l["why"] == "slot target"));
-        assert!(line(&list, "pork bones").is_none(), "within the profile's minutes");
+        assert!(
+            list["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["packs"] == 1 && l["why"] == "slot target")
+        );
+        assert!(
+            line(&list, "pork bones").is_none(),
+            "within the profile's minutes"
+        );
         // Each pick after the first pairs strongly with stock or an earlier pick.
         let pairs = store
             .scalar(
@@ -1925,13 +2541,19 @@ mod tests {
         let bought = list["bought"].as_array().unwrap();
         assert_eq!(bought.len(), list["count"].as_u64().unwrap() as usize);
         let trip = kitchen::trip(&mut store, "trip-2026-12-08-kroger").unwrap();
-        assert!((trip["total"].as_f64().unwrap() - list["total"].as_f64().unwrap()).abs() < 1e-9, "{trip:?} {list}");
+        assert!(
+            (trip["total"].as_f64().unwrap() - list["total"].as_f64().unwrap()).abs() < 1e-9,
+            "{trip:?} {list}"
+        );
         let row = store
             .rows("MATCH (w:Week)-[:HAS]->(t:Trip {id: 'trip-2026-12-08-kroger'}) RETURN t.kind AS kind, toString(w.start) AS week", Json::Null)
             .unwrap();
         assert_eq!(json!(row), json!([{"kind": "pcsv", "week": "2026-12-07"}]));
         // Bought: the same plan now needs nothing.
-        assert_eq!(pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["empty"], true);
+        assert_eq!(
+            pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["empty"],
+            true
+        );
     }
 
     #[test]
@@ -1939,17 +2561,38 @@ mod tests {
         // One shop day: Tuesday's list runs to the next Tuesday. Roast chicken
         // on Monday 12-14 is six days after the trip.
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "roast chicken and potatoes", "2026-12-14", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Buy).unwrap();
         assert_eq!(list["trip"]["next_trip"], "2026-12-15");
         // Chicken keeps 2 days in the fridge and 270 frozen: it goes in the freezer.
         let chicken = line(&list, "chicken thighs").unwrap();
         assert_eq!(chicken["keep_in"], "Freezer", "{list}");
-        assert_eq!(chicken["windows"][0]["thaw_on"], "2026-12-13", "the day before the meal");
-        let bought = list["bought"].as_array().unwrap().iter().find(|b| b["ingredient"] == "chicken thighs").unwrap();
+        assert_eq!(
+            chicken["windows"][0]["thaw_on"], "2026-12-13",
+            "the day before the meal"
+        );
+        let bought = list["bought"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["ingredient"] == "chicken thighs")
+            .unwrap();
         assert_eq!(bought["location"], "Freezer");
-        assert_eq!(bought["thaw"], json!(format!("pvsc kitchen move {} --to=Fridge --date=2026-12-13", text_of(&bought["lot"]))));
+        assert_eq!(
+            bought["thaw"],
+            json!(format!(
+                "pvsc kitchen move {} --to=Fridge --date=2026-12-13",
+                text_of(&bought["lot"])
+            ))
+        );
         let lot = kitchen::lot_by_id(&mut store, bought["lot"].as_str().unwrap(), TUESDAY).unwrap();
         assert_eq!(lot["thaw_on"], "2026-12-13", "kept on the lot");
         assert_eq!(line(&list, "potatoes").unwrap()["keep_in"], "Pantry");
@@ -1960,12 +2603,25 @@ mod tests {
 
         // Braised pork belly then: its bok choy keeps 4 days and does not
         // freeze, so the dish cannot be made from this trip.
-        plan::add(&mut store, "braised pork belly", "2026-12-14", Some("lunch")).unwrap();
+        plan::add(
+            &mut store,
+            "braised pork belly",
+            "2026-12-14",
+            Some("lunch"),
+        )
+        .unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         let unmet = list["unmet"].as_array().unwrap();
         assert_eq!(unmet.len(), 1, "{list}");
         assert_eq!(unmet[0]["need"]["slot"], "vegetable");
-        assert!(unmet[0]["why"].as_str().unwrap().contains("spoil before the meal on 2026-12-14"), "{}", unmet[0]["why"]);
+        assert!(
+            unmet[0]["why"]
+                .as_str()
+                .unwrap()
+                .contains("spoil before the meal on 2026-12-14"),
+            "{}",
+            unmet[0]["why"]
+        );
     }
 
     #[test]
@@ -1974,29 +2630,73 @@ mod tests {
         // belly on Sunday 12-13 needs bok choy, which keeps 4 days and does
         // not freeze; fried rice on 12-09 needs rice and soy sauce too.
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
-        let belly = plan::add(&mut store, "braised pork belly", "2026-12-13", None).unwrap()["meal"].clone();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let belly =
+            plan::add(&mut store, "braised pork belly", "2026-12-13", None).unwrap()["meal"]
+                .clone();
         plan::add(&mut store, "fried rice", "2026-12-09", None).unwrap();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
-        assert!(line(&list, "pork belly").is_none() && line(&list, "ginger").is_none() && line(&list, "bok choy").is_none(), "{list}");
-        assert!(line(&list, "rice").is_some() && line(&list, "soy sauce").is_some(), "the fried rice still buys: {list}");
+        assert!(
+            line(&list, "pork belly").is_none()
+                && line(&list, "ginger").is_none()
+                && line(&list, "bok choy").is_none(),
+            "{list}"
+        );
+        assert!(
+            line(&list, "rice").is_some() && line(&list, "soy sauce").is_some(),
+            "the fried rice still buys: {list}"
+        );
         let unstocked = list["unstocked"].as_array().unwrap();
         assert_eq!(unstocked.len(), 1, "{list}");
         assert_eq!(unstocked[0]["meal"], belly);
         assert_eq!(unstocked[0]["dish"], "braised pork belly");
         assert_eq!(unstocked[0]["unmet"][0]["need"], "bok choy");
-        assert_eq!(unstocked[0]["next"][0], json!(format!("pvsc plan cancel {}", belly.as_str().unwrap())));
-        assert!(list["message"].as_str().unwrap().contains("unstocked"), "{}", list["message"]);
-        assert!(list["lines"].as_array().unwrap().iter().all(|l| l["serves"].as_array().unwrap().iter().all(|s| s["meal"] != belly)));
+        assert_eq!(
+            unstocked[0]["next"][0],
+            json!(format!("pvsc plan cancel {}", belly.as_str().unwrap()))
+        );
+        assert!(
+            list["message"].as_str().unwrap().contains("unstocked"),
+            "{}",
+            list["message"]
+        );
+        assert!(list["lines"].as_array().unwrap().iter().all(|l| {
+            l["serves"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["meal"] != belly)
+        }));
 
         // Stock it held goes to the other meals: rice in stock covers the fried rice, not the pork belly.
         let mut store = kitchen_with(&[("rice", TUESDAY)]);
-        profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         plan::add(&mut store, "braised pork belly", "2026-12-09", None).unwrap(); // bok choy keeps: stocked
         plan::add(&mut store, "braised pork belly", "2026-12-13", None).unwrap(); // not stocked
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap();
         assert_eq!(list["unstocked"].as_array().unwrap().len(), 1, "{list}");
-        assert!(list["allocation"].as_array().unwrap().iter().all(|a| a["date"] == "2026-12-09"), "{list}");
+        assert!(
+            list["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["date"] == "2026-12-09"),
+            "{list}"
+        );
     }
 
     #[test]
@@ -2004,9 +2704,22 @@ mod tests {
         // One shop day, Monday. Bean quesadilla on 12-08 and 12-13: one can
         // (two servings) would cover both, but opened on 12-08 it keeps to 12-12.
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { shop_days: Some("mon"), ..Default::default() }).unwrap();
-        let first = plan::add(&mut store, "bean quesadilla", "2026-12-08", None).unwrap()["meal"].as_str().unwrap().to_string();
-        let second = plan::add(&mut store, "bean quesadilla", "2026-12-13", None).unwrap()["meal"].as_str().unwrap().to_string();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some("mon"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let first = plan::add(&mut store, "bean quesadilla", "2026-12-08", None).unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let second = plan::add(&mut store, "bean quesadilla", "2026-12-13", None).unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let list = pcsv(&mut store, "2026-12-07", None, ListMode::Buy).unwrap();
         let beans = line(&list, "black beans").unwrap();
         assert_eq!(beans["packs"], json!(2), "{beans}");
@@ -2016,12 +2729,35 @@ mod tests {
         let (lots, uncovered) = held(&mut store, &first);
         assert!(uncovered.is_empty(), "{lots:?} {uncovered:?}");
         let ids: Vec<String> = lots.iter().map(|l| text_of(&l["lot"])).collect();
-        crate::meals::ate_planned(&mut store, &first, &ids, "2026-12-08", None, None, None, Shortfall::Refuse).unwrap();
+        crate::meals::ate_planned(
+            &mut store,
+            &first,
+            &ids,
+            "2026-12-08",
+            None,
+            None,
+            None,
+            Shortfall::Refuse,
+        )
+        .unwrap();
         reserve(&mut store, "2026-12-08").unwrap();
         let (lots, uncovered) = held(&mut store, &second);
-        assert!(uncovered.is_empty(), "the meal on 12-13 is still covered: {lots:?} {uncovered:?}");
+        assert!(
+            uncovered.is_empty(),
+            "the meal on 12-13 is still covered: {lots:?} {uncovered:?}"
+        );
         let ids: Vec<String> = lots.iter().map(|l| text_of(&l["lot"])).collect();
-        crate::meals::ate_planned(&mut store, &second, &ids, "2026-12-13", None, None, None, Shortfall::Refuse).unwrap();
+        crate::meals::ate_planned(
+            &mut store,
+            &second,
+            &ids,
+            "2026-12-13",
+            None,
+            None,
+            None,
+            Shortfall::Refuse,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -2029,25 +2765,54 @@ mod tests {
         // One shop day, Tuesday. Roast chicken on 12-08 and 12-12: chicken
         // keeps 2 days in the Fridge, so each meal gets its own pack and thaw.
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
-        let first = plan::add(&mut store, "roast chicken and potatoes", TUESDAY, None).unwrap()["meal"].as_str().unwrap().to_string();
-        let second = plan::add(&mut store, "roast chicken and potatoes", "2026-12-12", None).unwrap()["meal"].as_str().unwrap().to_string();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                shop_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let first =
+            plan::add(&mut store, "roast chicken and potatoes", TUESDAY, None).unwrap()["meal"]
+                .as_str()
+                .unwrap()
+                .to_string();
+        let second = plan::add(&mut store, "roast chicken and potatoes", "2026-12-12", None)
+            .unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let list = pcsv(&mut store, TUESDAY, None, ListMode::Buy).unwrap();
         let chicken = line(&list, "chicken thighs").unwrap();
         assert_eq!(chicken["keep_in"], "Freezer");
-        let thaws: Vec<&str> = chicken["windows"].as_array().unwrap().iter().map(|w| w["thaw_on"].as_str().unwrap()).collect();
+        let thaws: Vec<&str> = chicken["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["thaw_on"].as_str().unwrap())
+            .collect();
         assert_eq!(thaws, [TUESDAY, "2026-12-11"], "{chicken}");
-        let bought: Vec<&Json> = list["bought"].as_array().unwrap().iter().filter(|b| b["ingredient"] == "chicken thighs").collect();
+        let bought: Vec<&Json> = list["bought"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["ingredient"] == "chicken thighs")
+            .collect();
         assert_eq!(bought.len(), 2);
         assert_eq!(bought[1]["thaw_on"], "2026-12-11", "the 12-12 meal's pack");
         let (a, b) = (text_of(&bought[0]["lot"]), text_of(&bought[1]["lot"]));
         kitchen::move_lot(&mut store, &a, "Fridge", TUESDAY).unwrap();
         reserve(&mut store, TUESDAY).unwrap();
-        let covered = |store: &mut Store, meal: &str| held(store, None, None).unwrap()[meal].1.is_empty();
+        let covered =
+            |store: &mut Store, meal: &str| held(store, None, None).unwrap()[meal].1.is_empty();
         assert!(covered(&mut store, &first) && covered(&mut store, &second));
         kitchen::move_lot(&mut store, &b, "Fridge", "2026-12-11").unwrap();
         reserve(&mut store, "2026-12-11").unwrap();
-        assert!(covered(&mut store, &second), "after both thaws the 12-12 meal is covered");
+        assert!(
+            covered(&mut store, &second),
+            "after both thaws the 12-12 meal is covered"
+        );
         let holds = held(&mut store, None, None).unwrap()[&second].0.clone();
         assert!(holds.iter().any(|h| h["lot"] == json!(b)), "{holds:?}");
     }
@@ -2058,7 +2823,10 @@ mod tests {
         // pinned, but the person is bored of them through the meal's day;
         // the chicken (lot-1, due first) fits.
         let mut store = kitchen_with(&[("chicken thighs", TUESDAY), ("black beans", TUESDAY)]);
-        let meal = plan::add(&mut store, "tacos", "2026-12-09", None).unwrap()["meal"].as_str().unwrap().to_string();
+        let meal = plan::add(&mut store, "tacos", "2026-12-09", None).unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
         store
             .run("MATCH (m:Meal {id: $m}), (l:Lot {id: 'lot-2'}) CREATE (m)-[:SWAP {need: 'any protein', slot: 'protein'}]->(l)", json!({"m": meal}))
             .unwrap();
@@ -2067,9 +2835,15 @@ mod tests {
         let protein = |store: &mut Store| {
             store.scalar("MATCH (:Meal {id: $m})-[:PLANS_TO_USE {need: 'any protein'}]->(l:Lot) RETURN collect(l.id)", json!({"m": meal})).unwrap()
         };
-        assert_eq!(protein(&mut store), json!(["lot-1"]), "the bored-of pin is not used");
+        assert_eq!(
+            protein(&mut store),
+            json!(["lot-1"]),
+            "the bored-of pin is not used"
+        );
         // No longer bored: the pin goes first, before the chicken due sooner.
-        store.run("MATCH (:Person)-[b:BORED_OF]->() DELETE b", Json::Null).unwrap();
+        store
+            .run("MATCH (:Person)-[b:BORED_OF]->() DELETE b", Json::Null)
+            .unwrap();
         reserve(&mut store, TUESDAY).unwrap();
         assert_eq!(protein(&mut store), json!(["lot-2"]));
     }
@@ -2079,8 +2853,20 @@ mod tests {
         for days in ["", "tue,sat"] {
             // One serving of eggs for two meals that could take it.
             let mut store = kitchen_with(&[("eggs", TUESDAY)]);
-            store.run("MATCH (l:Lot {id: 'lot-1'}) SET l.servings_left = 1.0", Json::Null).unwrap();
-            profile::set(&mut store, &profile::Answers { shop_days: Some(days), ..Default::default() }).unwrap();
+            store
+                .run(
+                    "MATCH (l:Lot {id: 'lot-1'}) SET l.servings_left = 1.0",
+                    Json::Null,
+                )
+                .unwrap();
+            profile::set(
+                &mut store,
+                &profile::Answers {
+                    shop_days: Some(days),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             plan::add(&mut store, "rice bowl", "2026-12-09", None).unwrap();
             plan::add(&mut store, "fried rice", "2026-12-10", None).unwrap();
             reserve(&mut store, TUESDAY).unwrap();
@@ -2094,33 +2880,74 @@ mod tests {
                 .iter()
                 .map(|a| json!({"meal": a["meal"], "lot": a["lot"], "need": a["need"], "servings": a["servings"]}))
                 .collect();
-            allocated.sort_by_key(|a| (text_of(&a["meal"]), text_of(&a["lot"]), text_of(&a["need"])));
+            allocated
+                .sort_by_key(|a| (text_of(&a["meal"]), text_of(&a["lot"]), text_of(&a["need"])));
             assert_eq!(json!(reserved), json!(allocated), "shop days {days:?}");
-            assert_eq!(reserved[0]["meal"], "meal-2", "the fried rice names the eggs: {reserved:?}");
+            assert_eq!(
+                reserved[0]["meal"], "meal-2",
+                "the fried rice names the eggs: {reserved:?}"
+            );
         }
         // A meal planned before the day holds nothing.
         let mut store = kitchen_with(&[("eggs", "2026-12-01")]);
         plan::add(&mut store, "fried rice", "2026-12-05", None).unwrap();
         reserve(&mut store, TUESDAY).unwrap();
-        assert_eq!(store.scalar("MATCH ()-[r:PLANS_TO_USE]->() RETURN count(r)", Json::Null).unwrap(), json!(0));
+        assert_eq!(
+            store
+                .scalar("MATCH ()-[r:PLANS_TO_USE]->() RETURN count(r)", Json::Null)
+                .unwrap(),
+            json!(0)
+        );
         assert_eq!(overdue(&mut store, TUESDAY).unwrap()[0]["meal"], "meal-1");
     }
 
     #[test]
     fn a_leftover_from_something_bored_of_does_not_fill_a_slot_need() {
         // A carb leftover made from chicken and rice; the person is bored of chicken.
-        let mut store = kitchen_with(&[("chicken thighs", "2026-12-07"), ("rice", "2026-12-07"), ("lettuce", TUESDAY), ("canned chickpeas", TUESDAY), ("tahini", TUESDAY)]);
-        let bowl = Leftover { name: "chicken rice", servings: 1.0, slot: Some("carb"), ..Default::default() };
-        let made = crate::meals::ate(&mut store, &["lot-1".to_string(), "lot-2".to_string()], "2026-12-07", None, None, Some(&bowl)).unwrap();
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-07"),
+            ("rice", "2026-12-07"),
+            ("lettuce", TUESDAY),
+            ("canned chickpeas", TUESDAY),
+            ("tahini", TUESDAY),
+        ]);
+        let bowl = Leftover {
+            name: "chicken rice",
+            servings: 1.0,
+            slot: Some("carb"),
+            ..Default::default()
+        };
+        let made = crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string(), "lot-2".to_string()],
+            "2026-12-07",
+            None,
+            None,
+            Some(&bowl),
+        )
+        .unwrap();
         let leftover = made["leftover"]["lot"].clone();
         assert_eq!(made["leftover"]["ingredient"], "rice");
         plan::add(&mut store, "big salad", "2026-12-09", None).unwrap();
         let carb = |store: &mut Store| -> Vec<Json> {
-            pcsv(store, TUESDAY, None, ListMode::Preview).unwrap()["allocation"].as_array().unwrap().iter().filter(|a| a["slot"] == "carb").map(|a| a["lot"].clone()).collect()
+            pcsv(store, TUESDAY, None, ListMode::Preview).unwrap()["allocation"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|a| a["slot"] == "carb")
+                .map(|a| a["lot"].clone())
+                .collect()
         };
-        assert_eq!(carb(&mut store), std::slice::from_ref(&leftover), "not bored yet: the leftover fills the carb");
+        assert_eq!(
+            carb(&mut store),
+            std::slice::from_ref(&leftover),
+            "not bored yet: the leftover fills the carb"
+        );
         learning::bored(&mut store, "chicken thighs", TUESDAY, 3).unwrap();
-        assert!(!carb(&mut store).contains(&leftover), "bored of the chicken in it");
+        assert!(
+            !carb(&mut store).contains(&leftover),
+            "bored of the chicken in it"
+        );
     }
 
     #[test]
@@ -2129,20 +2956,45 @@ mod tests {
         // ramen, which moves to Sunday; the everyday dish for Saturday must
         // not count the eggs as free.
         let mut store = kitchen_with(&[("eggs", "2026-12-11")]);
-        store.run("MATCH (l:Lot {id: 'lot-1'}) SET l.servings_left = 1.0", Json::Null).unwrap();
+        store
+            .run(
+                "MATCH (l:Lot {id: 'lot-1'}) SET l.servings_left = 1.0",
+                Json::Null,
+            )
+            .unwrap();
         plan::add(&mut store, "ramen from scratch", SATURDAY, None).unwrap();
-        let list = weekend(&mut store, SATURDAY, Some("sat"), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        let list = weekend(
+            &mut store,
+            SATURDAY,
+            Some("sat"),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         assert_eq!(list["fun"]["date"], "2026-12-13", "{list}");
-        let filled = list["changes"].as_array().unwrap().iter().find(|c| c["change"] == "filled").unwrap().clone();
+        let filled = list["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["change"] == "filled")
+            .unwrap()
+            .clone();
         let uses = filled["by"]["uses"].as_array().unwrap();
-        assert!(uses.iter().all(|u| u["lot"] != "lot-1"), "the eggs are the ramen's: {filled}");
+        assert!(
+            uses.iter().all(|u| u["lot"] != "lot-1"),
+            "the eggs are the ramen's: {filled}"
+        );
     }
 
     #[test]
     fn a_trip_shops_premium_when_a_meal_it_covers_is_in_a_premium_week() {
         let mut store = kitchen_with(&[]);
         plan::add(&mut store, "tacos", "2026-12-09", None).unwrap();
-        assert_eq!(pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["trip"]["store"], "Kroger");
+        assert_eq!(
+            pcsv(&mut store, TUESDAY, None, ListMode::Preview).unwrap()["trip"]["store"],
+            "Kroger"
+        );
         // Saturday's trip is in a home week but covers Monday 12-14, in a premium week.
         plan::week(&mut store, "2026-12-14", Some("premium")).unwrap();
         let list = pcsv(&mut store, SATURDAY, None, ListMode::Preview).unwrap();
@@ -2159,62 +3011,131 @@ mod tests {
         let meal = rice["meal"].as_str().unwrap();
         let shown = cancel_with_list(&mut store, meal, TUESDAY, None).unwrap();
         assert_eq!(shown["meal"]["status"], "cancelled");
-        let of = |key: &str| -> Vec<String> { shown[key].as_array().unwrap().iter().map(|d| text_of(&d["ingredient"])).collect() };
+        let of = |key: &str| -> Vec<String> {
+            shown[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| text_of(&d["ingredient"]))
+                .collect()
+        };
         // Without the fried rice, the tacos' protein no longer rides on the
         // eggs: the cheaper black beans come on instead.
         assert_eq!(of("dropped"), ["eggs", "soy sauce"], "{shown}");
         assert_eq!(of("added"), ["black beans"], "{shown}");
-        assert_eq!(shown["added"][0]["packs_before"], json!(0), "black beans came onto the list");
+        assert_eq!(
+            shown["added"][0]["packs_before"],
+            json!(0),
+            "black beans came onto the list"
+        );
         assert_eq!(shown["added"][0]["packs_after"], json!(1));
-        assert!(shown["added"][0]["dollars"].as_f64().unwrap() > 0.0, "the dollars it adds");
-        assert_eq!(shown["dropped"][0]["packs_after"], json!(0), "eggs left the list");
-        assert_eq!(shown["freed"].as_array().unwrap()[0]["lot"], "lot-1", "the rice the fried rice would have used");
+        assert!(
+            shown["added"][0]["dollars"].as_f64().unwrap() > 0.0,
+            "the dollars it adds"
+        );
+        assert_eq!(
+            shown["dropped"][0]["packs_after"],
+            json!(0),
+            "eggs left the list"
+        );
+        assert_eq!(
+            shown["freed"].as_array().unwrap()[0]["lot"],
+            "lot-1",
+            "the rice the fried rice would have used"
+        );
         assert!(shown["saved"].as_f64().unwrap() > 0.0);
         assert_eq!(shown["before"]["lines"].as_array().unwrap().len(), 5);
         assert_eq!(shown["after"]["lines"].as_array().unwrap().len(), 4);
-        assert_eq!(cancel_with_list(&mut store, meal, TUESDAY, None).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            cancel_with_list(&mut store, meal, TUESDAY, None)
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
     }
 
     /// The weekend trip: Saturday; the next trip after Sunday is Tuesday.
     const SATURDAY: &str = "2026-12-12";
 
     fn ingredients(list: &Json, key: &str) -> Vec<String> {
-        list[key].as_array().unwrap().iter().map(|l| text_of(&l["ingredient"])).collect()
+        list[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| text_of(&l["ingredient"]))
+            .collect()
     }
 
     #[test]
     fn the_fun_dish_is_planned_and_overlap_needs_a_later_meal() {
         let mut store = kitchen_with(&[]);
         plan::add(&mut store, "fried rice", "2026-12-14", None).unwrap(); // Monday, before Tuesday's trip
-        let list = weekend(&mut store, SATURDAY, Some(""), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        let list = weekend(
+            &mut store,
+            SATURDAY,
+            Some(""),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         assert_eq!(list["trip"]["kind"], "weekend");
         assert_eq!(list["trip"]["next_trip"], "2026-12-15");
         let changes = list["changes"].as_array().unwrap();
         assert_eq!(changes.len(), 1, "{list}");
         assert_eq!(changes[0]["change"], "planned");
-        assert_eq!(changes[0]["at"], json!({"date": SATURDAY, "time": "dinner"}));
+        assert_eq!(
+            changes[0]["at"],
+            json!({"date": SATURDAY, "time": "dinner"})
+        );
         assert_eq!(list["fun"]["dish"], "ramen from scratch");
         assert_eq!(list["weekend"]["on"].as_array().unwrap().len(), 1);
         // Eggs, soy sauce and the green onions also feed Monday's fried rice;
         // the rest is for the ramen alone. Rice is for the fried rice alone.
-        assert_eq!(ingredients(&list, "overlap"), ["eggs", "green onions", "soy sauce"], "{list}");
-        assert_eq!(ingredients(&list, "fun_only"), ["pork bones", "bread flour", "kombu"]);
+        assert_eq!(
+            ingredients(&list, "overlap"),
+            ["eggs", "green onions", "soy sauce"],
+            "{list}"
+        );
+        assert_eq!(
+            ingredients(&list, "fun_only"),
+            ["pork bones", "bread flour", "kombu"]
+        );
         assert_eq!(list["overlap"][1]["later"][0]["dish"], "fried rice");
         assert!(line(&list, "rice").is_some());
         assert_eq!(list["later_meals"], json!(1));
         assert_eq!(list["warnings"], json!([]));
 
         // Rerunning changes nothing and finds the same fun meal.
-        let again = weekend(&mut store, SATURDAY, Some(""), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        let again = weekend(
+            &mut store,
+            SATURDAY,
+            Some(""),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         assert_eq!(again["changes"], json!([]));
         assert_eq!(again["fun"]["meal"], list["fun"]["meal"]);
 
         // With nothing after it, the list is for one recipe: it says so.
         plan::cancel(&mut store, "meal-1").unwrap();
-        let alone = weekend(&mut store, SATURDAY, Some(""), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        let alone = weekend(
+            &mut store,
+            SATURDAY,
+            Some(""),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         assert_eq!(alone["overlap"], json!([]));
         assert_eq!(alone["later_meals"], json!(0));
-        assert!(alone["warnings"][0].as_str().unwrap().contains("plan week"), "{alone}");
+        assert!(
+            alone["warnings"][0].as_str().unwrap().contains("plan week"),
+            "{alone}"
+        );
     }
 
     #[test]
@@ -2227,34 +3148,113 @@ mod tests {
         // Ramen on the busy Saturday, in place of whatever the week planned.
         assert_eq!(high[0]["date"], SATURDAY);
         plan::cancel(&mut store, &text(high[0], "meal")).unwrap();
-        plan::add(&mut store, "ramen from scratch", SATURDAY, high[0]["time"].as_str()).unwrap();
-        let list = weekend(&mut store, SATURDAY, Some("sat"), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        plan::add(
+            &mut store,
+            "ramen from scratch",
+            SATURDAY,
+            high[0]["time"].as_str(),
+        )
+        .unwrap();
+        let list = weekend(
+            &mut store,
+            SATURDAY,
+            Some("sat"),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         let on = list["weekend"]["on"].as_array().unwrap();
         assert_eq!(on.len(), 4, "lunch and dinner on both days: {list}");
         let saturday: Vec<&Json> = on.iter().filter(|m| m["date"] == SATURDAY).collect();
-        assert!(saturday.iter().all(|m| m["effort"] == "low"), "the busy day keeps no high effort: {list}");
+        assert!(
+            saturday.iter().all(|m| m["effort"] == "low"),
+            "the busy day keeps no high effort: {list}"
+        );
         assert_eq!(list["fun"]["date"], "2026-12-13");
         assert_eq!(list["fun"]["time"], "dinner");
         assert_eq!(list["fun"]["dish"], "ramen from scratch");
-        let kinds: Vec<String> = list["changes"].as_array().unwrap().iter().map(|c| text_of(&c["change"])).collect();
+        let kinds: Vec<String> = list["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| text_of(&c["change"]))
+            .collect();
         // Ramen moves off Saturday, and an everyday dish fills its time.
         assert_eq!(kinds, ["moved", "replaced", "planned", "filled"]);
         assert_eq!(list["weekend"]["busy"], json!(["sat"]));
         // Rerunning changes nothing.
-        let again = weekend(&mut store, SATURDAY, Some("sat"), Some("ramen from scratch"), None, ListMode::Preview).unwrap();
+        let again = weekend(
+            &mut store,
+            SATURDAY,
+            Some("sat"),
+            Some("ramen from scratch"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap();
         assert_eq!(again["changes"], json!([]), "{again}");
 
         // Both days busy: nowhere for a fun dish, and nothing is written.
-        let count = |store: &mut Store| store.scalar("MATCH (m:Meal {status: 'planned'}) RETURN count(m)", Json::Null).unwrap();
+        let count = |store: &mut Store| {
+            store
+                .scalar(
+                    "MATCH (m:Meal {status: 'planned'}) RETURN count(m)",
+                    Json::Null,
+                )
+                .unwrap()
+        };
         let n = count(&mut store);
-        let err = weekend(&mut store, SATURDAY, Some("sat,sun"), Some("miso salmon with sweet potatoes"), None, ListMode::Preview).unwrap_err();
+        let err = weekend(
+            &mut store,
+            SATURDAY,
+            Some("sat,sun"),
+            Some("miso salmon with sweet potatoes"),
+            None,
+            ListMode::Preview,
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         assert_eq!(count(&mut store), n);
-        assert_eq!(weekend(&mut store, SATURDAY, Some("mon"), None, None, ListMode::Preview).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(weekend(&mut store, SATURDAY, None, Some("lasagne"), None, ListMode::Preview).unwrap_err().code(), "DISH_NOT_FOUND");
+        assert_eq!(
+            weekend(
+                &mut store,
+                SATURDAY,
+                Some("mon"),
+                None,
+                None,
+                ListMode::Preview
+            )
+            .unwrap_err()
+            .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            weekend(
+                &mut store,
+                SATURDAY,
+                None,
+                Some("lasagne"),
+                None,
+                ListMode::Preview
+            )
+            .unwrap_err()
+            .code(),
+            "DISH_NOT_FOUND"
+        );
         // The profile's busy days are the default; weekdays among them do not count.
-        profile::set(&mut store, &profile::Answers { busy_days: Some("wed,sun"), ..Default::default() }).unwrap();
-        assert_eq!(busy_weekend(None, &profile::get(&mut store).unwrap().0).unwrap(), ["sun"]);
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                busy_days: Some("wed,sun"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            busy_weekend(None, &profile::get(&mut store).unwrap().0).unwrap(),
+            ["sun"]
+        );
     }
 
     #[test]
@@ -2271,17 +3271,38 @@ mod tests {
         assert_eq!(list["fun"]["dish"], "roast chicken and potatoes");
         assert_eq!(list["changes"], json!([]));
         let use_up = list["use_up"].as_array().unwrap();
-        assert_eq!(use_up.iter().map(|u| text_of(&u["lot"])).collect::<Vec<_>>(), ["lot-1", "lot-2"], "{list}");
-        assert_eq!(use_up[0]["taken_by"][0]["dish"], "roast chicken and potatoes");
+        assert_eq!(
+            use_up
+                .iter()
+                .map(|u| text_of(&u["lot"]))
+                .collect::<Vec<_>>(),
+            ["lot-1", "lot-2"],
+            "{list}"
+        );
+        assert_eq!(
+            use_up[0]["taken_by"][0]["dish"],
+            "roast chicken and potatoes"
+        );
         assert_eq!(use_up[0]["untaken"], json!(2.0));
         assert_eq!(use_up[1]["taken_by"][0]["dish"], "fried rice");
         assert_eq!(use_up[1]["untaken"], json!(3.0));
         // Nothing the roast buys feeds the fried rice after it.
         assert_eq!(list["overlap"], json!([]));
-        assert_eq!(ingredients(&list, "fun_only"), ["potatoes", "carrots", "greek yogurt", "garlic"]);
+        assert_eq!(
+            ingredients(&list, "fun_only"),
+            ["potatoes", "carrots", "greek yogurt", "garlic"]
+        );
         // Bought: a weekend trip.
-        let kind = store.scalar("MATCH (t:Trip {id: 'trip-2026-12-12-kroger'}) RETURN t.kind", Json::Null).unwrap();
+        let kind = store
+            .scalar(
+                "MATCH (t:Trip {id: 'trip-2026-12-12-kroger'}) RETURN t.kind",
+                Json::Null,
+            )
+            .unwrap();
         assert_eq!(kind, "weekend");
-        assert_eq!(list["bought"].as_array().unwrap().len(), list["count"].as_u64().unwrap() as usize);
+        assert_eq!(
+            list["bought"].as_array().unwrap().len(),
+            list["count"].as_u64().unwrap() as usize
+        );
     }
 }

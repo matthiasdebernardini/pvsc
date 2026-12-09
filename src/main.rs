@@ -8,11 +8,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agcli::{
-    ActionParam, AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction,
-    StreamEvent,
+    ActionParam, AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode,
+    ExitCode, NextAction, StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Error, Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest, swap};
+use pvsc::{
+    Error, Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop,
+    simulate, spending, suggest, swap,
+};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -75,15 +78,21 @@ struct Scope {
 impl Scope {
     /// The scope of a command that failed before it resolved its day.
     fn of(req: &CommandRequest) -> Scope {
-        Scope { db: db_path(req), date: req.flag("date").map(str::to_string) }
+        Scope {
+            db: db_path(req),
+            date: req.flag("date").map(str::to_string),
+        }
     }
 
     /// The action, run against the same store and, when the command was
     /// given a date, on the same day: `--db` and `--date` (`--from` for the
     /// plan list) are added as filled params, unless the action names them.
     fn on(&self, mut action: NextAction) -> NextAction {
-        let path: Vec<&str> =
-            action.command.split_whitespace().take_while(|w| !w.starts_with(['<', '[', '-'])).collect();
+        let path: Vec<&str> = action
+            .command
+            .split_whitespace()
+            .take_while(|w| !w.starts_with(['<', '[', '-']))
+            .collect();
         let path = path.join(" ");
         if !path.starts_with("pvsc ") || path.starts_with("pvsc pairings") || path == "pvsc demo" {
             return action;
@@ -92,7 +101,9 @@ impl Scope {
             action.command.push_str(" --db=<db>");
             action = action.with_param("db", ActionParam::new().value(self.db.as_str()));
         }
-        let Some(date) = &self.date else { return action };
+        let Some(date) = &self.date else {
+            return action;
+        };
         let flag = match path.as_str() {
             "pvsc plan" => "from",
             p if DATED.contains(&p) => "date",
@@ -100,7 +111,9 @@ impl Scope {
         };
         let optional = format!("[--{flag}=<YYYY-MM-DD>]");
         if action.command.contains(&optional) {
-            action.command = action.command.replace(&optional, &format!("--{flag}=<{flag}>"));
+            action.command = action
+                .command
+                .replace(&optional, &format!("--{flag}=<{flag}>"));
         } else if action.command.contains(&format!("--{flag}=")) {
             return action;
         } else {
@@ -120,7 +133,9 @@ struct Stored<T> {
 
 /// Whether the command was given its day.
 fn date_given(req: &CommandRequest) -> bool {
-    ["date", "from", "to", "start"].iter().any(|f| req.flag(f).is_some())
+    ["date", "from", "to", "start"]
+        .iter()
+        .any(|f| req.flag(f).is_some())
 }
 
 /// Open the store for one command, resolve its day (`day`, else today), run
@@ -164,7 +179,14 @@ fn with_store_judged<T>(
         }
         let day = judge(&value, today);
         let expiring = kitchen::expiring(s, &day)?;
-        Ok(Stored { value, expiring, scope: Scope { db: db.clone(), date: given.then_some(day) } })
+        Ok(Stored {
+            value,
+            expiring,
+            scope: Scope {
+                db: db.clone(),
+                date: given.then_some(day),
+            },
+        })
     };
     let out = match access {
         Access::Read => run(&mut store),
@@ -211,7 +233,10 @@ impl<T: Into<Json>> Stored<T> {
     /// The value as the envelope's result, with `expiring` beside its
     /// fields; next actions added to it keep the command's scope.
     fn output(self) -> Reply {
-        Reply { out: CommandOutput::new(with_expiring(self.value.into(), self.expiring)), scope: self.scope }
+        Reply {
+            out: CommandOutput::new(with_expiring(self.value.into(), self.expiring)),
+            scope: self.scope,
+        }
     }
 }
 
@@ -224,7 +249,11 @@ impl Stored<Vec<Row>> {
 
     /// `list`, with `extra` fields beside the items.
     fn list_with(self, extra: serde_json::Map<String, Json>) -> Reply {
-        let mut fields: Vec<String> = self.value.iter().flat_map(|r| r.keys().map(|k| format!("items.{k}"))).collect();
+        let mut fields: Vec<String> = self
+            .value
+            .iter()
+            .flat_map(|r| r.keys().map(|k| format!("items.{k}")))
+            .collect();
         fields.sort();
         fields.dedup();
         let count = self.value.len();
@@ -243,11 +272,17 @@ impl Stored<Vec<Row>> {
 }
 
 fn status_command() -> Command {
-    Command::new("status", "Open the store read-only and count its nodes by label, with its constraint names")
-        .usage("pvsc status [--db=<path>]")
-        .handler(|req| async move {
-            Ok(with_store(&req, Access::Read, None, |s, _| s.status())?.output().next_action(NextAction::new("pvsc", "See every command")).into())
-        })
+    Command::new(
+        "status",
+        "Open the store read-only and count its nodes by label, with its constraint names",
+    )
+    .usage("pvsc status [--db=<path>]")
+    .handler(|req| async move {
+        Ok(with_store(&req, Access::Read, None, |s, _| s.status())?
+            .output()
+            .next_action(NextAction::new("pvsc", "See every command"))
+            .into())
+    })
 }
 
 /// Read a whole file, naming it in the error.
@@ -307,26 +342,37 @@ fn catalog_command() -> Command {
 fn add_action(ingredient: Option<&str>) -> NextAction {
     let param = match ingredient {
         Some(name) => ActionParam::new().value(name),
-        None => ActionParam::new().required(true).description("An ingredient name from `pvsc catalog`"),
+        None => ActionParam::new()
+            .required(true)
+            .description("An ingredient name from `pvsc catalog`"),
     };
-    NextAction::new("pvsc kitchen add <ingredient> [--qty=<units>]", "Put a lot of an ingredient in the kitchen")
-        .with_param("ingredient", param)
+    NextAction::new(
+        "pvsc kitchen add <ingredient> [--qty=<units>]",
+        "Put a lot of an ingredient in the kitchen",
+    )
+    .with_param("ingredient", param)
 }
 
 fn lot_param(lot: Option<&Json>) -> ActionParam {
     match lot {
         Some(id) => ActionParam::new().value(id.clone()),
-        None => ActionParam::new().required(true).description("A lot id from `pvsc kitchen`"),
+        None => ActionParam::new()
+            .required(true)
+            .description("A lot id from `pvsc kitchen`"),
     }
 }
 
 fn ate_action(lot: Option<&Json>) -> NextAction {
-    NextAction::new("pvsc ate <lot>", "Record a meal made from this lot").with_param("lot", lot_param(lot))
+    NextAction::new("pvsc ate <lot>", "Record a meal made from this lot")
+        .with_param("lot", lot_param(lot))
 }
 
 fn bin_action(lot: Option<&Json>) -> NextAction {
-    NextAction::new("pvsc bin <lot> [--servings=<n>]", "Throw a lot away (all that is left unless --servings)")
-        .with_param("lot", lot_param(lot))
+    NextAction::new(
+        "pvsc bin <lot> [--servings=<n>]",
+        "Throw a lot away (all that is left unless --servings)",
+    )
+    .with_param("lot", lot_param(lot))
 }
 
 fn kitchen_command() -> Command {
@@ -517,17 +563,34 @@ fn suggest_command() -> Command {
 
 /// The leftover flags of `ate`, when `--leftover` names one.
 fn leftover_flags(req: &CommandRequest) -> Result<Option<meals::Leftover<'_>>, CommandError> {
-    let others = ["leftover-servings", "leftover-location", "leftover-slot", "made-from"];
+    let others = [
+        "leftover-servings",
+        "leftover-location",
+        "leftover-slot",
+        "made-from",
+    ];
     let Some(name) = req.flag("leftover") else {
         if let Some(flag) = others.iter().find(|f| req.flag(f).is_some()) {
-            return Err(fail(Error::invalid(format!("--{flag} needs --leftover=<name>"), "Name the leftover with --leftover, or drop the leftover flags.")));
+            return Err(fail(Error::invalid(
+                format!("--{flag} needs --leftover=<name>"),
+                "Name the leftover with --leftover, or drop the leftover flags.",
+            )));
         }
         return Ok(None);
     };
     let servings = req.flag_parse::<f64>("leftover-servings")?.ok_or_else(|| {
-        fail(Error::invalid("a leftover needs --leftover-servings", "Say how many servings are left, like --leftover-servings=2."))
+        fail(Error::invalid(
+            "a leftover needs --leftover-servings",
+            "Say how many servings are left, like --leftover-servings=2.",
+        ))
     })?;
-    let made_from = req.flag("made-from").map(|s| s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect());
+    let made_from = req.flag("made-from").map(|s| {
+        s.split(',')
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_string)
+            .collect()
+    });
     Ok(Some(meals::Leftover {
         name,
         servings,
@@ -606,15 +669,27 @@ fn dishes_command() -> Command {
 fn plan_add_action(dish: Option<&str>) -> NextAction {
     let param = match dish {
         Some(name) => ActionParam::new().value(name),
-        None => ActionParam::new().required(true).description("A dish name from `pvsc dishes`"),
+        None => ActionParam::new()
+            .required(true)
+            .description("A dish name from `pvsc dishes`"),
     };
-    NextAction::new("pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>]", "Plan a dish on a date").with_param("dish", param)
+    NextAction::new(
+        "pvsc plan add <dish> [--date=<YYYY-MM-DD>] [--time=<time>]",
+        "Plan a dish on a date",
+    )
+    .with_param("dish", param)
 }
 
 fn plan_week_action() -> NextAction {
-    NextAction::new("pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>]", "Fill the week's empty meal times").with_param(
+    NextAction::new(
+        "pvsc plan week [--date=<YYYY-MM-DD>] [--mode=<mode>]",
+        "Fill the week's empty meal times",
+    )
+    .with_param(
         "mode",
-        ActionParam::new().enum_values(plan::WEEK_MODES.iter().map(|(m, _)| *m)).default_value(plan::DEFAULT_MODE),
+        ActionParam::new()
+            .enum_values(plan::WEEK_MODES.iter().map(|(m, _)| *m))
+            .default_value(plan::DEFAULT_MODE),
     )
 }
 
@@ -792,12 +867,19 @@ fn swap_command() -> Command {
 }
 
 fn shop_action() -> NextAction {
-    NextAction::new("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>]", "The PCSV shopping list to the next trip")
+    NextAction::new(
+        "pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>]",
+        "The PCSV shopping list to the next trip",
+    )
 }
 
 /// The list mode `--buy` asks for.
 fn list_mode(buy: bool) -> shop::ListMode {
-    if buy { shop::ListMode::Buy } else { shop::ListMode::Preview }
+    if buy {
+        shop::ListMode::Buy
+    } else {
+        shop::ListMode::Preview
+    }
 }
 
 fn shop_command() -> Command {
@@ -887,15 +969,25 @@ fn shop_command() -> Command {
 fn rate_action(meal: Option<Json>) -> NextAction {
     let param = match meal {
         Some(id) => ActionParam::new().value(id),
-        None => ActionParam::new().required(true).description("A meal id from `pvsc likes` (unrated) or `pvsc ate`"),
+        None => ActionParam::new()
+            .required(true)
+            .description("A meal id from `pvsc likes` (unrated) or `pvsc ate`"),
     };
     NextAction::new("pvsc rate <meal> <score>", "Rate the meal from 1 to 5")
         .with_param("meal", param)
-        .with_param("score", ActionParam::new().required(true).enum_values(["1", "2", "3", "4", "5"]))
+        .with_param(
+            "score",
+            ActionParam::new()
+                .required(true)
+                .enum_values(["1", "2", "3", "4", "5"]),
+        )
 }
 
 fn likes_action() -> NextAction {
-    NextAction::new("pvsc likes", "What has been learned: liking per ingredient, dislikes, bored-of")
+    NextAction::new(
+        "pvsc likes",
+        "What has been learned: liking per ingredient, dislikes, bored-of",
+    )
 }
 
 fn rate_command() -> Command {
@@ -1034,8 +1126,16 @@ fn simulate_command() -> Command {
 /// spellings of one file compare equal before the file exists.
 fn file_key(path: &str) -> (PathBuf, Option<OsString>) {
     let p = Path::new(path);
-    let parent = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    (parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf()), p.file_name().map(|n| n.to_os_string()))
+    let parent = p
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    (
+        parent
+            .canonicalize()
+            .unwrap_or_else(|_| parent.to_path_buf()),
+        p.file_name().map(|n| n.to_os_string()),
+    )
 }
 
 /// Build the demo store at `path` from nothing: seed 1's two-trip run
@@ -1205,7 +1305,26 @@ mod tests {
     async fn command_tree_has_the_spending_commands() {
         let root = ok(&["pvsc"]).await;
         let tree = root["commands"].to_string();
-        for name in ["\"bin\"", "\"trip\"", "\"log\"", "\"ate\"", "\"soon\"", "\"dishes\"", "\"plan\"", "\"week\"", "\"cancel\"", "\"shop\"", "\"pcsv\"", "\"weekend\"", "\"rate\"", "\"dislike\"", "\"bored\"", "\"likes\"", "\"simulate\"", "\"demo\""] {
+        for name in [
+            "\"bin\"",
+            "\"trip\"",
+            "\"log\"",
+            "\"ate\"",
+            "\"soon\"",
+            "\"dishes\"",
+            "\"plan\"",
+            "\"week\"",
+            "\"cancel\"",
+            "\"shop\"",
+            "\"pcsv\"",
+            "\"weekend\"",
+            "\"rate\"",
+            "\"dislike\"",
+            "\"bored\"",
+            "\"likes\"",
+            "\"simulate\"",
+            "\"demo\"",
+        ] {
             assert!(tree.contains(name), "{name} missing from {tree}");
         }
     }
@@ -1215,17 +1334,32 @@ mod tests {
         let result = ok(&["pvsc", "status", "--db=:memory:"]).await;
         assert_eq!(result["path"], ":memory:");
         assert!(result["constraints"].as_array().unwrap().len() >= 6);
-        assert_eq!(result["expiring"], json!([]), "every store answer has the expiring line");
+        assert_eq!(
+            result["expiring"],
+            json!([]),
+            "every store answer has the expiring line"
+        );
     }
 
     #[tokio::test]
     async fn profile_set_answers_with_weights() {
-        let result = ok(&["pvsc", "profile", "set", "--db=:memory:", "--tier=premium", "--meals=3", "--variety=high"]).await;
+        let result = ok(&[
+            "pvsc",
+            "profile",
+            "set",
+            "--db=:memory:",
+            "--tier=premium",
+            "--meals=3",
+            "--variety=high",
+        ])
+        .await;
         assert_eq!(result["saved"], true);
         assert_eq!(result["answers"]["meals_per_day"], 3);
         assert_eq!(result["weights"]["store"], "Whole Foods");
         assert_eq!(result["weights"]["sauce_window"], 3);
-        let run = cli().run(["pvsc", "profile", "set", "--db=:memory:", "--diet=keto"]).await;
+        let run = cli()
+            .run(["pvsc", "profile", "set", "--db=:memory:", "--diet=keto"])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
     }
 
@@ -1246,7 +1380,13 @@ mod tests {
         let loaded = ok(&["pvsc", "catalog", "load", db]).await;
         assert!(loaded["dishes"]["dishes"].as_u64().unwrap() >= 14);
         let high = ok(&["pvsc", "dishes", "--effort=high", db]).await;
-        assert!(high["items"].as_array().unwrap().iter().any(|d| d["dish"] == "ramen from scratch"));
+        assert!(
+            high["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["dish"] == "ramen from scratch")
+        );
         let week = ok(&["pvsc", "plan", "week", "--date=2026-12-09", db]).await;
         assert_eq!(week["week"], "2026-12-07");
         assert_eq!(week["planned"]["meals"], json!(14));
@@ -1255,7 +1395,16 @@ mod tests {
         let first = plan["items"][0]["meal"].as_str().unwrap().to_string();
         let cancelled = ok(&["pvsc", "plan", "cancel", &first, db]).await;
         assert_eq!(cancelled["status"], "cancelled");
-        let added = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-07", "--time=lunch", db]).await;
+        let added = ok(&[
+            "pvsc",
+            "plan",
+            "add",
+            "fried rice",
+            "--date=2026-12-07",
+            "--time=lunch",
+            db,
+        ])
+        .await;
         assert_eq!(added["dish"], "fried rice");
         let meal = added["meal"].as_str().unwrap().to_string();
         for food in ["eggs", "rice", "soy sauce", "frozen peas"] {
@@ -1263,15 +1412,42 @@ mod tests {
         }
         let eat = format!("--meal={meal}");
         // Eggs and rice alone leave the soy sauce and the vegetable short.
-        let run = cli().run(["pvsc", "ate", "lot-1", "lot-2", &eat, "--date=2026-12-07", db]).await;
+        let run = cli()
+            .run([
+                "pvsc",
+                "ate",
+                "lot-1",
+                "lot-2",
+                &eat,
+                "--date=2026-12-07",
+                db,
+            ])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
-        assert!(run.to_json().to_string().contains("soy sauce (sauce)"), "{}", run.to_json());
-        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", "lot-3", "lot-4", &eat, "--date=2026-12-07", db]).await;
+        assert!(
+            run.to_json().to_string().contains("soy sauce (sauce)"),
+            "{}",
+            run.to_json()
+        );
+        let eaten = ok(&[
+            "pvsc",
+            "ate",
+            "lot-1",
+            "lot-2",
+            "lot-3",
+            "lot-4",
+            &eat,
+            "--date=2026-12-07",
+            db,
+        ])
+        .await;
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["dish"], "fried rice");
         assert_eq!(eaten["time"], "lunch", "the planned time");
         assert_eq!(eaten["missing"], json!([]));
-        let run = cli().run(["pvsc", "plan", "cancel", meal.as_str(), db]).await;
+        let run = cli()
+            .run(["pvsc", "plan", "cancel", meal.as_str(), db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "plan", "add", "lasagne", db]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
@@ -1288,20 +1464,52 @@ mod tests {
         for food in ["eggs", "rice", "soy sauce"] {
             ok(&["pvsc", "kitchen", "add", food, "--date=2026-12-08", db]).await;
         }
-        let envelope = |run: agcli::Execution| serde_json::from_str::<Json>(&run.to_json()).unwrap();
+        let envelope =
+            |run: agcli::Execution| serde_json::from_str::<Json>(&run.to_json()).unwrap();
         let plan = envelope(cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await);
         let meal = &plan["result"]["items"][0];
         assert_eq!(meal["reserved"].as_array().unwrap().len(), 3, "{plan}");
-        assert_eq!(meal["uncovered"], json!([{"slot": "vegetable", "need": "any vegetable", "servings": 1.0}]));
-        let eat = plan["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate")).unwrap();
-        assert_eq!(eat["params"]["lots"]["required"], true, "a need is uncovered: {eat}");
+        assert_eq!(
+            meal["uncovered"],
+            json!([{"slot": "vegetable", "need": "any vegetable", "servings": 1.0}])
+        );
+        let eat = plan["next_actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate"))
+            .unwrap();
+        assert_eq!(
+            eat["params"]["lots"]["required"], true,
+            "a need is uncovered: {eat}"
+        );
         // The kitchen add rewrites the reservations: now the plan names every lot.
         ok(&["pvsc", "kitchen", "add", "carrots", "--date=2026-12-08", db]).await;
         let plan = envelope(cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await);
         assert_eq!(plan["result"]["items"][0]["uncovered"], json!([]));
-        let eat = plan["next_actions"].as_array().unwrap().iter().find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate")).unwrap();
-        assert_eq!(eat["params"]["lots"]["value"], json!("lot-4 lot-2 lot-1 lot-3"), "any-ingredient needs first: {eat}");
-        let eaten = ok(&["pvsc", "ate", "lot-4", "lot-2", "lot-1", "lot-3", "--meal=meal-1", "--date=2026-12-09", db]).await;
+        let eat = plan["next_actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["command"].as_str().unwrap().starts_with("pvsc ate"))
+            .unwrap();
+        assert_eq!(
+            eat["params"]["lots"]["value"],
+            json!("lot-4 lot-2 lot-1 lot-3"),
+            "any-ingredient needs first: {eat}"
+        );
+        let eaten = ok(&[
+            "pvsc",
+            "ate",
+            "lot-4",
+            "lot-2",
+            "lot-1",
+            "lot-3",
+            "--meal=meal-1",
+            "--date=2026-12-09",
+            db,
+        ])
+        .await;
         assert_eq!(eaten["missing"], json!([]));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1312,15 +1520,47 @@ mod tests {
         let db = format!("--db={}", dir.join("t.rl").display());
         let db = db.as_str();
         ok(&["pvsc", "catalog", "load", db]).await;
-        ok(&["pvsc", "plan", "week", "--date=2026-12-07", "--mode=out", db]).await;
+        ok(&[
+            "pvsc",
+            "plan",
+            "week",
+            "--date=2026-12-07",
+            "--mode=out",
+            db,
+        ])
+        .await;
         let run = cli().run(["pvsc", "plan", "--from=2026-12-07", db]).await;
-        let Envelope::Success(plan) = run.envelope() else { panic!("{}", run.to_json()) };
+        let Envelope::Success(plan) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(plan.result["items"][0]["out"], true);
-        let action = plan.next_actions.iter().find(|a| a.command.starts_with("pvsc ate")).unwrap();
-        assert!(action.command.starts_with("pvsc ate --out --cost=<usd> --meal=<meal>"), "{}", action.command);
+        let action = plan
+            .next_actions
+            .iter()
+            .find(|a| a.command.starts_with("pvsc ate"))
+            .unwrap();
+        assert!(
+            action
+                .command
+                .starts_with("pvsc ate --out --cost=<usd> --meal=<meal>"),
+            "{}",
+            action.command
+        );
         let params = action.params.as_ref().unwrap();
-        let (meal, date) = (params["meal"].value.clone().unwrap(), params["date"].value.clone().unwrap());
-        let eaten = ok(&["pvsc", "ate", "--out", "--cost=12", &format!("--meal={}", meal.as_str().unwrap()), &format!("--date={}", date.as_str().unwrap()), db]).await;
+        let (meal, date) = (
+            params["meal"].value.clone().unwrap(),
+            params["date"].value.clone().unwrap(),
+        );
+        let eaten = ok(&[
+            "pvsc",
+            "ate",
+            "--out",
+            "--cost=12",
+            &format!("--meal={}", meal.as_str().unwrap()),
+            &format!("--date={}", date.as_str().unwrap()),
+            db,
+        ])
+        .await;
         assert_eq!(eaten["status"], "out");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1335,9 +1575,21 @@ mod tests {
         let eat = format!("--meal={}", added["meal"].as_str().unwrap());
         ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
         ok(&["pvsc", "kitchen", "add", "rice", "--date=2026-12-07", db]).await;
-        let run = cli().run(["pvsc", "ate", "lot-1", "--partial", "--date=2026-12-07", db]).await;
+        let run = cli()
+            .run(["pvsc", "ate", "lot-1", "--partial", "--date=2026-12-07", db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE, "--partial needs --meal");
-        let eaten = ok(&["pvsc", "ate", "lot-1", "lot-2", &eat, "--partial", "--date=2026-12-07", db]).await;
+        let eaten = ok(&[
+            "pvsc",
+            "ate",
+            "lot-1",
+            "lot-2",
+            &eat,
+            "--partial",
+            "--date=2026-12-07",
+            db,
+        ])
+        .await;
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(
             eaten["missing"],
@@ -1361,16 +1613,34 @@ mod tests {
         assert_eq!(list["basis"], "planned");
         assert_eq!(list["trip"]["next_trip"], "2026-12-12");
         assert_eq!(list["count"], json!(6));
-        let shown = ok(&["pvsc", "plan", "cancel", rice["meal"].as_str().unwrap(), "--show-list", "--date=2026-12-08", db]).await;
+        let shown = ok(&[
+            "pvsc",
+            "plan",
+            "cancel",
+            rice["meal"].as_str().unwrap(),
+            "--show-list",
+            "--date=2026-12-08",
+            db,
+        ])
+        .await;
         assert_eq!(shown["meal"]["status"], "cancelled");
         assert!(!shown["dropped"].as_array().unwrap().is_empty());
         let bought = ok(&["pvsc", "shop", "pcsv", "--buy", "--date=2026-12-08", db]).await;
-        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize, "a lot a pack");
+        assert_eq!(
+            bought["bought"].as_array().unwrap().len(),
+            bought["packs"].as_u64().unwrap() as usize,
+            "a lot a pack"
+        );
         let trip = ok(&["pvsc", "trip", "trip-2026-12-08-kroger", db]).await;
-        assert_eq!(trip["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize);
+        assert_eq!(
+            trip["bought"].as_array().unwrap().len(),
+            bought["packs"].as_u64().unwrap() as usize
+        );
         let after = ok(&["pvsc", "shop", "pcsv", "--date=2026-12-08", db]).await;
         assert_eq!(after["empty"], true, "{after}");
-        let run = cli().run(["pvsc", "shop", "pcsv", "--store=aldi", db]).await;
+        let run = cli()
+            .run(["pvsc", "shop", "pcsv", "--store=aldi", db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1382,18 +1652,47 @@ mod tests {
         let db = db.as_str();
         ok(&["pvsc", "catalog", "load", db]).await;
         ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-14", db]).await;
-        let list = ok(&["pvsc", "shop", "weekend", "--date=2026-12-12", "--busy=sun", "--fun=ramen from scratch", db]).await;
+        let list = ok(&[
+            "pvsc",
+            "shop",
+            "weekend",
+            "--date=2026-12-12",
+            "--busy=sun",
+            "--fun=ramen from scratch",
+            db,
+        ])
+        .await;
         assert_eq!(list["fun"]["date"], "2026-12-12", "Sunday is busy");
         assert_eq!(list["trip"]["kind"], "weekend");
         assert!(!list["overlap"].as_array().unwrap().is_empty());
         assert_eq!(list["expiring"], json!([]));
         assert_eq!(list["weekend"]["next_week"], "2026-12-14");
-        let bought = ok(&["pvsc", "shop", "weekend", "--buy", "--date=2026-12-12", "--busy=sun", db]).await;
-        assert_eq!(bought["fun"]["dish"], "ramen from scratch", "already planned");
-        assert_eq!(bought["bought"].as_array().unwrap().len(), bought["packs"].as_u64().unwrap() as usize, "a lot a pack");
-        let run = cli().run(["pvsc", "shop", "weekend", "--busy=mon", db]).await;
+        let bought = ok(&[
+            "pvsc",
+            "shop",
+            "weekend",
+            "--buy",
+            "--date=2026-12-12",
+            "--busy=sun",
+            db,
+        ])
+        .await;
+        assert_eq!(
+            bought["fun"]["dish"], "ramen from scratch",
+            "already planned"
+        );
+        assert_eq!(
+            bought["bought"].as_array().unwrap().len(),
+            bought["packs"].as_u64().unwrap() as usize,
+            "a lot a pack"
+        );
+        let run = cli()
+            .run(["pvsc", "shop", "weekend", "--busy=mon", db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
-        let run = cli().run(["pvsc", "shop", "weekend", "--fun=lasagne", db]).await;
+        let run = cli()
+            .run(["pvsc", "shop", "weekend", "--fun=lasagne", db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1405,13 +1704,30 @@ mod tests {
         let db = db.as_str();
         ok(&["pvsc", "catalog", "load", db]).await;
         ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db]).await;
-        let run = cli().run(["pvsc", "ate", "lot-1", "--date=2026-12-07", db]).await;
-        let Envelope::Success(eaten) = run.envelope() else { panic!("{}", run.to_json()) };
-        assert!(eaten.next_actions.iter().any(|a| a.command.starts_with("pvsc rate")), "ate points to rate");
+        let run = cli()
+            .run(["pvsc", "ate", "lot-1", "--date=2026-12-07", db])
+            .await;
+        let Envelope::Success(eaten) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
+        assert!(
+            eaten
+                .next_actions
+                .iter()
+                .any(|a| a.command.starts_with("pvsc rate")),
+            "ate points to rate"
+        );
         let run = cli().run(["pvsc", "likes", "--date=2026-12-07", db]).await;
-        let Envelope::Success(learned) = run.envelope() else { panic!("{}", run.to_json()) };
+        let Envelope::Success(learned) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(learned.result["unrated"][0]["meal"], "meal-1");
-        assert!(learned.next_actions.iter().any(|a| a.command.starts_with("pvsc rate")));
+        assert!(
+            learned
+                .next_actions
+                .iter()
+                .any(|a| a.command.starts_with("pvsc rate"))
+        );
         let rated = ok(&["pvsc", "rate", "meal-1", "4", db]).await;
         assert_eq!(rated["score"], 4);
         assert_eq!(rated["ingredients"], json!(["eggs"]));
@@ -1425,7 +1741,10 @@ mod tests {
         assert_eq!(learned["bored"][0]["ingredient"], "rice");
         assert_eq!(learned["dislikes"], json!(["cucumbers"]));
         let profile = ok(&["pvsc", "profile", db]).await;
-        assert_eq!(profile["saved"], false, "a rating does not save profile answers");
+        assert_eq!(
+            profile["saved"], false,
+            "a rating does not save profile answers"
+        );
         let run = cli().run(["pvsc", "rate", "meal-1", "nine", db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         let run = cli().run(["pvsc", "rate", "meal-9", "3", db]).await;
@@ -1439,21 +1758,57 @@ mod tests {
 
     #[tokio::test]
     async fn simulate_runs_a_week_into_a_fresh_store_only() {
-        let run = cli().run(["pvsc", "simulate", "--db=:memory:", "--start=2026-12-07", "--weeks=1", "--seed=3"]).await;
-        let Envelope::Success(sim) = run.envelope() else { panic!("{}", run.to_json()) };
+        let run = cli()
+            .run([
+                "pvsc",
+                "simulate",
+                "--db=:memory:",
+                "--start=2026-12-07",
+                "--weeks=1",
+                "--seed=3",
+            ])
+            .await;
+        let Envelope::Success(sim) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(sim.result["weeks"].as_array().unwrap().len(), 1);
         assert_eq!(sim.result["end"], "2026-12-13");
         assert!(sim.result["totals"]["trips"].as_u64().unwrap() >= 2);
         assert!(sim.result["expiring"].is_array());
-        assert!(sim.next_actions.iter().any(|a| a.command.starts_with("pvsc simulate")), "points to the matched run");
+        assert!(
+            sim.next_actions
+                .iter()
+                .any(|a| a.command.starts_with("pvsc simulate")),
+            "points to the matched run"
+        );
         let run = cli().run(["pvsc", "simulate", "--db=:memory:"]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE, "--start is required");
         let dir = std::env::temp_dir().join(format!("pvsc-sim-test-{}", std::process::id()));
         let db = format!("--db={}", dir.join("t.rl").display());
         ok(&["pvsc", "catalog", "load", db.as_str()]).await;
-        ok(&["pvsc", "kitchen", "add", "eggs", "--date=2026-12-07", db.as_str()]).await;
-        let run = cli().run(["pvsc", "simulate", "--start=2026-12-07", "--weeks=1", db.as_str()]).await;
-        assert_eq!(run.exit_code(), ExitCode::USAGE, "a store with a kitchen is refused");
+        ok(&[
+            "pvsc",
+            "kitchen",
+            "add",
+            "eggs",
+            "--date=2026-12-07",
+            db.as_str(),
+        ])
+        .await;
+        let run = cli()
+            .run([
+                "pvsc",
+                "simulate",
+                "--start=2026-12-07",
+                "--weeks=1",
+                db.as_str(),
+            ])
+            .await;
+        assert_eq!(
+            run.exit_code(),
+            ExitCode::USAGE,
+            "a store with a kitchen is refused"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1461,25 +1816,53 @@ mod tests {
     async fn demo_rebuilds_only_a_rl_file_and_writes_its_answer() {
         let dir = std::env::temp_dir().join(format!("pvsc-demo-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let run = cli().run(["pvsc", "demo", &format!("--db={}", dir.display())]).await;
-        assert_eq!(run.exit_code(), ExitCode::USAGE, "a directory is not rebuilt");
+        let run = cli()
+            .run(["pvsc", "demo", &format!("--db={}", dir.display())])
+            .await;
+        assert_eq!(
+            run.exit_code(),
+            ExitCode::USAGE,
+            "a directory is not rebuilt"
+        );
         let notes = dir.join("notes.txt");
         std::fs::write(&notes, "keep").unwrap();
-        let run = cli().run(["pvsc", "demo", &format!("--db={}", notes.display())]).await;
-        assert_eq!(run.exit_code(), ExitCode::USAGE, "nor a file that is not .rl");
+        let run = cli()
+            .run(["pvsc", "demo", &format!("--db={}", notes.display())])
+            .await;
+        assert_eq!(
+            run.exit_code(),
+            ExitCode::USAGE,
+            "nor a file that is not .rl"
+        );
         assert_eq!(std::fs::read_to_string(&notes).unwrap(), "keep");
 
         let (db, out) = (dir.join("demo.rl"), dir.join("out/demo.json"));
         std::fs::write(&db, "not a store").unwrap();
-        let run = cli().run(["pvsc", "demo", &format!("--db={}", db.display()), &format!("--out={}", out.display())]).await;
-        let Envelope::Success(demo) = run.envelope() else { panic!("{}", run.to_json()) };
+        let run = cli()
+            .run([
+                "pvsc",
+                "demo",
+                &format!("--db={}", db.display()),
+                &format!("--out={}", out.display()),
+            ])
+            .await;
+        let Envelope::Success(demo) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(demo.result["today"], "2027-02-01");
         assert!(demo.result["expiring"].is_array());
-        assert!(demo.next_actions.iter().any(|a| a.command.starts_with("relate query")));
+        assert!(
+            demo.next_actions
+                .iter()
+                .any(|a| a.command.starts_with("relate query"))
+        );
         let written: Json = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
         assert_eq!(written, demo.result, "--out writes the answer");
         let status = ok(&["pvsc", "status", &format!("--db={}", db.display())]).await;
-        assert!(status["labels"].to_string().contains("\"Trip\""), "the old file was replaced by the demo store");
+        assert!(
+            status["labels"].to_string().contains("\"Trip\""),
+            "the old file was replaced by the demo store"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1487,9 +1870,16 @@ mod tests {
     async fn suggest_on_an_empty_kitchen_points_to_kitchen_add() {
         let run = cli().run(["pvsc", "suggest", "--db=:memory:"]).await;
         assert_eq!(run.exit_code(), ExitCode::NOT_FOUND);
-        let Envelope::Error(failure) = run.envelope() else { panic!("{}", run.to_json()) };
+        let Envelope::Error(failure) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(failure.error.code, ErrorCode::new("MEAL_NOT_FOUND"));
-        assert!(failure.next_actions.iter().any(|a| a.command.starts_with("pvsc kitchen add")));
+        assert!(
+            failure
+                .next_actions
+                .iter()
+                .any(|a| a.command.starts_with("pvsc kitchen add"))
+        );
     }
 
     #[tokio::test]
@@ -1498,15 +1888,44 @@ mod tests {
         let db = format!("--db={}", dir.join("t.rl").display());
         let db = db.as_str();
         ok(&["pvsc", "catalog", "load", db]).await;
-        let added = ok(&["pvsc", "kitchen", "add", "chicken thighs", "--qty=2", "--location=Freezer", "--date=2026-12-07", db]).await;
+        let added = ok(&[
+            "pvsc",
+            "kitchen",
+            "add",
+            "chicken thighs",
+            "--qty=2",
+            "--location=Freezer",
+            "--date=2026-12-07",
+            db,
+        ])
+        .await;
         assert_eq!(added["count"], json!(2), "{added}");
-        assert_eq!(added["lots"][1]["thaw"], "pvsc kitchen move lot-2 --to=Fridge --date=<the day before the meal>");
-        let late = ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-05", db]).await["meal"].clone();
+        assert_eq!(
+            added["lots"][1]["thaw"],
+            "pvsc kitchen move lot-2 --to=Fridge --date=<the day before the meal>"
+        );
+        let late =
+            ok(&["pvsc", "plan", "add", "fried rice", "--date=2026-12-05", db]).await["meal"]
+                .clone();
         let run = cli().run(["pvsc", "plan", "--from=2026-12-08", db]).await;
-        let Envelope::Success(listed) = run.envelope() else { panic!("{}", run.to_json()) };
+        let Envelope::Success(listed) = run.envelope() else {
+            panic!("{}", run.to_json())
+        };
         assert_eq!(listed.result["overdue"][0]["meal"], late);
-        assert!(listed.result["warnings"][0].as_str().unwrap().contains("before 2026-12-08"), "{}", listed.result);
-        assert!(listed.next_actions.iter().any(|a| a.command.starts_with("pvsc plan cancel")));
+        assert!(
+            listed.result["warnings"][0]
+                .as_str()
+                .unwrap()
+                .contains("before 2026-12-08"),
+            "{}",
+            listed.result
+        );
+        assert!(
+            listed
+                .next_actions
+                .iter()
+                .any(|a| a.command.starts_with("pvsc plan cancel"))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1516,7 +1935,15 @@ mod tests {
         let db = format!("--db={}", dir.join("t.rl").display());
         let db = db.as_str();
         ok(&["pvsc", "catalog", "load", db]).await;
-        let lot = ok(&["pvsc", "kitchen", "add", "chicken thighs", "--date=2026-12-01", db]).await;
+        let lot = ok(&[
+            "pvsc",
+            "kitchen",
+            "add",
+            "chicken thighs",
+            "--date=2026-12-01",
+            db,
+        ])
+        .await;
         assert_eq!(lot["trip"], "trip-2026-12-01-kroger");
         assert_eq!(lot["count"], json!(1));
         assert_eq!(lot["lots"][0]["lot"], "lot-1");
@@ -1524,12 +1951,28 @@ mod tests {
         assert_eq!(lot["expiring"][0]["lot"], "lot-1");
         let kitchen = ok(&["pvsc", "kitchen", "--date=2026-12-10", db]).await;
         assert_eq!(kitchen["items"][0]["lot"], "lot-1");
-        assert_eq!(kitchen["expiring"][0]["days_left"], json!(-7), "past and not binned still shows");
-        let out = ok(&["pvsc", "ate", "--out", "--cost=14.5", "--date=2026-12-02", db]).await;
+        assert_eq!(
+            kitchen["expiring"][0]["days_left"],
+            json!(-7),
+            "past and not binned still shows"
+        );
+        let out = ok(&[
+            "pvsc",
+            "ate",
+            "--out",
+            "--cost=14.5",
+            "--date=2026-12-02",
+            db,
+        ])
+        .await;
         assert_eq!(out["status"], "out");
         let binned = ok(&["pvsc", "bin", "lot-1", "--date=2026-12-04", db]).await;
         assert_eq!(binned["servings_left"], json!(0.0));
-        assert_eq!(binned["expiring"], json!([]), "a binned lot is no longer expiring");
+        assert_eq!(
+            binned["expiring"],
+            json!([]),
+            "a binned lot is no longer expiring"
+        );
         let log = ok(&["pvsc", "log", db]).await;
         assert_eq!(log["weeks"][0]["week"], "2026-11-30");
         assert_eq!(log["weeks"][0]["groceries"], json!(2.49));
@@ -1540,7 +1983,9 @@ mod tests {
         assert_eq!(trip["total"], json!(2.49));
         let run = cli().run(["pvsc", "ate", "lot-1", "--cost=3", db]).await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
-        let run = cli().run(["pvsc", "ate", "lot-1", "--leftover-servings=2", db]).await;
+        let run = cli()
+            .run(["pvsc", "ate", "lot-1", "--leftover-servings=2", db])
+            .await;
         assert_eq!(run.exit_code(), ExitCode::USAGE);
         std::fs::remove_dir_all(dir).unwrap();
     }

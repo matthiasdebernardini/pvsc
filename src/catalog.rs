@@ -23,7 +23,12 @@ pub const SLOTS: &[&str] = &["protein", "carb", "sauce", "vegetable", "seasoning
 pub const LOCATIONS: &[&str] = &["Freezer", "Fridge", "Pantry", "Ferments"];
 
 /// How a vegetable can be prepared, with the minutes each takes.
-pub const PREPS: &[(&str, i64)] = &[("fresh", 0), ("pickled", 0), ("sauteed", 8), ("roasted", 25)];
+pub const PREPS: &[(&str, i64)] = &[
+    ("fresh", 0),
+    ("pickled", 0),
+    ("sauteed", 8),
+    ("roasted", 25),
+];
 
 /// What an ingredient comes from, for diet filters. `plant` when the CSV is blank.
 pub const ANIMALS: &[&str] = &["plant", "meat", "fish", "egg", "dairy"];
@@ -83,7 +88,10 @@ pub fn slug(store: &str) -> String {
 /// ingredient column.
 pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
     let mut reader = csv::Reader::from_reader(text.as_bytes());
-    let headers = reader.headers().map_err(|e| Error::Csv(e.to_string()))?.clone();
+    let headers = reader
+        .headers()
+        .map_err(|e| Error::Csv(e.to_string()))?
+        .clone();
     let col = |name: &str| -> Result<usize> {
         headers
             .iter()
@@ -91,9 +99,26 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
             .ok_or_else(|| Error::Csv(format!("catalogue has no column {name:?}")))
     };
     let cols: BTreeMap<&str, usize> = [
-        "ingredient", "slot", "animal", "preps", "minutes", "home", "fridge_days", "freezer_days",
-        "pantry_days", "ferments_days", "epicure", "store", "brand", "tier", "unit", "servings", "price",
-        "on_sale", "price_source", "price_date",
+        "ingredient",
+        "slot",
+        "animal",
+        "preps",
+        "minutes",
+        "home",
+        "fridge_days",
+        "freezer_days",
+        "pantry_days",
+        "ferments_days",
+        "epicure",
+        "store",
+        "brand",
+        "tier",
+        "unit",
+        "servings",
+        "price",
+        "on_sale",
+        "price_source",
+        "price_date",
     ]
     .into_iter()
     .map(|c| Ok((c, col(c)?)))
@@ -104,10 +129,21 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
         let line = index + 2;
         let record = record.map_err(|e| Error::Csv(e.to_string()))?;
         let get = |c: &str| record.get(cols[c]).unwrap_or("").trim().to_string();
-        let bad = |c: &str, why: &str| Error::Csv(format!("line {line} ({}), column {c}: {why}", get("ingredient")));
+        let bad = |c: &str, why: &str| {
+            Error::Csv(format!(
+                "line {line} ({}), column {c}: {why}",
+                get("ingredient")
+            ))
+        };
         let int = |c: &str| -> Result<Option<i64>> {
             let v = get(c);
-            if v.is_empty() { Ok(None) } else { v.parse().map(Some).map_err(|_| bad(c, "not a whole number")) }
+            if v.is_empty() {
+                Ok(None)
+            } else {
+                v.parse()
+                    .map(Some)
+                    .map_err(|_| bad(c, "not a whole number"))
+            }
         };
         let days = |c: &str| -> Result<Option<i64>> {
             match int(c)? {
@@ -130,14 +166,29 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
         let animal = match get("animal") {
             a if a.is_empty() => "plant".to_string(),
             a if ANIMALS.contains(&a.as_str()) => a,
-            _ => return Err(bad("animal", &format!("must be blank or one of {ANIMALS:?}"))),
+            _ => {
+                return Err(bad(
+                    "animal",
+                    &format!("must be blank or one of {ANIMALS:?}"),
+                ));
+            }
         };
-        let preps: Vec<String> = get("preps").split('|').filter(|p| !p.is_empty()).map(str::to_string).collect();
-        if let Some(p) = preps.iter().find(|p| !PREPS.iter().any(|(name, _)| name == p)) {
+        let preps: Vec<String> = get("preps")
+            .split('|')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect();
+        if let Some(p) = preps
+            .iter()
+            .find(|p| !PREPS.iter().any(|(name, _)| name == p))
+        {
             return Err(bad("preps", &format!("unknown prep {p:?}")));
         }
         if (slot == "vegetable") == preps.is_empty() {
-            return Err(bad("preps", "vegetables need at least one prep, and only vegetables have preps"));
+            return Err(bad(
+                "preps",
+                "vegetables need at least one prep, and only vegetables have preps",
+            ));
         }
         let mut shelf = BTreeMap::new();
         for location in LOCATIONS {
@@ -147,7 +198,10 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
         }
         let home = get("home");
         if !shelf.contains_key(&home) {
-            return Err(bad("home", "must be a location with a shelf life on this row"));
+            return Err(bad(
+                "home",
+                "must be a location with a shelf life on this row",
+            ));
         }
         let store = get("store");
         if !STORES.iter().any(|(s, _)| *s == store) {
@@ -184,14 +238,20 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
                 let mut same = existing.clone();
                 same.products = vec![];
                 if same != ingredient {
-                    return Err(bad("ingredient", "ingredient columns differ from an earlier row of the same ingredient"));
+                    return Err(bad(
+                        "ingredient",
+                        "ingredient columns differ from an earlier row of the same ingredient",
+                    ));
                 }
                 if existing.products.iter().any(|p| p.store == product.store) {
                     return Err(bad("store", "a second product from the same store"));
                 }
                 existing.products.push(product);
             }
-            None => out.push(Ingredient { products: vec![product], ..ingredient }),
+            None => out.push(Ingredient {
+                products: vec![product],
+                ..ingredient
+            }),
         }
     }
     Ok(out)
@@ -200,8 +260,14 @@ pub fn parse(text: &str) -> Result<Vec<Ingredient>> {
 /// Write the stores, ingredients and products into the graph. Safe to rerun:
 /// it updates what is there.
 pub fn load(store: &mut Store, ingredients: &[Ingredient]) -> Result<Json> {
-    let stores: Vec<Json> = STORES.iter().map(|(name, tier)| json!({"name": name, "tier": tier})).collect();
-    store.run("UNWIND $stores AS s MERGE (st:Store {name: s.name}) SET st.tier = s.tier", json!({"stores": stores}))?;
+    let stores: Vec<Json> = STORES
+        .iter()
+        .map(|(name, tier)| json!({"name": name, "tier": tier}))
+        .collect();
+    store.run(
+        "UNWIND $stores AS s MERGE (st:Store {name: s.name}) SET st.tier = s.tier",
+        json!({"stores": stores}),
+    )?;
 
     let rows: Vec<Json> = ingredients
         .iter()
@@ -254,7 +320,10 @@ pub fn list(store: &mut Store, slot: Option<&str>) -> Result<Vec<Row>> {
     if let Some(s) = slot
         && !SLOTS.contains(&s)
     {
-        return Err(Error::invalid(format!("unknown slot {s:?}"), format!("Use one of {}.", SLOTS.join(", "))));
+        return Err(Error::invalid(
+            format!("unknown slot {s:?}"),
+            format!("Use one of {}.", SLOTS.join(", ")),
+        ));
     }
     store.rows(
         "MATCH (i:Ingredient)
@@ -278,14 +347,32 @@ mod tests {
     #[test]
     fn committed_catalogue_parses_and_covers_every_slot() {
         let ingredients = parse(CATALOG).unwrap();
-        assert!((40..=60).contains(&ingredients.len()), "{}", ingredients.len());
+        assert!(
+            (40..=60).contains(&ingredients.len()),
+            "{}",
+            ingredients.len()
+        );
         for slot in SLOTS {
-            assert!(ingredients.iter().filter(|i| i.slot == *slot).count() >= 5, "{slot}");
+            assert!(
+                ingredients.iter().filter(|i| i.slot == *slot).count() >= 5,
+                "{slot}"
+            );
         }
         for i in &ingredients {
-            assert_eq!(i.products.len(), 2, "{} needs a Kroger and a Whole Foods product", i.name);
+            assert_eq!(
+                i.products.len(),
+                2,
+                "{} needs a Kroger and a Whole Foods product",
+                i.name
+            );
         }
-        for name in ["pork bones", "kombu", "bread flour", "kimchi", "pickled beets"] {
+        for name in [
+            "pork bones",
+            "kombu",
+            "bread flour",
+            "kimchi",
+            "pickled beets",
+        ] {
             assert!(ingredients.iter().any(|i| i.name == name), "{name}");
         }
     }
@@ -305,16 +392,40 @@ mod tests {
         let good = "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06\n";
         assert!(parse(&format!("{head}{good}")).is_ok());
         for (bad, column) in [
-            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,0,2.19,false,estimate,2026-12-06", "servings"),
-            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,-2,2.19,false,estimate,2026-12-06", "servings"),
-            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,-2.19,false,estimate,2026-12-06", "price"),
-            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,NaN,2.19,false,estimate,2026-12-06", "servings"),
-            ("rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,inf,false,estimate,2026-12-06", "price"),
-            ("rice,carb,,,20,Pantry,,,0,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06", "pantry_days"),
-            ("rice,carb,,,20,Pantry,-3,,730,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06", "fridge_days"),
+            (
+                "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,0,2.19,false,estimate,2026-12-06",
+                "servings",
+            ),
+            (
+                "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,-2,2.19,false,estimate,2026-12-06",
+                "servings",
+            ),
+            (
+                "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,-2.19,false,estimate,2026-12-06",
+                "price",
+            ),
+            (
+                "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,NaN,2.19,false,estimate,2026-12-06",
+                "servings",
+            ),
+            (
+                "rice,carb,,,20,Pantry,,,730,,rice,Kroger,K,value,bag,20,inf,false,estimate,2026-12-06",
+                "price",
+            ),
+            (
+                "rice,carb,,,20,Pantry,,,0,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06",
+                "pantry_days",
+            ),
+            (
+                "rice,carb,,,20,Pantry,-3,,730,,rice,Kroger,K,value,bag,20,2.19,false,estimate,2026-12-06",
+                "fridge_days",
+            ),
         ] {
             let err = parse(&format!("{head}{bad}\n")).unwrap_err().to_string();
-            assert!(err.contains("line 2 (rice)") && err.contains(&format!("column {column}")), "{bad}: {err}");
+            assert!(
+                err.contains("line 2 (rice)") && err.contains(&format!("column {column}")),
+                "{bad}: {err}"
+            );
         }
     }
 

@@ -30,7 +30,9 @@ pub fn params(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
     let row = plan::planned(store, meal)?;
     let date = row["date"].as_str().unwrap_or_default().to_string();
     let shop = shop::trip_store(store, &date, &[row], None, &w)?;
-    Ok(json!({"meal": meal, "ingredient": need, "servings": w.servings, "excluded": w.excluded, "store": shop}))
+    Ok(
+        json!({"meal": meal, "ingredient": need, "servings": w.servings, "excluded": w.excluded, "store": shop}),
+    )
 }
 
 /// The ranked lots that could take the place of `need` (an ingredient, an
@@ -52,11 +54,26 @@ pub fn candidates(store: &mut Store, meal: &str, need: &str) -> Result<Json> {
             if names.is_empty() {
                 format!("{meal} has no dish: a meal out needs nothing")
             } else {
-                format!("Name one of its needs ({}) or a lot `pvsc plan` shows it holds.", names.join(", "))
+                format!(
+                    "Name one of its needs ({}) or a lot `pvsc plan` shows it holds.",
+                    names.join(", ")
+                )
             },
         ));
     };
-    let fields = ["lot", "name", "ingredient", "kind", "free_servings", "use_by", "links", "score", "link_count", "held_by_other", "held_by"];
+    let fields = [
+        "lot",
+        "name",
+        "ingredient",
+        "kind",
+        "free_servings",
+        "use_by",
+        "links",
+        "score",
+        "link_count",
+        "held_by_other",
+        "held_by",
+    ];
     let candidates: Vec<Json> = rows
         .iter()
         .filter(|r| r["lot"].is_string())
@@ -112,16 +129,30 @@ fn holds(store: &mut Store, meal: &str) -> Result<Json> {
 /// what it did to the PCSV list of the trip on `date`.
 pub fn swap(store: &mut Store, meal: &str, need: &str, lot: &str, date: &str) -> Result<Json> {
     let found = candidates(store, meal, need)?;
-    let Some(chosen) = found["candidates"].as_array().into_iter().flatten().find(|c| c["lot"] == lot).cloned() else {
+    let Some(chosen) = found["candidates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["lot"] == lot)
+        .cloned()
+    else {
         return Err(Error::invalid(
-            format!("{lot} cannot take the place of {} in {meal}", found["need"].as_str().unwrap_or(need)),
-            format!("Pick a lot from `pvsc swap {meal} {need:?}`: in stock and in date on the meal's day, free of other meals' holds, within the diet and the dislikes."),
+            format!(
+                "{lot} cannot take the place of {} in {meal}",
+                found["need"].as_str().unwrap_or(need)
+            ),
+            format!(
+                "Pick a lot from `pvsc swap {meal} {need:?}`: in stock and in date on the meal's day, free of other meals' holds, within the diet and the dislikes."
+            ),
         ));
     };
     let need = found["need"].as_str().unwrap_or(need).to_string();
     let before_list = shop::planned_list(store, date, None)?;
     let before = holds(store, meal)?;
-    store.run("MATCH (:Meal {id: $id})-[s:SWAP {need: $need}]->(:Lot) DELETE s", json!({"id": meal, "need": need}))?;
+    store.run(
+        "MATCH (:Meal {id: $id})-[s:SWAP {need: $need}]->(:Lot) DELETE s",
+        json!({"id": meal, "need": need}),
+    )?;
     store.run(
         "MATCH (m:Meal {id: $id}), (l:Lot {id: $lot}) CREATE (m)-[:SWAP {need: $need, slot: $slot}]->(l)",
         json!({"id": meal, "lot": lot, "need": need, "slot": found["slot"]}),
@@ -161,19 +192,37 @@ mod tests {
     use crate::testing::kitchen_with;
 
     fn add(store: &mut Store, ingredient: &str, date: &str, qty: f64) -> String {
-        let lots = kitchen::add(store, NewLot { ingredient, date: Some(date), qty: Some(qty), ..Default::default() }).unwrap();
+        let lots = kitchen::add(
+            store,
+            NewLot {
+                ingredient,
+                date: Some(date),
+                qty: Some(qty),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(lots.len(), 1, "one pack or less: one lot");
         lots[0]["lot"].as_str().unwrap().to_string()
     }
 
     fn lots(answer: &Json) -> Vec<String> {
-        answer["candidates"].as_array().unwrap().iter().map(|c| c["lot"].as_str().unwrap().to_string()).collect()
+        answer["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["lot"].as_str().unwrap().to_string())
+            .collect()
     }
 
     /// A rice bowl on 2027-01-05 (any protein, rice, any sauce, any
     /// vegetable) with rice, soy sauce and bok choy, and the proteins given.
     fn rice_bowl(proteins: &[&str]) -> (Store, String) {
-        let mut store = kitchen_with(&[("rice", "2027-01-04"), ("soy sauce", "2027-01-04"), ("bok choy", "2027-01-04")]);
+        let mut store = kitchen_with(&[
+            ("rice", "2027-01-04"),
+            ("soy sauce", "2027-01-04"),
+            ("bok choy", "2027-01-04"),
+        ]);
         for p in proteins {
             add(&mut store, p, "2027-01-04", 1.0);
         }
@@ -199,13 +248,22 @@ mod tests {
 
     #[test]
     fn candidates_rank_by_their_pairing_links_to_the_rest_of_the_dish() {
-        let (mut store, meal) = rice_bowl(&["chicken thighs", "firm tofu", "eggs", "canned chickpeas", "salmon fillets"]);
+        let (mut store, meal) = rice_bowl(&[
+            "chicken thighs",
+            "firm tofu",
+            "eggs",
+            "canned chickpeas",
+            "salmon fillets",
+        ]);
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         assert_eq!(found["need"], "any protein");
         let held = found["replaces"][0]["lot"].as_str().unwrap().to_string();
         let cands = found["candidates"].as_array().unwrap();
         assert!(cands.len() >= 3, "{found}");
-        assert!(!lots(&found).contains(&held), "the lot it holds is not its own substitute");
+        assert!(
+            !lots(&found).contains(&held),
+            "the lot it holds is not its own substitute"
+        );
         // The rank is the sum of the strong links to rice, soy sauce and bok
         // choy, then their count, as the graph holds them.
         let mut scores = Vec::new();
@@ -220,14 +278,26 @@ mod tests {
                 .as_f64()
                 .unwrap();
             assert!((sum - c["score"].as_f64().unwrap()).abs() < 1e-9, "{c}");
-            assert_eq!(c["links"].as_array().unwrap().len() as i64, c["link_count"].as_i64().unwrap());
+            assert_eq!(
+                c["links"].as_array().unwrap().len() as i64,
+                c["link_count"].as_i64().unwrap()
+            );
             for l in c["links"].as_array().unwrap() {
-                assert_eq!(l["path"][0], c["ingredient"], "a link starts at the candidate: {l}");
+                assert_eq!(
+                    l["path"][0], c["ingredient"],
+                    "a link starts at the candidate: {l}"
+                );
             }
             scores.push(sum);
         }
-        assert!(scores.windows(2).all(|w| w[0] >= w[1]), "best paired first: {scores:?}");
-        assert!(scores[0] > *scores.last().unwrap(), "the links tell the candidates apart: {scores:?}");
+        assert!(
+            scores.windows(2).all(|w| w[0] >= w[1]),
+            "best paired first: {scores:?}"
+        );
+        assert!(
+            scores[0] > *scores.last().unwrap(),
+            "the links tell the candidates apart: {scores:?}"
+        );
         assert!(found["buy"].is_null(), "stock fits, so nothing to buy");
     }
 
@@ -239,18 +309,32 @@ mod tests {
         add(&mut store, "bok choy", "2027-01-04", 1.0);
         let chickpeas = add(&mut store, "canned chickpeas", "2027-01-04", 0.5);
         let tofu = add(&mut store, "firm tofu", "2027-01-04", 1.0);
-        let b = plan::add(&mut store, "rice bowl", "2027-01-05", Some("lunch")).unwrap()["meal"].as_str().unwrap().to_string();
+        let b = plan::add(&mut store, "rice bowl", "2027-01-05", Some("lunch")).unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
         shop::reserve(&mut store, "2027-01-04").unwrap();
         // The dinner holds the only serving of chickpeas; the lunch tofu.
         hold(&mut store, &a, &chickpeas);
         assert_eq!(protein_of(&mut store, &b), json!([tofu]));
         let for_lunch = candidates(&mut store, &b, "any protein").unwrap();
-        assert!(!lots(&for_lunch).contains(&chickpeas), "the dinner holds all of the chickpeas: {for_lunch}");
-        assert!(for_lunch["candidates"].as_array().unwrap().is_empty() && for_lunch["buy"].is_object(), "{for_lunch}");
+        assert!(
+            !lots(&for_lunch).contains(&chickpeas),
+            "the dinner holds all of the chickpeas: {for_lunch}"
+        );
+        assert!(
+            for_lunch["candidates"].as_array().unwrap().is_empty() && for_lunch["buy"].is_object(),
+            "{for_lunch}"
+        );
         // Tofu has two servings beyond the one the lunch holds: the dinner
         // could take them, and the answer says who holds the rest.
         let for_dinner = candidates(&mut store, &a, "any protein").unwrap();
-        let c = for_dinner["candidates"].as_array().unwrap().iter().find(|c| c["lot"] == tofu.as_str()).expect("tofu has servings to spare");
+        let c = for_dinner["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["lot"] == tofu.as_str())
+            .expect("tofu has servings to spare");
         assert_eq!(c["held_by_other"], true, "{c}");
         assert_eq!(c["held_by"], json!([{"meal": b, "servings": 1.0}]));
         assert_eq!(c["free_servings"], json!(2.0));
@@ -268,7 +352,12 @@ mod tests {
             "2027-01-02",
             Some("dinner"),
             None,
-            Some(&Leftover { name: "chicken rice", servings: 2.0, slot: Some("protein"), ..Default::default() }),
+            Some(&Leftover {
+                name: "chicken rice",
+                servings: 2.0,
+                slot: Some("protein"),
+                ..Default::default()
+            }),
         )
         .unwrap();
         let first_lot = first["leftover"]["lot"].as_str().unwrap().to_string();
@@ -278,7 +367,12 @@ mod tests {
             "2027-01-03",
             Some("lunch"),
             None,
-            Some(&Leftover { name: "chicken rice soup", servings: 1.0, slot: Some("protein"), ..Default::default() }),
+            Some(&Leftover {
+                name: "chicken rice soup",
+                servings: 1.0,
+                slot: Some("protein"),
+                ..Default::default()
+            }),
         )
         .unwrap();
         let soup = second["leftover"]["lot"].as_str().unwrap().to_string();
@@ -286,23 +380,42 @@ mod tests {
         let tofu = store.scalar("MATCH (l:Lot)-[:IS]->(:Product)-[:OF]->(:Ingredient {name: 'firm tofu'}) RETURN l.id", Json::Null).unwrap();
         hold(&mut store, &meal, tofu.as_str().unwrap());
         let found = candidates(&mut store, &meal, "any protein").unwrap();
-        assert!(lots(&found).contains(&soup), "the soup is a candidate at first: {found}");
+        assert!(
+            lots(&found).contains(&soup),
+            "the soup is a candidate at first: {found}"
+        );
 
         // A vegetarian diet leaves out the chicken two leftovers down.
         let diet = |s: &mut Store, d: &str| {
-            profile::set(s, &profile::Answers { diet: Some(d), ..Default::default() }).unwrap();
+            profile::set(
+                s,
+                &profile::Answers {
+                    diet: Some(d),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         };
         diet(&mut store, "vegetarian");
         let found = candidates(&mut store, &meal, "any protein").unwrap();
-        assert!(!lots(&found).contains(&soup) && !lots(&found).contains(&chicken), "{found}");
-        assert_eq!(found["question"]["params"]["excluded"], json!(["meat", "fish"]));
+        assert!(
+            !lots(&found).contains(&soup) && !lots(&found).contains(&chicken),
+            "{found}"
+        );
+        assert_eq!(
+            found["question"]["params"]["excluded"],
+            json!(["meat", "fish"])
+        );
 
         // Back to omnivore, but disliking chicken thighs does the same.
         diet(&mut store, "omnivore");
         assert!(lots(&candidates(&mut store, &meal, "any protein").unwrap()).contains(&soup));
         crate::learning::dislike(&mut store, "chicken thighs").unwrap();
         let found = candidates(&mut store, &meal, "any protein").unwrap();
-        assert!(!lots(&found).contains(&soup) && !lots(&found).contains(&chicken), "{found}");
+        assert!(
+            !lots(&found).contains(&soup) && !lots(&found).contains(&chicken),
+            "{found}"
+        );
     }
 
     #[test]
@@ -311,7 +424,12 @@ mod tests {
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         let old = found["replaces"][0]["lot"].as_str().unwrap().to_string();
         // The candidate due last, so only the swap keeps it in the meal.
-        let last = found["candidates"].as_array().unwrap().iter().max_by_key(|c| c["use_by"].as_str().unwrap().to_string()).unwrap();
+        let last = found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .max_by_key(|c| c["use_by"].as_str().unwrap().to_string())
+            .unwrap();
         assert!(last["use_by"].as_str().unwrap() > "2027-01-06", "{last}");
         let top = last["lot"].as_str().unwrap().to_string();
         assert_ne!(old, top);
@@ -320,7 +438,11 @@ mod tests {
         assert_eq!(swapped["swap"]["need"], "any protein");
         assert_eq!(swapped["swap"]["from"][0]["lot"], old.as_str());
         assert_eq!(swapped["swap"]["to"]["lot"], top.as_str());
-        assert!(swapped["dropped"].is_array() && swapped["added"].is_array() && swapped["freed"].is_array());
+        assert!(
+            swapped["dropped"].is_array()
+                && swapped["added"].is_array()
+                && swapped["freed"].is_array()
+        );
         let protein = |s: &mut Store| {
             s.scalar("MATCH (:Meal {id: $m})-[r:PLANS_TO_USE {need: 'any protein'}]->(l:Lot) RETURN collect(l.id)", json!({"m": meal})).unwrap()
         };
@@ -331,7 +453,14 @@ mod tests {
         shop::reserve(&mut store, "2027-01-04").unwrap();
         assert_eq!(protein(&mut store), json!([top]));
         // A lot that is not a candidate is refused, and changes nothing.
-        let err = swap(&mut store, &meal, "any protein", &old.replace("lot-", "lot-9"), "2027-01-04").unwrap_err();
+        let err = swap(
+            &mut store,
+            &meal,
+            "any protein",
+            &old.replace("lot-", "lot-9"),
+            "2027-01-04",
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         // The meal is eaten from what it holds, the swapped lot included.
         let held: Vec<String> = store
@@ -340,7 +469,17 @@ mod tests {
             .iter()
             .map(|r| r["lot"].as_str().unwrap().to_string())
             .collect();
-        let eaten = meals::ate_planned(&mut store, &meal, &held, "2027-01-05", None, None, None, Shortfall::Refuse).unwrap();
+        let eaten = meals::ate_planned(
+            &mut store,
+            &meal,
+            &held,
+            "2027-01-05",
+            None,
+            None,
+            None,
+            Shortfall::Refuse,
+        )
+        .unwrap();
         assert!(eaten["used"].to_string().contains(&top), "{eaten:?}");
     }
 
@@ -348,9 +487,15 @@ mod tests {
     fn nothing_in_stock_fits_so_it_names_a_purchase() {
         let (mut store, meal) = rice_bowl(&["firm tofu"]);
         let found = candidates(&mut store, &meal, "any protein").unwrap();
-        assert!(found["candidates"].as_array().unwrap().is_empty(), "{found}");
+        assert!(
+            found["candidates"].as_array().unwrap().is_empty(),
+            "{found}"
+        );
         let buy = &found["buy"];
-        assert!(buy["ingredient"].is_string() && buy["price"].is_number(), "{found}");
+        assert!(
+            buy["ingredient"].is_string() && buy["price"].is_number(),
+            "{found}"
+        );
         let in_stock = store
             .scalar(
                 "MATCH (:Ingredient {name: $i})<-[:OF]-(:Product)<-[:IS]-(l:Lot) WHERE l.servings_left > 0 RETURN count(l)",
@@ -364,13 +509,21 @@ mod tests {
     fn a_purchase_in_a_premium_week_is_priced_at_the_premium_store() {
         let sold_at = |store: &mut Store, found: &Json| {
             store
-                .scalar("MATCH (s:Store)-[:SELLS]->(:Product {id: $p}) RETURN s.name", json!({"p": found["buy"]["product"]}))
+                .scalar(
+                    "MATCH (s:Store)-[:SELLS]->(:Product {id: $p}) RETURN s.name",
+                    json!({"p": found["buy"]["product"]}),
+                )
                 .unwrap()
         };
         let (mut store, meal) = rice_bowl(&["firm tofu"]);
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         assert_eq!(sold_at(&mut store, &found), json!("Kroger"), "{found}");
-        store.run("MATCH (w:Week {start: date('2027-01-04')}) SET w.mode = 'premium'", Json::Null).unwrap();
+        store
+            .run(
+                "MATCH (w:Week {start: date('2027-01-04')}) SET w.mode = 'premium'",
+                Json::Null,
+            )
+            .unwrap();
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         assert_eq!(found["question"]["params"]["store"], "Whole Foods");
         assert_eq!(sold_at(&mut store, &found), json!("Whole Foods"), "{found}");
@@ -384,10 +537,20 @@ mod tests {
         let path = path.to_str().unwrap();
         let mut store = Store::open(path).unwrap();
         crate::demo::load_committed(&mut store).unwrap();
-        for p in ["rice", "soy sauce", "bok choy", "chicken thighs", "firm tofu"] {
+        for p in [
+            "rice",
+            "soy sauce",
+            "bok choy",
+            "chicken thighs",
+            "firm tofu",
+        ] {
             add(&mut store, p, "2027-01-04", 1.0);
         }
-        let meal = plan::add(&mut store, "rice bowl", "2027-01-05", Some("dinner")).unwrap()["meal"].as_str().unwrap().to_string();
+        let meal =
+            plan::add(&mut store, "rice bowl", "2027-01-05", Some("dinner")).unwrap()["meal"]
+                .as_str()
+                .unwrap()
+                .to_string();
         shop::reserve(&mut store, "2027-01-04").unwrap();
         store.close().unwrap();
         let before = std::fs::read(path).unwrap();
@@ -395,7 +558,10 @@ mod tests {
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         assert_eq!(found["candidates"].as_array().unwrap().len(), 1, "{found}");
         store.close().unwrap();
-        assert!(std::fs::read(path).unwrap() == before, "the read changed the store");
+        assert!(
+            std::fs::read(path).unwrap() == before,
+            "the read changed the store"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

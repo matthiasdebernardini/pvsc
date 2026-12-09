@@ -64,14 +64,27 @@ pub fn parse_csv(text: &str) -> Result<Vec<Pairing>> {
             .parse::<f64>()
             .ok()
             .filter(|s| s.is_finite() && (-1.0..=1.0).contains(s))
-            .ok_or_else(|| Error::Csv(format!("pairings line {}, column score: must be a number from -1 to 1", index + 2)))?;
-        out.push(Pairing { a: field(0), b: field(1), score, label: field(3), source: field(4) });
+            .ok_or_else(|| {
+                Error::Csv(format!(
+                    "pairings line {}, column score: must be a number from -1 to 1",
+                    index + 2
+                ))
+            })?;
+        out.push(Pairing {
+            a: field(0),
+            b: field(1),
+            score,
+            label: field(3),
+            source: field(4),
+        });
     }
     Ok(out)
 }
 
 fn csv_line(p: &Pairing) -> Result<String> {
-    let mut writer = csv::WriterBuilder::new().has_headers(false).from_writer(vec![]);
+    let mut writer = csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(vec![]);
     writer
         .write_record([&p.a, &p.b, &p.score.to_string(), &p.label, &p.source])
         .map_err(|e| Error::Csv(e.to_string()))?;
@@ -103,9 +116,17 @@ pub fn strong(pairings: &[Pairing], slot_of: &BTreeMap<String, String>) -> Vec<P
     type Partners<'pairs> = Vec<(f64, &'pairs str, usize)>;
     let mut groups: BTreeMap<(&str, &str), Partners> = BTreeMap::new();
     for (n, p) in pairings.iter().enumerate() {
-        let (Some(sa), Some(sb)) = (slot_of.get(&p.a), slot_of.get(&p.b)) else { continue };
-        groups.entry((&p.a, sb)).or_default().push((p.score, &p.b, n));
-        groups.entry((&p.b, sa)).or_default().push((p.score, &p.a, n));
+        let (Some(sa), Some(sb)) = (slot_of.get(&p.a), slot_of.get(&p.b)) else {
+            continue;
+        };
+        groups
+            .entry((&p.a, sb))
+            .or_default()
+            .push((p.score, &p.b, n));
+        groups
+            .entry((&p.b, sa))
+            .or_default()
+            .push((p.score, &p.a, n));
     }
     let mut keep = BTreeSet::new();
     for group in groups.values_mut() {
@@ -121,14 +142,27 @@ pub fn strong(pairings: &[Pairing], slot_of: &BTreeMap<String, String>) -> Vec<P
 /// ingredients end with no link to some other slot.
 pub fn load(store: &mut Store, pairings: &[Pairing]) -> Result<Json> {
     let slot_of: BTreeMap<String, String> = store
-        .rows("MATCH (i:Ingredient) RETURN i.name AS name, i.slot AS slot", Json::Null)?
+        .rows(
+            "MATCH (i:Ingredient) RETURN i.name AS name, i.slot AS slot",
+            Json::Null,
+        )?
         .into_iter()
-        .filter_map(|r| Some((r["name"].as_str()?.to_string(), r["slot"].as_str()?.to_string())))
+        .filter_map(|r| {
+            Some((
+                r["name"].as_str()?.to_string(),
+                r["slot"].as_str()?.to_string(),
+            ))
+        })
         .collect();
-    let known = pairings.iter().filter(|p| slot_of.contains_key(&p.a) && slot_of.contains_key(&p.b)).count();
+    let known = pairings
+        .iter()
+        .filter(|p| slot_of.contains_key(&p.a) && slot_of.contains_key(&p.b))
+        .count();
     let rows: Vec<Json> = strong(pairings, &slot_of)
         .iter()
-        .map(|p| json!({"a": p.a, "b": p.b, "score": p.score, "label": p.label, "source": p.source}))
+        .map(
+            |p| json!({"a": p.a, "b": p.b, "score": p.score, "label": p.label, "source": p.source}),
+        )
         .collect();
     store.run("MATCH ()-[p:PAIRS_WITH]->() DELETE p", Json::Null)?;
     let loaded = store.scalar(
@@ -160,7 +194,10 @@ pub fn load(store: &mut Store, pairings: &[Pairing]) -> Result<Json> {
 /// What Epicure said about one pair.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
-    Scored { score: f64, label: String },
+    Scored {
+        score: f64,
+        label: String,
+    },
     /// Epicure could not resolve this ingredient name.
     Unknown(String),
 }
@@ -177,8 +214,8 @@ pub fn parse_reply(body: &str) -> Result<Reply> {
             .collect::<Vec<_>>()
             .join("")
     };
-    let message: Json =
-        serde_json::from_str(&payload).map_err(|e| Error::Http(format!("Epicure reply is not JSON ({e}): {payload:.200}")))?;
+    let message: Json = serde_json::from_str(&payload)
+        .map_err(|e| Error::Http(format!("Epicure reply is not JSON ({e}): {payload:.200}")))?;
     if let Some(error) = message.get("error") {
         return Err(Error::Http(format!("Epicure error: {error}")));
     }
@@ -193,12 +230,18 @@ pub fn parse_reply(body: &str) -> Result<Reply> {
         }
         return Err(Error::Http(format!("Epicure tool error: {text}")));
     }
-    let data: Json =
-        serde_json::from_str(text).map_err(|e| Error::Http(format!("pairing_score text is not JSON ({e}): {text:.200}")))?;
+    let data: Json = serde_json::from_str(text)
+        .map_err(|e| Error::Http(format!("pairing_score text is not JSON ({e}): {text:.200}")))?;
     let score = data["pairing_score"]
         .as_f64()
         .ok_or_else(|| Error::Http(format!("pairing_score missing: {text:.200}")))?;
-    Ok(Reply::Scored { score, label: data["percentile_label"].as_str().unwrap_or_default().to_string() })
+    Ok(Reply::Scored {
+        score,
+        label: data["percentile_label"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
+    })
 }
 
 /// One HTTP answer from Epicure.
@@ -226,7 +269,12 @@ impl Epicure {
             .timeout_global(Some(Duration::from_secs(60)))
             .build()
             .into();
-        let mut epicure = Epicure { agent, url: url.to_string(), session: String::new(), next_id: 1 };
+        let mut epicure = Epicure {
+            agent,
+            url: url.to_string(),
+            session: String::new(),
+            next_id: 1,
+        };
         epicure.initialize()?;
         Ok(epicure)
     }
@@ -238,9 +286,14 @@ impl Epicure {
         });
         let answer = self.post(&init, None)?;
         if answer.status != 200 {
-            return Err(Error::Http(format!("Epicure initialize answered HTTP {}: {:.200}", answer.status, answer.body)));
+            return Err(Error::Http(format!(
+                "Epicure initialize answered HTTP {}: {:.200}",
+                answer.status, answer.body
+            )));
         }
-        self.session = answer.session.ok_or_else(|| Error::Http("Epicure gave no mcp-session-id".into()))?;
+        self.session = answer
+            .session
+            .ok_or_else(|| Error::Http("Epicure gave no mcp-session-id".into()))?;
         let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
         let answer = self.post(&note, Some(&self.session))?;
         if !(200..300).contains(&answer.status) {
@@ -261,12 +314,31 @@ impl Epicure {
         if let Some(s) = session {
             request = request.header("mcp-session-id", s);
         }
-        let mut response = request.send(message.to_string()).map_err(|e| Error::Http(e.to_string()))?;
-        let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
-        let (session, retry_after) = (header("mcp-session-id"), header("retry-after").and_then(|s| s.parse().ok()));
+        let mut response = request
+            .send(message.to_string())
+            .map_err(|e| Error::Http(e.to_string()))?;
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        let (session, retry_after) = (
+            header("mcp-session-id"),
+            header("retry-after").and_then(|s| s.parse().ok()),
+        );
         let status = response.status().as_u16();
-        let body = response.body_mut().read_to_string().map_err(|e| Error::Http(e.to_string()))?;
-        Ok(Answer { status, session, retry_after, body })
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| Error::Http(e.to_string()))?;
+        Ok(Answer {
+            status,
+            session,
+            retry_after,
+            body,
+        })
     }
 
     /// Score one pair, waiting out rate limits (HTTP 429) and opening a new
@@ -287,10 +359,17 @@ impl Epicure {
                     backoff = (backoff * 2).min(120);
                 }
                 404 => self.initialize()?,
-                status => return Err(Error::Http(format!("Epicure answered HTTP {status}: {:.200}", answer.body))),
+                status => {
+                    return Err(Error::Http(format!(
+                        "Epicure answered HTTP {status}: {:.200}",
+                        answer.body
+                    )));
+                }
             }
         }
-        Err(Error::Http("Epicure kept rate-limiting after 8 tries".into()))
+        Err(Error::Http(
+            "Epicure kept rate-limiting after 8 tries".into(),
+        ))
     }
 }
 
@@ -316,10 +395,19 @@ pub fn refresh(
     mut progress: impl FnMut(usize, usize),
 ) -> Result<RefreshReport> {
     let pairs = cross_slot_pairs(ingredients);
-    let saved = if path.exists() { parse_csv(&std::fs::read_to_string(path)?)? } else { vec![] };
-    let mut done: BTreeMap<(String, String), Pairing> =
-        saved.into_iter().map(|p| ((p.a.clone(), p.b.clone()), p)).collect();
-    let epicure_name: BTreeMap<&str, &str> = ingredients.iter().map(|i| (i.name.as_str(), i.epicure.as_str())).collect();
+    let saved = if path.exists() {
+        parse_csv(&std::fs::read_to_string(path)?)?
+    } else {
+        vec![]
+    };
+    let mut done: BTreeMap<(String, String), Pairing> = saved
+        .into_iter()
+        .map(|p| ((p.a.clone(), p.b.clone()), p))
+        .collect();
+    let epicure_name: BTreeMap<&str, &str> = ingredients
+        .iter()
+        .map(|i| (i.name.as_str(), i.epicure.as_str()))
+        .collect();
     let already_saved = pairs.iter().filter(|p| done.contains_key(*p)).count();
     let todo: Vec<&(String, String)> = pairs.iter().filter(|p| !done.contains_key(*p)).collect();
 
@@ -337,7 +425,13 @@ pub fn refresh(
             if !unknown_epicure.contains(ea) && !unknown_epicure.contains(eb) {
                 match epicure.score(ea, eb)? {
                     Reply::Scored { score, label } => {
-                        let p = Pairing { a: a.clone(), b: b.clone(), score, label, source: "epicure".into() };
+                        let p = Pairing {
+                            a: a.clone(),
+                            b: b.clone(),
+                            score,
+                            label,
+                            source: "epicure".into(),
+                        };
                         file.write_all(csv_line(&p)?.as_bytes())?;
                         file.flush()?;
                         done.insert((a.clone(), b.clone()), p);
@@ -359,7 +453,12 @@ pub fn refresh(
         .filter(|i| unknown_epicure.contains(&i.epicure))
         .map(|i| i.name.clone())
         .collect();
-    Ok(RefreshReport { pairs: pairs.len(), already_saved, scored, unknown })
+    Ok(RefreshReport {
+        pairs: pairs.len(),
+        already_saved,
+        scored,
+        unknown,
+    })
 }
 
 #[cfg(test)]
@@ -373,17 +472,28 @@ mod tests {
 
     #[test]
     fn parses_a_scored_reply() {
-        assert_eq!(parse_reply(SCORED).unwrap(), Reply::Scored { score: 0.3444, label: "very high (>=p90)".into() });
+        assert_eq!(
+            parse_reply(SCORED).unwrap(),
+            Reply::Scored {
+                score: 0.3444,
+                label: "very high (>=p90)".into()
+            }
+        );
     }
 
     #[test]
     fn parses_an_unknown_ingredient_reply() {
-        assert_eq!(parse_reply(UNKNOWN).unwrap(), Reply::Unknown("chicken thigh".into()));
+        assert_eq!(
+            parse_reply(UNKNOWN).unwrap(),
+            Reply::Unknown("chicken thigh".into())
+        );
     }
 
     #[test]
     fn a_json_rpc_error_is_an_http_error() {
-        let err = parse_reply(r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad"}}"#).unwrap_err();
+        let err =
+            parse_reply(r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad"}}"#)
+                .unwrap_err();
         assert_eq!(err.code(), "HTTP_ERROR");
     }
 
@@ -391,7 +501,10 @@ mod tests {
     fn only_cross_slot_pairs_are_asked() {
         let ingredients = catalog::parse(include_str!("../data/catalog.csv")).unwrap();
         let pairs = cross_slot_pairs(&ingredients);
-        let slot: BTreeMap<_, _> = ingredients.iter().map(|i| (i.name.clone(), i.slot.clone())).collect();
+        let slot: BTreeMap<_, _> = ingredients
+            .iter()
+            .map(|i| (i.name.clone(), i.slot.clone()))
+            .collect();
         assert!(pairs.iter().all(|(a, b)| slot[a] != slot[b]));
         let n = ingredients.len();
         let same: usize = catalog::SLOTS
@@ -419,23 +532,60 @@ mod tests {
     }
 
     fn pair(a: &str, b: &str, score: f64) -> Pairing {
-        Pairing { a: a.into(), b: b.into(), score, label: String::new(), source: "test".into() }
+        Pairing {
+            a: a.into(),
+            b: b.into(),
+            score,
+            label: String::new(),
+            source: "test".into(),
+        }
     }
 
     #[test]
     fn strong_keeps_the_best_three_for_either_side_ties_by_name() {
-        let slots = [("p", "protein"), ("q", "protein"), ("r", "protein"), ("t", "protein"), ("a", "carb"), ("b", "carb"), ("c", "carb"), ("d", "carb"), ("e", "carb")];
-        let slot_of: BTreeMap<String, String> = slots.iter().map(|(n, s)| (n.to_string(), s.to_string())).collect();
+        let slots = [
+            ("p", "protein"),
+            ("q", "protein"),
+            ("r", "protein"),
+            ("t", "protein"),
+            ("a", "carb"),
+            ("b", "carb"),
+            ("c", "carb"),
+            ("d", "carb"),
+            ("e", "carb"),
+        ];
+        let slot_of: BTreeMap<String, String> = slots
+            .iter()
+            .map(|(n, s)| (n.to_string(), s.to_string()))
+            .collect();
         // p's best three carbs: a, c, then b over e by name (both 0.3).
         // d's best three proteins: r and t (0.3), q (0.2); p (0.1) is fourth.
         // e has only p, so p-e is e's best and stays although p ranks it fourth.
         let pairs = vec![
-            pair("p", "a", 0.5), pair("p", "b", 0.3), pair("p", "c", 0.4), pair("p", "d", 0.1), pair("p", "e", 0.3),
-            pair("q", "d", 0.2), pair("r", "d", 0.3), pair("t", "d", 0.3), pair("x", "a", 0.9),
+            pair("p", "a", 0.5),
+            pair("p", "b", 0.3),
+            pair("p", "c", 0.4),
+            pair("p", "d", 0.1),
+            pair("p", "e", 0.3),
+            pair("q", "d", 0.2),
+            pair("r", "d", 0.3),
+            pair("t", "d", 0.3),
+            pair("x", "a", 0.9),
         ];
         let kept = strong(&pairs, &slot_of);
         let kept: Vec<(&str, &str)> = kept.iter().map(|p| (p.a.as_str(), p.b.as_str())).collect();
-        assert_eq!(kept, [("p", "a"), ("p", "b"), ("p", "c"), ("p", "e"), ("q", "d"), ("r", "d"), ("t", "d")]);
+        assert_eq!(
+            kept,
+            [
+                ("p", "a"),
+                ("p", "b"),
+                ("p", "c"),
+                ("p", "e"),
+                ("q", "d"),
+                ("r", "d"),
+                ("t", "d")
+            ]
+        );
     }
 
     #[test]
@@ -447,8 +597,17 @@ mod tests {
         let report = load(&mut store, &saved).unwrap();
         let loaded = report["loaded"].as_u64().unwrap() as usize;
         assert_eq!(report["scored"], json!(saved.len()));
-        assert!(loaded < saved.len() / 2, "{loaded} of {} is not a cut", saved.len());
-        assert_eq!(store.scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null).unwrap(), json!(loaded));
+        assert!(
+            loaded < saved.len() / 2,
+            "{loaded} of {} is not a cut",
+            saved.len()
+        );
+        assert_eq!(
+            store
+                .scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null)
+                .unwrap(),
+            json!(loaded)
+        );
         // Every link is among the three best for one of its ends against the other's slot.
         let weak = store
             .scalar(
@@ -465,11 +624,22 @@ mod tests {
         // Loading again replaces the links instead of adding to them.
         let again = load(&mut store, &saved).unwrap();
         assert_eq!(again["loaded"], report["loaded"]);
-        assert_eq!(store.scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null).unwrap(), json!(loaded));
+        assert_eq!(
+            store
+                .scalar("MATCH ()-[p:PAIRS_WITH]->() RETURN count(p)", Json::Null)
+                .unwrap(),
+            json!(loaded)
+        );
         // Ingredients Epicure scored have links to every other slot.
-        let scored: BTreeSet<&str> = saved.iter().flat_map(|p| [p.a.as_str(), p.b.as_str()]).collect();
+        let scored: BTreeSet<&str> = saved
+            .iter()
+            .flat_map(|p| [p.a.as_str(), p.b.as_str()])
+            .collect();
         for row in report["without_links"].as_array().unwrap() {
-            assert!(!scored.contains(row["ingredient"].as_str().unwrap()), "{row}");
+            assert!(
+                !scored.contains(row["ingredient"].as_str().unwrap()),
+                "{row}"
+            );
         }
     }
 
@@ -477,18 +647,38 @@ mod tests {
     fn a_score_that_is_not_a_finite_similarity_is_refused() {
         let head = "a,b,score,label,source\nrice,salsa,0.2,high,epicure\n";
         for bad in ["NaN", "inf", "-inf", "1.5", "-2", "x"] {
-            let err = parse_csv(&format!("{head}rice,lettuce,{bad},high,epicure\n")).unwrap_err().to_string();
-            assert!(err.contains("line 3") && err.contains("score"), "{bad}: {err}");
+            let err = parse_csv(&format!("{head}rice,lettuce,{bad},high,epicure\n"))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("line 3") && err.contains("score"),
+                "{bad}: {err}"
+            );
         }
-        assert_eq!(parse_csv(&format!("{head}rice,lettuce,-0.03,low,epicure\n")).unwrap().len(), 2, "a small negative score is kept");
+        assert_eq!(
+            parse_csv(&format!("{head}rice,lettuce,-0.03,low,epicure\n"))
+                .unwrap()
+                .len(),
+            2,
+            "a small negative score is kept"
+        );
     }
 
     #[test]
     fn csv_round_trips_through_the_file() {
         let path = std::env::temp_dir().join(format!("pvsc-pairings-{}.csv", std::process::id()));
-        let rows = vec![Pairing { a: "a, b".into(), b: "c".into(), score: 0.5, label: "high".into(), source: "epicure".into() }];
+        let rows = vec![Pairing {
+            a: "a, b".into(),
+            b: "c".into(),
+            score: 0.5,
+            label: "high".into(),
+            source: "epicure".into(),
+        }];
         write_csv(&path, &rows).unwrap();
-        assert_eq!(parse_csv(&std::fs::read_to_string(&path).unwrap()).unwrap(), rows);
+        assert_eq!(
+            parse_csv(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+            rows
+        );
         std::fs::remove_file(path).unwrap();
     }
 }

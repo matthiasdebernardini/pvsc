@@ -15,7 +15,15 @@ pub fn kitchen_with(lots: &[(&str, &str)]) -> Store {
     let dishes = dishes::parse(include_str!("../data/dishes.csv")).unwrap();
     dishes::load(&mut store, &dishes).unwrap();
     for (ingredient, date) in lots {
-        kitchen::add(&mut store, NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
+        kitchen::add(
+            &mut store,
+            NewLot {
+                ingredient,
+                date: Some(date),
+                ..Default::default()
+            },
+        )
+        .unwrap();
     }
     store
 }

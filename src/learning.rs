@@ -27,13 +27,17 @@ pub const PRIOR_MEALS: f64 = 3.0;
 
 /// The ingredients a bound meal `m` used, a leftover crediting its sources.
 /// Binds `i`.
-pub const MEAL_INGREDIENTS: &str = "(m)-[:USED]->(:Lot)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient)";
+pub const MEAL_INGREDIENTS: &str =
+    "(m)-[:USED]->(:Lot)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(i:Ingredient)";
 
 /// How many unrated meals `likes` lists.
 const UNRATED_SHOWN: i64 = 5;
 
 fn ingredient(store: &mut Store, name: &str) -> Result<Json> {
-    let slot = store.scalar("MATCH (i:Ingredient {name: $name}) RETURN i.slot", json!({"name": name}))?;
+    let slot = store.scalar(
+        "MATCH (i:Ingredient {name: $name}) RETURN i.slot",
+        json!({"name": name}),
+    )?;
     if slot.is_null() {
         return Err(Error::not_found("ingredient", name));
     }
@@ -44,9 +48,15 @@ fn ingredient(store: &mut Store, name: &str) -> Result<Json> {
 /// replaces the old one.
 pub fn rate(store: &mut Store, meal: &str, score: i64) -> Result<Row> {
     if !(1..=5).contains(&score) {
-        return Err(Error::invalid(format!("rating {score} is outside 1 to 5"), "Rate the meal from 1 (never again) to 5 (loved it)."));
+        return Err(Error::invalid(
+            format!("rating {score} is outside 1 to 5"),
+            "Rate the meal from 1 (never again) to 5 (loved it).",
+        ));
     }
-    let status = store.scalar("MATCH (m:Meal {id: $id}) RETURN m.status", json!({"id": meal}))?;
+    let status = store.scalar(
+        "MATCH (m:Meal {id: $id}) RETURN m.status",
+        json!({"id": meal}),
+    )?;
     match status.as_str() {
         None => return Err(Error::not_found("eaten", meal)),
         Some("eaten" | "out") => {}
@@ -72,7 +82,9 @@ pub fn rate(store: &mut Store, meal: &str, score: i64) -> Result<Row> {
         ),
         json!({"person": PERSON, "id": meal, "score": score}),
     )?;
-    rows.into_iter().next().ok_or_else(|| Error::not_found("eaten", meal))
+    rows.into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("eaten", meal))
 }
 
 /// Mark an ingredient disliked.
@@ -105,7 +117,10 @@ fn mark_disliked(store: &mut Store, name: &str, undo: bool) -> Result<Row> {
 /// `until` date is the last day it is skipped. A new call replaces the date.
 pub fn bored(store: &mut Store, name: &str, today: &str, days: i64) -> Result<Row> {
     if !(1..=365).contains(&days) {
-        return Err(Error::invalid(format!("{days} days is outside 1 to 365"), "Pass --days from 1 to 365, like --days=14."));
+        return Err(Error::invalid(
+            format!("{days} days is outside 1 to 365"),
+            "Pass --days from 1 to 365, like --days=14.",
+        ));
     }
     let slot = ingredient(store, name)?;
     let until = store.scalar(
@@ -137,8 +152,14 @@ fn liking(store: &mut Store) -> Result<(i64, f64, Vec<Row>)> {
         "OPTIONAL MATCH (:Person {name: $person})-[r:RATED]->(:Meal) RETURN count(r) AS meals, avg(r.score) AS mean",
         json!({"person": PERSON}),
     )?;
-    let rated = summary.first().and_then(|r| r["meals"].as_i64()).unwrap_or(0);
-    let mean = summary.first().and_then(|r| r["mean"].as_f64()).unwrap_or(0.0);
+    let rated = summary
+        .first()
+        .and_then(|r| r["meals"].as_i64())
+        .unwrap_or(0);
+    let mean = summary
+        .first()
+        .and_then(|r| r["mean"].as_f64())
+        .unwrap_or(0.0);
     if rated == 0 {
         return Ok((0, 0.0, Vec::new()));
     }
@@ -162,7 +183,12 @@ pub fn lifts(store: &mut Store) -> Result<BTreeMap<String, f64>> {
     let (_, _, items) = liking(store)?;
     Ok(items
         .iter()
-        .filter_map(|r| Some((r["ingredient"].as_str()?.to_string(), r["lift"].as_f64().unwrap_or(0.0))))
+        .filter_map(|r| {
+            Some((
+                r["ingredient"].as_str()?.to_string(),
+                r["lift"].as_f64().unwrap_or(0.0),
+            ))
+        })
         .collect())
 }
 
@@ -212,7 +238,12 @@ mod tests {
     }
 
     fn item<'a>(likes: &'a Json, name: &str) -> &'a Json {
-        likes["items"].as_array().unwrap().iter().find(|i| i["ingredient"] == name).unwrap_or(&Json::Null)
+        likes["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["ingredient"] == name)
+            .unwrap_or(&Json::Null)
     }
 
     #[test]
@@ -224,7 +255,15 @@ mod tests {
             ("rice", "2026-12-01"),           // lot-4
         ]);
         // meal-1: chicken and two lots of rice (rice counts once); meal-2: eggs.
-        ate(&mut store, &ids(&["lot-1", "lot-2", "lot-4"]), TODAY, None, None, None).unwrap();
+        ate(
+            &mut store,
+            &ids(&["lot-1", "lot-2", "lot-4"]),
+            TODAY,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         ate(&mut store, &ids(&["lot-3"]), TODAY, None, None, None).unwrap();
         rate(&mut store, "meal-1", 5).unwrap();
         rate(&mut store, "meal-2", 1).unwrap();
@@ -237,7 +276,10 @@ mod tests {
         assert_eq!(rice["liking"], json!(3.5));
         assert_eq!(rice["lift"], json!(0.5));
         assert_eq!(item(&learned, "eggs")["lift"], json!(-0.5));
-        assert_eq!(learned["items"][0]["ingredient"], "chicken thighs", "ties by meals, then name");
+        assert_eq!(
+            learned["items"][0]["ingredient"], "chicken thighs",
+            "ties by meals, then name"
+        );
         assert_eq!(lifts(&mut store).unwrap()["eggs"], -0.5);
         // A new rating replaces the old one.
         rate(&mut store, "meal-2", 3).unwrap();
@@ -250,10 +292,35 @@ mod tests {
     #[test]
     fn a_leftover_credits_what_it_was_made_from() {
         let mut store = kitchen_with(&[("ground beef", "2026-12-05"), ("rice", "2026-12-01")]);
-        let chili = Leftover { name: "beef and rice", servings: 1.0, ..Default::default() };
-        ate(&mut store, &ids(&["lot-1", "lot-2"]), TODAY, None, None, Some(&chili)).unwrap();
-        let leftover = store.scalar("MATCH (:Meal {id: 'meal-1'})-[:LEFT]->(l:Lot) RETURN l.id", Json::Null).unwrap();
-        let next = ate(&mut store, &[leftover.as_str().unwrap().to_string()], "2026-12-07", None, None, None).unwrap();
+        let chili = Leftover {
+            name: "beef and rice",
+            servings: 1.0,
+            ..Default::default()
+        };
+        ate(
+            &mut store,
+            &ids(&["lot-1", "lot-2"]),
+            TODAY,
+            None,
+            None,
+            Some(&chili),
+        )
+        .unwrap();
+        let leftover = store
+            .scalar(
+                "MATCH (:Meal {id: 'meal-1'})-[:LEFT]->(l:Lot) RETURN l.id",
+                Json::Null,
+            )
+            .unwrap();
+        let next = ate(
+            &mut store,
+            &[leftover.as_str().unwrap().to_string()],
+            "2026-12-07",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         let rated = rate(&mut store, next["meal"].as_str().unwrap(), 5).unwrap();
         assert_eq!(rated["ingredients"], json!(["ground beef", "rice"]));
         let learned = likes(&mut store, TODAY).unwrap();
@@ -269,25 +336,56 @@ mod tests {
         let err = rate(&mut store, planned["meal"].as_str().unwrap(), 4).unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         assert!(err.fix().contains("pvsc ate --meal="), "{}", err.fix());
-        assert_eq!(rate(&mut store, "meal-99", 4).unwrap_err().code(), "EATEN_NOT_FOUND");
+        assert_eq!(
+            rate(&mut store, "meal-99", 4).unwrap_err().code(),
+            "EATEN_NOT_FOUND"
+        );
         let out = meals::ate_out(&mut store, TODAY, None, 12.0).unwrap();
-        assert_eq!(rate(&mut store, out["meal"].as_str().unwrap(), 6).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            rate(&mut store, out["meal"].as_str().unwrap(), 6)
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
         let rated = rate(&mut store, out["meal"].as_str().unwrap(), 4).unwrap();
-        assert_eq!(rated["ingredients"], json!([]), "a meal out credits no ingredient");
+        assert_eq!(
+            rated["ingredients"],
+            json!([]),
+            "a meal out credits no ingredient"
+        );
     }
 
     #[test]
     fn dislike_and_bored_mark_ingredients() {
         let mut store = kitchen_with(&[]);
-        assert_eq!(dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!(["cucumbers"]));
-        assert_eq!(dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!(["cucumbers"]), "once");
-        assert_eq!(undo_dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!([]));
-        assert_eq!(dislike(&mut store, "lasagne").unwrap_err().code(), "INGREDIENT_NOT_FOUND");
+        assert_eq!(
+            dislike(&mut store, "cucumbers").unwrap()["dislikes"],
+            json!(["cucumbers"])
+        );
+        assert_eq!(
+            dislike(&mut store, "cucumbers").unwrap()["dislikes"],
+            json!(["cucumbers"]),
+            "once"
+        );
+        assert_eq!(
+            undo_dislike(&mut store, "cucumbers").unwrap()["dislikes"],
+            json!([])
+        );
+        assert_eq!(
+            dislike(&mut store, "lasagne").unwrap_err().code(),
+            "INGREDIENT_NOT_FOUND"
+        );
         let skipped = bored(&mut store, "rice", TODAY, 7).unwrap();
         assert_eq!(skipped["until"], "2026-12-12", "seven days, today included");
-        assert_eq!(likes(&mut store, "2026-12-12").unwrap()["bored"][0]["ingredient"], "rice");
+        assert_eq!(
+            likes(&mut store, "2026-12-12").unwrap()["bored"][0]["ingredient"],
+            "rice"
+        );
         assert_eq!(likes(&mut store, "2026-12-13").unwrap()["bored"], json!([]));
-        assert_eq!(bored(&mut store, "rice", TODAY, 0).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            bored(&mut store, "rice", TODAY, 0).unwrap_err().code(),
+            "INVALID_INPUT"
+        );
         let (profile, saved) = crate::profile::get(&mut store).unwrap();
         assert!(!saved, "a Person made by a dislike has no answers yet");
         assert_eq!(profile, crate::profile::Profile::default());

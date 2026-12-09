@@ -30,14 +30,20 @@ impl Error {
     // keeps each one free of `.into()` (the guide's call-site ergonomics exception).
     // ast-grep-ignore: impl-into-param
     pub fn invalid(message: impl Into<String>, fix: impl Into<String>) -> Self {
-        Error::Invalid { message: message.into(), fix: fix.into() }
+        Error::Invalid {
+            message: message.into(),
+            fix: fix.into(),
+        }
     }
 
     /// A `kind` of thing (an ingredient, a lot, a meal) named `name` is not in the graph.
     // Same call-site ergonomics as `invalid`: callers pass `&str` and `String` names.
     // ast-grep-ignore: impl-into-param
     pub fn not_found(kind: &'static str, name: impl Into<String>) -> Self {
-        Error::NotFound { kind, name: name.into() }
+        Error::NotFound {
+            kind,
+            name: name.into(),
+        }
     }
 
     /// The machine-readable code for this error.
@@ -80,7 +86,10 @@ impl Error {
 
     /// Whether the same call may succeed later.
     pub fn retryable(&self) -> bool {
-        matches!(self, Error::Relate(relate::Error::Locked(_)) | Error::Http(_))
+        matches!(
+            self,
+            Error::Relate(relate::Error::Locked(_)) | Error::Http(_)
+        )
     }
 }
 

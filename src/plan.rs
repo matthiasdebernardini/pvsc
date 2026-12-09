@@ -24,9 +24,18 @@ use crate::store::{Row, Store};
 
 /// Week modes, each with what it means for the plan.
 pub const WEEK_MODES: &[(&str, &str)] = &[
-    ("home", "the video's split: one meal out, about 80% of home meals low effort, the rest high effort"),
-    ("economical", "no meals out; about 80% of home meals low effort, the rest high effort"),
-    ("premium", "the video's split, shopping at the premium store"),
+    (
+        "home",
+        "the video's split: one meal out, about 80% of home meals low effort, the rest high effort",
+    ),
+    (
+        "economical",
+        "no meals out; about 80% of home meals low effort, the rest high effort",
+    ),
+    (
+        "premium",
+        "the video's split, shopping at the premium store",
+    ),
     ("out", "every meal eaten out"),
 ];
 
@@ -46,16 +55,31 @@ pub fn times(meals_per_day: i64) -> &'static [&'static str] {
 }
 
 fn check_mode(mode: &str) -> Result<&'static str> {
-    WEEK_MODES.iter().map(|(m, _)| *m).find(|m| *m == mode).ok_or_else(|| {
-        Error::invalid(
-            format!("unknown week mode {mode:?}"),
-            format!("Use one of {}.", WEEK_MODES.iter().map(|(m, _)| *m).collect::<Vec<_>>().join(", ")),
-        )
-    })
+    WEEK_MODES
+        .iter()
+        .map(|(m, _)| *m)
+        .find(|m| *m == mode)
+        .ok_or_else(|| {
+            Error::invalid(
+                format!("unknown week mode {mode:?}"),
+                format!(
+                    "Use one of {}.",
+                    WEEK_MODES
+                        .iter()
+                        .map(|(m, _)| *m)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            )
+        })
 }
 
 fn mode_means(mode: &str) -> &'static str {
-    WEEK_MODES.iter().find(|(m, _)| *m == mode).map(|(_, why)| *why).unwrap_or_default()
+    WEEK_MODES
+        .iter()
+        .find(|(m, _)| *m == mode)
+        .map(|(_, why)| *why)
+        .unwrap_or_default()
 }
 
 /// Put a meal in the week of its date (made, in the default mode, if
@@ -82,16 +106,25 @@ const MEAL_VIEW: &str = "
            toString(w.start) AS week";
 
 /// Meal times in day order, for `ORDER BY` over a `time` column.
-pub const TIME_ORDER: &str ="CASE time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 ELSE 2 END";
+pub const TIME_ORDER: &str = "CASE time WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 ELSE 2 END";
 
 fn meal_by_id(store: &mut Store, id: &str) -> Result<Row> {
-    let rows = store.rows(&format!("MATCH (m:Meal {{id: $id}}) {MEAL_VIEW}"), json!({"id": id}))?;
-    rows.into_iter().next().ok_or_else(|| Error::not_found("plan", id))
+    let rows = store.rows(
+        &format!("MATCH (m:Meal {{id: $id}}) {MEAL_VIEW}"),
+        json!({"id": id}),
+    )?;
+    rows.into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("plan", id))
 }
 
 /// The id and sequence number for the next meal.
 pub fn next_meal(store: &mut Store) -> Result<(String, i64)> {
-    let seq = store.scalar("MATCH (m:Meal) RETURN coalesce(max(m.seq), 0)", Json::Null)?.as_i64().unwrap_or(0) + 1;
+    let seq = store
+        .scalar("MATCH (m:Meal) RETURN coalesce(max(m.seq), 0)", Json::Null)?
+        .as_i64()
+        .unwrap_or(0)
+        + 1;
     Ok((format!("meal-{seq}"), seq))
 }
 
@@ -112,7 +145,9 @@ pub fn add(store: &mut Store, dish: &str, date: &str, time: Option<&str>) -> Res
     if let Some(other) = taken(store, date, time)? {
         return Err(Error::invalid(
             format!("{time} on {date} already has {other}"),
-            format!("Pick another --date or --time, or cancel it first with `pvsc plan cancel {other}`."),
+            format!(
+                "Pick another --date or --time, or cancel it first with `pvsc plan cancel {other}`."
+            ),
         ));
     }
     let (id, seq) = next_meal(store)?;
@@ -134,7 +169,12 @@ pub fn add(store: &mut Store, dish: &str, date: &str, time: Option<&str>) -> Res
     let diet = profile::get(store)?.0.diet;
     let warnings: Vec<String> = off
         .iter()
-        .map(|r| format!("{dish} needs {}, which a {diet} diet leaves out: the lists will not buy it", r["name"].as_str().unwrap_or_default()))
+        .map(|r| {
+            format!(
+                "{dish} needs {}, which a {diet} diet leaves out: the lists will not buy it",
+                r["name"].as_str().unwrap_or_default()
+            )
+        })
         .collect();
     meal.insert("warnings".into(), json!(warnings));
     Ok(meal)
@@ -145,7 +185,10 @@ pub fn planned(store: &mut Store, id: &str) -> Result<Row> {
     let meal = meal_by_id(store, id)?;
     if meal["status"] != "planned" {
         return Err(Error::invalid(
-            format!("{id} is {}, not planned", meal["status"].as_str().unwrap_or("unknown")),
+            format!(
+                "{id} is {}, not planned",
+                meal["status"].as_str().unwrap_or("unknown")
+            ),
             "Pick a planned meal from `pvsc plan`.",
         ));
     }
@@ -155,7 +198,10 @@ pub fn planned(store: &mut Store, id: &str) -> Result<Row> {
 /// Cancel a planned meal: it stays in the graph as `cancelled`.
 pub fn cancel(store: &mut Store, id: &str) -> Result<Row> {
     planned(store, id)?;
-    store.run("MATCH (m:Meal {id: $id}) SET m.status = 'cancelled'", json!({"id": id}))?;
+    store.run(
+        "MATCH (m:Meal {id: $id}) SET m.status = 'cancelled'",
+        json!({"id": id}),
+    )?;
     meal_by_id(store, id)
 }
 
@@ -166,24 +212,35 @@ pub fn cancel(store: &mut Store, id: &str) -> Result<Row> {
 /// needs, and where it was (`moved_from`).
 pub fn move_meal(store: &mut Store, id: &str, date: &str, time: Option<&str>) -> Result<Row> {
     let meal = planned(store, id)?;
-    let time = time.or(meal["time"].as_str()).unwrap_or("dinner").to_string();
+    let time = time
+        .or(meal["time"].as_str())
+        .unwrap_or("dinner")
+        .to_string();
     crate::meals::check_time(&time)?;
     if let Some(other) = taken(store, date, &time)?
         && other != id
     {
         return Err(Error::invalid(
             format!("{time} on {date} already has {other}"),
-            format!("Pick another --date or --time, or cancel {other} first with `pvsc plan cancel {other}`."),
+            format!(
+                "Pick another --date or --time, or cancel {other} first with `pvsc plan cancel {other}`."
+            ),
         ));
     }
-    store.run("MATCH (m:Meal {id: $id}) SET m.date = date($date), m.time = $time", json!({"id": id, "date": date, "time": time}))?;
+    store.run(
+        "MATCH (m:Meal {id: $id}) SET m.date = date($date), m.time = $time",
+        json!({"id": id, "date": date, "time": time}),
+    )?;
     link_week(store, id)?;
     crate::shop::reserve(store, date)?;
     let mut moved = list(store, Some(date), Some(date))?
         .into_iter()
         .find(|m| m["meal"] == id)
         .ok_or_else(|| Error::not_found("plan", id))?;
-    moved.insert("moved_from".into(), json!({"date": meal["date"], "time": meal["time"]}));
+    moved.insert(
+        "moved_from".into(),
+        json!({"date": meal["date"], "time": meal["time"]}),
+    );
     Ok(moved)
 }
 
@@ -204,7 +261,10 @@ pub fn list(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<V
     let held = crate::shop::held(store, from, to)?;
     for row in &mut rows {
         if row["dish"].is_string() {
-            let (reserved, uncovered) = held.get(row["meal"].as_str().unwrap_or_default()).cloned().unwrap_or_default();
+            let (reserved, uncovered) = held
+                .get(row["meal"].as_str().unwrap_or_default())
+                .cloned()
+                .unwrap_or_default();
             row.insert("reserved".into(), json!(reserved));
             row.insert("uncovered".into(), json!(uncovered));
         }
@@ -235,7 +295,11 @@ const EPS: f64 = 1e-9;
 /// Days since 0000-03-01 of a `YYYY-MM-DD` date, so two dates subtract.
 pub(crate) fn day_number(date: &str) -> i64 {
     let mut parts = date.splitn(3, '-').map(|x| x.parse::<i64>().unwrap_or(1));
-    let (y, m, d) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1), parts.next().unwrap_or(1));
+    let (y, m, d) = (
+        parts.next().unwrap_or(1),
+        parts.next().unwrap_or(1),
+        parts.next().unwrap_or(1),
+    );
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -359,14 +423,26 @@ impl Ranker {
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|n| (text(&n["slot"]), n["ingredient"].as_str().map(str::to_string), n["servings"].as_f64().unwrap_or(0.0)))
+                    .map(|n| {
+                        (
+                            text(&n["slot"]),
+                            n["ingredient"].as_str().map(str::to_string),
+                            n["servings"].as_f64().unwrap_or(0.0),
+                        )
+                    })
                     .collect();
                 needs.sort_by(|a, b| (a.1.is_none(), &a.0, &a.1).cmp(&(b.1.is_none(), &b.0, &b.1)));
                 let links = r["links"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|l| (text(&l["from"]), text(&l["other"]), l["score"].as_f64().unwrap_or(0.0)))
+                    .map(|l| {
+                        (
+                            text(&l["from"]),
+                            text(&l["other"]),
+                            l["score"].as_f64().unwrap_or(0.0),
+                        )
+                    })
                     .collect();
                 Candidate {
                     dish: text(&r["dish"]),
@@ -391,7 +467,12 @@ impl Ranker {
                 *f -= h["held"].as_f64().unwrap_or(0.0);
             }
         }
-        Ok(Ranker { dishes, lots, free, people: w.servings })
+        Ok(Ranker {
+            dishes,
+            lots,
+            free,
+            people: w.servings,
+        })
     }
 
     /// Whether any dish of this effort is allowed.
@@ -402,7 +483,10 @@ impl Ranker {
     fn score(&self, c: &Candidate, date: &str, week: &[String]) -> Pick {
         let today = day_number(date);
         let urgency = |l: &Lot| 1.0 / (1.0 + (day_number(&l.use_by) - today).max(0) as f64);
-        let mut pick = Pick { dish: c.dish.clone(), ..Default::default() };
+        let mut pick = Pick {
+            dish: c.dish.clone(),
+            ..Default::default()
+        };
         let mut used: BTreeMap<&str, f64> = BTreeMap::new();
         for (slot, ingredient, per) in &c.needs {
             let need = Need {
@@ -421,7 +505,8 @@ impl Ranker {
                 if want <= EPS {
                     break;
                 }
-                let avail = self.free.get(&lot.id).copied().unwrap_or(0.0) - used.get(lot.id.as_str()).copied().unwrap_or(0.0);
+                let avail = self.free.get(&lot.id).copied().unwrap_or(0.0)
+                    - used.get(lot.id.as_str()).copied().unwrap_or(0.0);
                 if avail <= EPS || !crate::shop::fits(&need, date, lot) {
                     continue;
                 }
@@ -429,7 +514,11 @@ impl Ranker {
                 want -= take;
                 *used.entry(&lot.id).or_default() += take;
                 pick.stock += take / need.servings * urgency(lot);
-                pick.uses.push(LotUse { lot: lot.id.clone(), servings: take, urgency: urgency(lot) });
+                pick.uses.push(LotUse {
+                    lot: lot.id.clone(),
+                    servings: take,
+                    urgency: urgency(lot),
+                });
             }
         }
         // Shared: a named ingredient another dish of the week names, and an
@@ -439,13 +528,20 @@ impl Ranker {
             .dishes
             .iter()
             .filter(|d| week.contains(&d.dish))
-            .flat_map(|d| d.needs.iter().filter_map(|(slot, name, _)| name.as_ref().map(|n| (slot, n))))
+            .flat_map(|d| {
+                d.needs
+                    .iter()
+                    .filter_map(|(slot, name, _)| name.as_ref().map(|n| (slot, n)))
+            })
             .collect();
         week_named.sort();
         for (slot, name, _) in &c.needs {
             let shared = match name {
                 Some(n) => week_named.iter().any(|(_, w)| *w == n).then(|| n.clone()),
-                None => week_named.iter().find(|(s, _)| *s == slot).map(|(_, w)| format!("any {slot}: {w}")),
+                None => week_named
+                    .iter()
+                    .find(|(s, _)| *s == slot)
+                    .map(|(_, w)| format!("any {slot}: {w}")),
             };
             if let Some(s) = shared
                 && !pick.shares.contains(&s)
@@ -462,10 +558,19 @@ impl Ranker {
                 continue;
             }
             // The strongest link from any of the dish's named ingredients.
-            let best = c.links.iter().filter(|(_, o, _)| *o == lot.ingredient).max_by(|a, b| a.2.total_cmp(&b.2).then(b.0.cmp(&a.0)));
+            let best = c
+                .links
+                .iter()
+                .filter(|(_, o, _)| *o == lot.ingredient)
+                .max_by(|a, b| a.2.total_cmp(&b.2).then(b.0.cmp(&a.0)));
             if let Some((with, _, score)) = best {
                 pick.pairing += score;
-                pick.pairs.push(LotPairing { lot: lot.id.clone(), ingredient: lot.ingredient.clone(), with: with.clone(), score: *score });
+                pick.pairs.push(LotPairing {
+                    lot: lot.id.clone(),
+                    ingredient: lot.ingredient.clone(),
+                    with: with.clone(),
+                    score: *score,
+                });
             }
         }
         pick.score = pick.stock + SHARE_WEIGHT * pick.shares.len() as f64 + pick.pairing;
@@ -476,8 +581,16 @@ impl Ranker {
     /// `week` the dishes already planned that week: none of them again
     /// while another dish fits. `None` when no dish of the effort is allowed.
     pub fn best(&self, effort: &str, date: &str, week: &[String]) -> Option<Pick> {
-        let allowed: Vec<&Candidate> = self.dishes.iter().filter(|c| c.allowed && c.effort == effort).collect();
-        let fresh: Vec<&Candidate> = allowed.iter().copied().filter(|c| !week.contains(&c.dish)).collect();
+        let allowed: Vec<&Candidate> = self
+            .dishes
+            .iter()
+            .filter(|c| c.allowed && c.effort == effort)
+            .collect();
+        let fresh: Vec<&Candidate> = allowed
+            .iter()
+            .copied()
+            .filter(|c| !week.contains(&c.dish))
+            .collect();
         let pool = if fresh.is_empty() { allowed } else { fresh };
         pool.into_iter()
             .map(|c| (self.score(c, date, week), c))
@@ -517,7 +630,10 @@ pub fn week_dishes(store: &mut Store, date: &str) -> Result<Vec<String>> {
          WHERE m.status <> 'cancelled' RETURN DISTINCT d.name AS dish ORDER BY dish",
         json!({"date": date}),
     )?;
-    Ok(rows.into_iter().filter_map(|r| r["dish"].as_str().map(str::to_string)).collect())
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r["dish"].as_str().map(str::to_string))
+        .collect())
 }
 
 /// An empty meal time of the week.
@@ -548,12 +664,18 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
         .unwrap_or_default()
         .to_string();
     let mode = store
-        .scalar("MATCH (w:Week {start: date($start)}) RETURN w.mode", json!({"start": start}))?
+        .scalar(
+            "MATCH (w:Week {start: date($start)}) RETURN w.mode",
+            json!({"start": start}),
+        )?
         .as_str()
         .unwrap_or(DEFAULT_MODE)
         .to_string();
     let dates: Vec<String> = store
-        .rows("UNWIND range(0, 6) AS n RETURN toString(date($start) + duration({days: n})) AS d", json!({"start": start}))?
+        .rows(
+            "UNWIND range(0, 6) AS n RETURN toString(date($start) + duration({days: n})) AS d",
+            json!({"start": start}),
+        )?
         .into_iter()
         .filter_map(|r| r["d"].as_str().map(str::to_string))
         .collect();
@@ -563,8 +685,16 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
     let mut free = Vec::new();
     for (day, d) in dates.iter().enumerate() {
         for time in times {
-            if !existing.iter().any(|m| m["date"] == json!(d) && m["time"] == *time) {
-                free.push(Free { day, date: d.clone(), time, busy: profile.busy_days.iter().any(|b| b == DAYS[day]) });
+            if !existing
+                .iter()
+                .any(|m| m["date"] == json!(d) && m["time"] == *time)
+            {
+                free.push(Free {
+                    day,
+                    date: d.clone(),
+                    time,
+                    busy: profile.busy_days.iter().any(|b| b == DAYS[day]),
+                });
             }
         }
     }
@@ -581,23 +711,48 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
     let high_target = home - low_target;
     let is_out = |m: &Row| m["out"] == true || m["status"] == "out";
     let have_out = existing.iter().filter(|m| is_out(m)).count();
-    let have_high = existing.iter().filter(|m| !is_out(m) && m["effort"] == "high").count();
+    let have_high = existing
+        .iter()
+        .filter(|m| !is_out(m) && m["effort"] == "high")
+        .count();
     let rank = |t: &str| MEAL_TIMES.iter().position(|x| *x == t).unwrap_or(0);
 
     // Meals out: busy days first, then Friday, dinner before lunch.
     let mut order = free.clone();
     order.sort_by_key(|f| (!f.busy, DAYS[f.day] != "fri", Reverse(rank(f.time)), f.day));
-    let outs: Vec<Free> = order.into_iter().take(out_target.saturating_sub(have_out)).collect();
-    let taken_by = |list: &[Free], f: &Free| list.iter().any(|o| o.date == f.date && o.time == f.time);
+    let outs: Vec<Free> = order
+        .into_iter()
+        .take(out_target.saturating_sub(have_out))
+        .collect();
+    let taken_by =
+        |list: &[Free], f: &Free| list.iter().any(|o| o.date == f.date && o.time == f.time);
 
     // High effort: days with time to cook, the weekend first, dinner before lunch.
     let mut ranker = Ranker::load(store, &w)?;
-    let mut order: Vec<Free> = free.iter().filter(|f| !f.busy && !taken_by(&outs, f)).cloned().collect();
-    order.sort_by_key(|f| (!matches!(DAYS[f.day], "sat" | "sun"), Reverse(rank(f.time)), f.day));
-    let want_high = if ranker.has("high") { high_target.saturating_sub(have_high) } else { 0 };
+    let mut order: Vec<Free> = free
+        .iter()
+        .filter(|f| !f.busy && !taken_by(&outs, f))
+        .cloned()
+        .collect();
+    order.sort_by_key(|f| {
+        (
+            !matches!(DAYS[f.day], "sat" | "sun"),
+            Reverse(rank(f.time)),
+            f.day,
+        )
+    });
+    let want_high = if ranker.has("high") {
+        high_target.saturating_sub(have_high)
+    } else {
+        0
+    };
     let highs: Vec<Free> = order.into_iter().take(want_high).collect();
 
-    let lows: Vec<Free> = free.iter().filter(|f| !taken_by(&outs, f) && !taken_by(&highs, f)).cloned().collect();
+    let lows: Vec<Free> = free
+        .iter()
+        .filter(|f| !taken_by(&outs, f) && !taken_by(&highs, f))
+        .cloned()
+        .collect();
     if !lows.is_empty() && !ranker.has("low") {
         return Err(Error::invalid(
             "no everyday dish fits the profile's diet, dislikes and minutes",
@@ -611,7 +766,10 @@ pub fn week(store: &mut Store, date: &str, mode: Option<&str>) -> Result<Json> {
     new.extend(highs.into_iter().map(|f| (f, Some("high"))));
     new.extend(lows.into_iter().map(|f| (f, Some("low"))));
     new.sort_by_key(|(f, _)| (f.day, rank(f.time)));
-    let mut in_week: Vec<String> = existing.iter().filter_map(|m| m["dish"].as_str().map(str::to_string)).collect();
+    let mut in_week: Vec<String> = existing
+        .iter()
+        .filter_map(|m| m["dish"].as_str().map(str::to_string))
+        .collect();
 
     let (_, mut seq) = next_meal(store)?;
     let mut rows = Vec::new();
@@ -681,7 +839,12 @@ mod tests {
     const MONDAY: &str = "2026-12-07";
 
     fn of(week: &Json, f: impl Fn(&Json) -> bool) -> Vec<&Json> {
-        week["meals"].as_array().unwrap().iter().filter(|m| f(m)).collect()
+        week["meals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| f(m))
+            .collect()
     }
 
     #[test]
@@ -693,22 +856,54 @@ mod tests {
         assert_eq!(meal["time"], "dinner");
         assert_eq!(meal["effort"], "low");
         assert_eq!(meal["week"], MONDAY, "weeks start on Monday");
-        let ramen = add(&mut store, "ramen from scratch", "2026-12-12", Some("lunch")).unwrap();
+        let ramen = add(
+            &mut store,
+            "ramen from scratch",
+            "2026-12-12",
+            Some("lunch"),
+        )
+        .unwrap();
         assert_eq!(ramen["effort"], "high");
-        assert_eq!(add(&mut store, "tacos", "2026-12-08", Some("dinner")).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(add(&mut store, "lasagne", "2026-12-09", None).unwrap_err().code(), "DISH_NOT_FOUND");
-        assert_eq!(add(&mut store, "tacos", "2026-12-09", Some("supper")).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            add(&mut store, "tacos", "2026-12-08", Some("dinner"))
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            add(&mut store, "lasagne", "2026-12-09", None)
+                .unwrap_err()
+                .code(),
+            "DISH_NOT_FOUND"
+        );
+        assert_eq!(
+            add(&mut store, "tacos", "2026-12-09", Some("supper"))
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
 
         let all = list(&mut store, None, None).unwrap();
-        assert_eq!(all.iter().map(|m| m["dish"].clone()).collect::<Vec<_>>(), [json!("tacos"), json!("ramen from scratch")]);
+        assert_eq!(
+            all.iter().map(|m| m["dish"].clone()).collect::<Vec<_>>(),
+            [json!("tacos"), json!("ramen from scratch")]
+        );
         assert_eq!(list(&mut store, Some("2026-12-10"), None).unwrap().len(), 1);
         assert_eq!(list(&mut store, None, Some("2026-12-07")).unwrap().len(), 0);
 
         let cancelled = cancel(&mut store, meal["meal"].as_str().unwrap()).unwrap();
         assert_eq!(cancelled["status"], "cancelled");
         assert_eq!(list(&mut store, None, None).unwrap().len(), 1);
-        assert_eq!(cancel(&mut store, meal["meal"].as_str().unwrap()).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(cancel(&mut store, "meal-99").unwrap_err().code(), "PLAN_NOT_FOUND");
+        assert_eq!(
+            cancel(&mut store, meal["meal"].as_str().unwrap())
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            cancel(&mut store, "meal-99").unwrap_err().code(),
+            "PLAN_NOT_FOUND"
+        );
         // The time is free again, and the new meal gets a new id.
         let again = add(&mut store, "rice bowl", "2026-12-08", None).unwrap();
         assert_eq!(again["meal"], "meal-3");
@@ -717,42 +912,110 @@ mod tests {
     #[test]
     fn moving_a_meal_keeps_its_dish_and_rewrites_its_holds() {
         // Chicken bought Monday keeps 2 days: it serves Tuesday, not next week.
-        let mut store = kitchen_with(&[("chicken thighs", MONDAY), ("rice", MONDAY), ("salsa", MONDAY), ("lettuce", MONDAY)]);
-        let id = add(&mut store, "rice bowl", "2026-12-08", None).unwrap()["meal"].as_str().unwrap().to_string();
+        let mut store = kitchen_with(&[
+            ("chicken thighs", MONDAY),
+            ("rice", MONDAY),
+            ("salsa", MONDAY),
+            ("lettuce", MONDAY),
+        ]);
+        let id = add(&mut store, "rice bowl", "2026-12-08", None).unwrap()["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
         crate::shop::reserve(&mut store, MONDAY).unwrap();
         let before = list(&mut store, None, None).unwrap()[0].clone();
-        assert!(before["reserved"].to_string().contains("\"lot-1\""), "{before:?}");
+        assert!(
+            before["reserved"].to_string().contains("\"lot-1\""),
+            "{before:?}"
+        );
         assert_eq!(before["uncovered"], json!([]));
 
         let moved = move_meal(&mut store, &id, "2026-12-15", Some("lunch")).unwrap();
-        assert_eq!((moved["meal"].as_str(), moved["dish"].as_str()), (Some(id.as_str()), Some("rice bowl")));
-        assert_eq!((moved["date"].as_str(), moved["time"].as_str()), (Some("2026-12-15"), Some("lunch")));
+        assert_eq!(
+            (moved["meal"].as_str(), moved["dish"].as_str()),
+            (Some(id.as_str()), Some("rice bowl"))
+        );
+        assert_eq!(
+            (moved["date"].as_str(), moved["time"].as_str()),
+            (Some("2026-12-15"), Some("lunch"))
+        );
         assert_eq!(moved["week"], "2026-12-14", "it joins its new week");
-        assert_eq!(moved["moved_from"], json!({"date": "2026-12-08", "time": "dinner"}));
-        assert!(!moved["reserved"].to_string().contains("\"lot-1\""), "the chicken is past its use-by then: {moved:?}");
-        assert!(moved["uncovered"].to_string().contains("any protein"), "{moved:?}");
-        let weeks = store.scalar("MATCH (w:Week)-[:HAS]->(:Meal {id: $id}) RETURN collect(toString(w.start))", json!({"id": id})).unwrap();
+        assert_eq!(
+            moved["moved_from"],
+            json!({"date": "2026-12-08", "time": "dinner"})
+        );
+        assert!(
+            !moved["reserved"].to_string().contains("\"lot-1\""),
+            "the chicken is past its use-by then: {moved:?}"
+        );
+        assert!(
+            moved["uncovered"].to_string().contains("any protein"),
+            "{moved:?}"
+        );
+        let weeks = store
+            .scalar(
+                "MATCH (w:Week)-[:HAS]->(:Meal {id: $id}) RETURN collect(toString(w.start))",
+                json!({"id": id}),
+            )
+            .unwrap();
         assert_eq!(weeks, json!(["2026-12-14"]));
 
         // Onto a taken time: refused, and nothing moves.
         add(&mut store, "tacos", "2026-12-16", None).unwrap();
-        assert_eq!(move_meal(&mut store, &id, "2026-12-16", Some("dinner")).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(move_meal(&mut store, &id, "2026-12-16", Some("supper")).unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(list(&mut store, Some("2026-12-15"), Some("2026-12-15")).unwrap()[0]["meal"], json!(id));
+        assert_eq!(
+            move_meal(&mut store, &id, "2026-12-16", Some("dinner"))
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            move_meal(&mut store, &id, "2026-12-16", Some("supper"))
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            list(&mut store, Some("2026-12-15"), Some("2026-12-15")).unwrap()[0]["meal"],
+            json!(id)
+        );
         cancel(&mut store, &id).unwrap();
-        assert_eq!(move_meal(&mut store, &id, "2026-12-17", None).unwrap_err().code(), "INVALID_INPUT", "only a planned meal moves");
+        assert_eq!(
+            move_meal(&mut store, &id, "2026-12-17", None)
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT",
+            "only a planned meal moves"
+        );
     }
 
     #[test]
     fn a_dish_the_diet_breaks_is_planned_with_warnings() {
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { diet: Some("vegan"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                diet: Some("vegan"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let meal = add(&mut store, "ramen from scratch", "2026-12-12", None).unwrap();
         assert_eq!(meal["status"], "planned");
-        let warnings: Vec<&str> = meal["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
+        let warnings: Vec<&str> = meal["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w.as_str().unwrap())
+            .collect();
         assert_eq!(warnings.len(), 2, "{warnings:?}");
-        assert!(warnings[0].contains("eggs") && warnings[1].contains("pork bones"), "{warnings:?}");
-        assert_eq!(add(&mut store, "rice bowl", "2026-12-13", None).unwrap()["warnings"], json!([]));
+        assert!(
+            warnings[0].contains("eggs") && warnings[1].contains("pork bones"),
+            "{warnings:?}"
+        );
+        assert_eq!(
+            add(&mut store, "rice bowl", "2026-12-13", None).unwrap()["warnings"],
+            json!([])
+        );
     }
 
     #[test]
@@ -762,19 +1025,41 @@ mod tests {
         let week = week(&mut store, "2026-12-10", None).unwrap();
         assert_eq!(week["week"], MONDAY);
         assert_eq!(week["mode"], "home");
-        assert_eq!(week["target"], json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2, "low_share": 0.8}));
-        assert_eq!(week["planned"], json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2}));
+        assert_eq!(
+            week["target"],
+            json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2, "low_share": 0.8})
+        );
+        assert_eq!(
+            week["planned"],
+            json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2})
+        );
         let out = of(&week, |m| m["out"] == true);
-        assert_eq!((out[0]["date"].as_str(), out[0]["time"].as_str()), (Some("2026-12-11"), Some("dinner")), "Friday dinner out");
+        assert_eq!(
+            (out[0]["date"].as_str(), out[0]["time"].as_str()),
+            (Some("2026-12-11"), Some("dinner")),
+            "Friday dinner out"
+        );
         let high = of(&week, |m| m["effort"] == "high");
         let dates: Vec<&str> = high.iter().map(|m| m["date"].as_str().unwrap()).collect();
-        assert_eq!(dates, ["2026-12-12", "2026-12-13"], "high effort on the weekend");
+        assert_eq!(
+            dates,
+            ["2026-12-12", "2026-12-13"],
+            "high effort on the weekend"
+        );
         assert!(high.iter().all(|m| m["time"] == "dinner"));
-        let low: Vec<&str> = of(&week, |m| m["effort"] == "low").iter().map(|m| m["dish"].as_str().unwrap()).collect();
+        let low: Vec<&str> = of(&week, |m| m["effort"] == "low")
+            .iter()
+            .map(|m| m["dish"].as_str().unwrap())
+            .collect();
         let distinct: BTreeSet<&&str> = low.iter().collect();
         assert_eq!(distinct.len(), 11, "every everyday dish differs: {low:?}");
         assert_eq!(week["added"].as_array().unwrap().len(), 14);
-        let has = store.scalar("MATCH (:Week {start: date($s)})-[:HAS]->(m:Meal) RETURN count(m)", json!({"s": MONDAY})).unwrap();
+        let has = store
+            .scalar(
+                "MATCH (:Week {start: date($s)})-[:HAS]->(m:Meal) RETURN count(m)",
+                json!({"s": MONDAY}),
+            )
+            .unwrap();
         assert_eq!(has, json!(14));
 
         // Rerunning adds nothing.
@@ -786,20 +1071,48 @@ mod tests {
     #[test]
     fn modes_meals_a_day_busy_days_and_diet_change_the_week() {
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { meals_per_day: Some(3), busy_days: Some("sat"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                meals_per_day: Some(3),
+                busy_days: Some("sat"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let w = week(&mut store, MONDAY, Some("economical")).unwrap();
         assert_eq!(w["mode"], "economical");
         assert_eq!(w["times"], json!(["breakfast", "lunch", "dinner"]));
         // 21 meals at home: 17 low, 4 high.
-        assert_eq!(w["planned"], json!({"meals": 21, "out": 0, "home": 21, "low": 17, "high": 4}));
+        assert_eq!(
+            w["planned"],
+            json!({"meals": 21, "out": 0, "home": 21, "low": 17, "high": 4})
+        );
         let high = of(&w, |m| m["effort"] == "high");
-        assert!(high.iter().all(|m| m["date"] != "2026-12-12"), "nothing high effort on a busy day");
-        assert_eq!(high.iter().filter(|m| m["date"] == "2026-12-13").count(), 3, "Sunday first: {high:?}");
+        assert!(
+            high.iter().all(|m| m["date"] != "2026-12-12"),
+            "nothing high effort on a busy day"
+        );
+        assert_eq!(
+            high.iter().filter(|m| m["date"] == "2026-12-13").count(),
+            3,
+            "Sunday first: {high:?}"
+        );
 
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { diet: Some("vegetarian"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                diet: Some("vegetarian"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let w = week(&mut store, MONDAY, None).unwrap();
-        assert_eq!(w["planned"], json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2}));
+        assert_eq!(
+            w["planned"],
+            json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2})
+        );
         let meat = store
             .scalar(
                 "MATCH (:Week)-[:HAS]->(:Meal)-[:OF_DISH]->(:Dish)-[:NEEDS]->(i:Ingredient) WHERE i.animal IN ['meat', 'fish'] RETURN count(i)",
@@ -809,29 +1122,71 @@ mod tests {
         assert_eq!(meat, json!(0));
 
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { busy_days: Some("tue"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                busy_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let w = week(&mut store, MONDAY, Some("out")).unwrap();
-        assert_eq!(w["planned"], json!({"meals": 14, "out": 14, "home": 0, "low": 0, "high": 0}));
-        assert!(w["meals"].as_array().unwrap().iter().all(|m| m["dish"].is_null()));
+        assert_eq!(
+            w["planned"],
+            json!({"meals": 14, "out": 14, "home": 0, "low": 0, "high": 0})
+        );
+        assert!(
+            w["meals"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|m| m["dish"].is_null())
+        );
 
         let mut store = kitchen_with(&[]);
-        profile::set(&mut store, &profile::Answers { busy_days: Some("tue"), ..Default::default() }).unwrap();
+        profile::set(
+            &mut store,
+            &profile::Answers {
+                busy_days: Some("tue"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let w = week(&mut store, MONDAY, None).unwrap();
         let out = of(&w, |m| m["out"] == true);
-        assert_eq!(out[0]["date"], "2026-12-08", "the meal out goes on the busy day");
-        assert_eq!(week(&mut store, MONDAY, Some("lazy")).unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            out[0]["date"], "2026-12-08",
+            "the meal out goes on the busy day"
+        );
+        assert_eq!(
+            week(&mut store, MONDAY, Some("lazy")).unwrap_err().code(),
+            "INVALID_INPUT"
+        );
     }
 
     #[test]
     fn a_vegetarian_or_vegan_week_plans_its_high_effort_meals() {
         for (diet, high) in [("vegetarian", 2), ("vegan", 1)] {
             let mut store = kitchen_with(&[]);
-            profile::set(&mut store, &profile::Answers { diet: Some(diet), ..Default::default() }).unwrap();
+            profile::set(
+                &mut store,
+                &profile::Answers {
+                    diet: Some(diet),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let w = week(&mut store, MONDAY, None).unwrap();
             assert_eq!(w["planned"]["high"], json!(2), "{diet}: {w:#}");
-            let dishes: BTreeSet<&str> =
-                of(&w, |m| m["effort"] == "high").iter().map(|m| m["dish"].as_str().unwrap()).collect();
-            assert_eq!(dishes.len(), high, "{diet}: {dishes:?}, a dish twice only when no other fits");
+            let dishes: BTreeSet<&str> = of(&w, |m| m["effort"] == "high")
+                .iter()
+                .map(|m| m["dish"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                dishes.len(),
+                high,
+                "{diet}: {dishes:?}, a dish twice only when no other fits"
+            );
             let excluded = profile::weights(&mut store).unwrap().excluded;
             let off = store
                 .scalar(
@@ -847,25 +1202,62 @@ mod tests {
     fn stock_due_tomorrow_picks_the_first_everyday_meal() {
         // Chicken bought Sunday keeps 2 days: due Tuesday, the day after the
         // week's first meal; the tortillas are made due then too.
-        let mut store = kitchen_with(&[("chicken thighs", "2026-12-06"), ("flour tortillas", "2026-12-06"), ("rice", "2026-12-06")]);
-        store.run("MATCH (l:Lot {id: 'lot-2'}) SET l.use_by = date('2026-12-08')", Json::Null).unwrap();
+        let mut store = kitchen_with(&[
+            ("chicken thighs", "2026-12-06"),
+            ("flour tortillas", "2026-12-06"),
+            ("rice", "2026-12-06"),
+        ]);
+        store
+            .run(
+                "MATCH (l:Lot {id: 'lot-2'}) SET l.use_by = date('2026-12-08')",
+                Json::Null,
+            )
+            .unwrap();
         let w = week(&mut store, MONDAY, None).unwrap();
         let first = &w["meals"][0];
-        assert_eq!((first["date"].as_str(), first["time"].as_str()), (Some(MONDAY), Some("lunch")));
+        assert_eq!(
+            (first["date"].as_str(), first["time"].as_str()),
+            (Some(MONDAY), Some("lunch"))
+        );
         let dish = first["dish"].as_str().unwrap();
         let needs = crate::dishes::get(&mut store, dish).unwrap()["needs"].clone();
         let needs = needs.as_array().unwrap();
-        let takes_chicken = needs.iter().any(|n| n["slot"] == "protein" && (n["ingredient"].is_null() || n["ingredient"] == "chicken thighs"));
+        let takes_chicken = needs.iter().any(|n| {
+            n["slot"] == "protein"
+                && (n["ingredient"].is_null() || n["ingredient"] == "chicken thighs")
+        });
         let takes_tortillas = needs.iter().any(|n| n["ingredient"] == "flour tortillas");
         assert!(takes_chicken && takes_tortillas, "{dish}: {needs:?}");
         let why = &w["why"][0];
         assert_eq!(why["dish"], dish);
-        let used: Vec<&str> = why["uses"].as_array().unwrap().iter().map(|u| u["lot"].as_str().unwrap()).collect();
+        let used: Vec<&str> = why["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u["lot"].as_str().unwrap())
+            .collect();
         assert!(used.contains(&"lot-1") && used.contains(&"lot-2"), "{why}");
         // The chicken is held: no later meal counts it again.
-        let later: Vec<&Json> = w["why"].as_array().unwrap()[1..].iter().filter(|p| p["uses"].as_array().unwrap().iter().any(|u| u["lot"] == "lot-1")).collect();
-        let held: f64 = later.iter().flat_map(|p| p["uses"].as_array().unwrap()).filter(|u| u["lot"] == "lot-1").map(|u| u["servings"].as_f64().unwrap()).sum();
-        assert!(held <= 2.0 + 1e-9, "three servings of chicken, one taken by the first meal: {later:?}");
+        let later: Vec<&Json> = w["why"].as_array().unwrap()[1..]
+            .iter()
+            .filter(|p| {
+                p["uses"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|u| u["lot"] == "lot-1")
+            })
+            .collect();
+        let held: f64 = later
+            .iter()
+            .flat_map(|p| p["uses"].as_array().unwrap())
+            .filter(|u| u["lot"] == "lot-1")
+            .map(|u| u["servings"].as_f64().unwrap())
+            .sum();
+        assert!(
+            held <= 2.0 + 1e-9,
+            "three servings of chicken, one taken by the first meal: {later:?}"
+        );
     }
 
     #[test]
@@ -874,23 +1266,52 @@ mod tests {
         // both lots are due tomorrow. Pesto pasta eats the chicken (any
         // protein) but not the bread.
         let mut store = kitchen_with(&[("sourdough bread", MONDAY), ("chicken thighs", MONDAY)]);
-        store.run("MATCH (l:Lot) SET l.use_by = date('2026-12-08')", Json::Null).unwrap();
+        store
+            .run(
+                "MATCH (l:Lot) SET l.use_by = date('2026-12-08')",
+                Json::Null,
+            )
+            .unwrap();
         let w = profile::weights(&mut store).unwrap();
         let ranker = Ranker::load(&mut store, &w).unwrap();
-        let pesto = ranker.dishes.iter().find(|c| c.dish == "pesto pasta").unwrap();
-        assert!(pesto.links.iter().any(|(i, o, _)| i == "pesto" && o == "sourdough bread"), "{:?}", pesto.links);
+        let pesto = ranker
+            .dishes
+            .iter()
+            .find(|c| c.dish == "pesto pasta")
+            .unwrap();
+        assert!(
+            pesto
+                .links
+                .iter()
+                .any(|(i, o, _)| i == "pesto" && o == "sourdough bread"),
+            "{:?}",
+            pesto.links
+        );
         let pick = ranker.score(pesto, MONDAY, &[]);
         let lots: Vec<&str> = pick.pairs.iter().map(|p| p.lot.as_str()).collect();
         assert_eq!(lots, ["lot-2"], "only the chicken it uses: {pick:?}");
-        assert!((pick.pairing - pick.pairs[0].score).abs() < 1e-9, "{pick:?}");
+        assert!(
+            (pick.pairing - pick.pairs[0].score).abs() < 1e-9,
+            "{pick:?}"
+        );
     }
 
     #[test]
     fn two_runs_give_the_same_plan() {
         let plan_of = || {
-            let mut store = kitchen_with(&[("chicken thighs", "2026-12-06"), ("broccoli", "2026-12-05"), ("rice", "2026-12-01"), ("salsa", "2026-12-01")]);
+            let mut store = kitchen_with(&[
+                ("chicken thighs", "2026-12-06"),
+                ("broccoli", "2026-12-05"),
+                ("rice", "2026-12-01"),
+                ("salsa", "2026-12-01"),
+            ]);
             let w = week(&mut store, MONDAY, None).unwrap();
-            w["meals"].as_array().unwrap().iter().map(|m| (m["date"].clone(), m["time"].clone(), m["dish"].clone())).collect::<Vec<_>>()
+            w["meals"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| (m["date"].clone(), m["time"].clone(), m["dish"].clone()))
+                .collect::<Vec<_>>()
         };
         assert_eq!(plan_of(), plan_of());
     }
@@ -914,10 +1335,19 @@ mod tests {
     #[test]
     fn meals_already_there_count_toward_the_split() {
         let mut store = kitchen_with(&[("chicken thighs", "2026-12-07"), ("rice", "2026-12-07")]);
-        add(&mut store, "ramen from scratch", "2026-12-09", Some("dinner")).unwrap();
+        add(
+            &mut store,
+            "ramen from scratch",
+            "2026-12-09",
+            Some("dinner"),
+        )
+        .unwrap();
         meals::ate_out(&mut store, "2026-12-07", Some("lunch"), 12.0).unwrap();
         let w = week(&mut store, MONDAY, None).unwrap();
-        assert_eq!(w["planned"], json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2}));
+        assert_eq!(
+            w["planned"],
+            json!({"meals": 14, "out": 1, "home": 13, "low": 11, "high": 2})
+        );
         assert_eq!(w["added"].as_array().unwrap().len(), 12);
     }
 
@@ -935,31 +1365,103 @@ mod tests {
         let meal = add(&mut store, "ramen from scratch", "2026-12-12", None).unwrap();
         let id = meal["meal"].as_str().unwrap();
         let lots: Vec<String> = (1..=7).map(|n| format!("lot-{n}")).collect();
-        let eaten = meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None, Shortfall::Refuse).unwrap();
+        let eaten = meals::ate_planned(
+            &mut store,
+            id,
+            &lots,
+            "2026-12-12",
+            None,
+            None,
+            None,
+            Shortfall::Refuse,
+        )
+        .unwrap();
         assert_eq!(eaten["meal"], id);
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["dish"], "ramen from scratch");
-        assert_eq!(eaten["leftover"]["name"], "pork broth", "the dish's leftover by default");
+        assert_eq!(
+            eaten["leftover"]["name"], "pork broth",
+            "the dish's leftover by default"
+        );
         assert_eq!(eaten["leftover"]["slot"], "sauce");
         // The broth is made only from the pork bones and the kombu, as many
         // servings as the bones still hold (2 of the dish's 4); the eggs, flour,
         // soy sauce and green onions keep what the meal left.
         assert_eq!(eaten["leftover"]["servings"], json!(2.0));
-        assert_eq!(eaten["leftover"]["made_from"], json!([{"lot": "lot-6", "servings": 2.0}, {"lot": "lot-7", "servings": 2.0}]));
-        let used: Vec<(String, f64)> = eaten["used"].as_array().unwrap().iter().map(|u| (u["lot"].as_str().unwrap().to_string(), u["servings"].as_f64().unwrap())).collect();
-        assert!(used.contains(&("lot-1".into(), 2.0)), "ramen needs 2 servings of pork bones a person: {used:?}");
-        let left = |store: &mut Store, lot: &str| crate::kitchen::lot_by_id(store, lot, "2026-12-12").unwrap()["servings_left"].clone();
-        assert_eq!(left(&mut store, "lot-2"), json!(5.0), "one egg eaten, none into the broth");
-        assert_eq!(left(&mut store, "lot-5"), json!(3.0), "one green onion eaten, none into the broth");
+        assert_eq!(
+            eaten["leftover"]["made_from"],
+            json!([{"lot": "lot-6", "servings": 2.0}, {"lot": "lot-7", "servings": 2.0}])
+        );
+        let used: Vec<(String, f64)> = eaten["used"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| {
+                (
+                    u["lot"].as_str().unwrap().to_string(),
+                    u["servings"].as_f64().unwrap(),
+                )
+            })
+            .collect();
+        assert!(
+            used.contains(&("lot-1".into(), 2.0)),
+            "ramen needs 2 servings of pork bones a person: {used:?}"
+        );
+        let left = |store: &mut Store, lot: &str| {
+            crate::kitchen::lot_by_id(store, lot, "2026-12-12").unwrap()["servings_left"].clone()
+        };
+        assert_eq!(
+            left(&mut store, "lot-2"),
+            json!(5.0),
+            "one egg eaten, none into the broth"
+        );
+        assert_eq!(
+            left(&mut store, "lot-5"),
+            json!(3.0),
+            "one green onion eaten, none into the broth"
+        );
         assert_eq!(list(&mut store, None, None).unwrap().len(), 0);
-        assert_eq!(meals::ate_planned(&mut store, id, &lots, "2026-12-12", None, None, None, Shortfall::Refuse).unwrap_err().code(), "INVALID_INPUT");
-        let n = store.scalar("MATCH (m:Meal) RETURN count(m)", Json::Null).unwrap();
+        assert_eq!(
+            meals::ate_planned(
+                &mut store,
+                id,
+                &lots,
+                "2026-12-12",
+                None,
+                None,
+                None,
+                Shortfall::Refuse
+            )
+            .unwrap_err()
+            .code(),
+            "INVALID_INPUT"
+        );
+        let n = store
+            .scalar("MATCH (m:Meal) RETURN count(m)", Json::Null)
+            .unwrap();
         assert_eq!(n, json!(1), "the planned meal became the eaten one");
 
         // A planned meal out is eaten out.
         let w = week(&mut store, MONDAY, None).unwrap();
-        let out = of(&w, |m| m["out"] == true)[0]["meal"].as_str().unwrap().to_string();
-        assert_eq!(meals::ate_planned(&mut store, &out, &lots, "2026-12-11", None, None, None, Shortfall::Refuse).unwrap_err().code(), "INVALID_INPUT");
+        let out = of(&w, |m| m["out"] == true)[0]["meal"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            meals::ate_planned(
+                &mut store,
+                &out,
+                &lots,
+                "2026-12-11",
+                None,
+                None,
+                None,
+                Shortfall::Refuse
+            )
+            .unwrap_err()
+            .code(),
+            "INVALID_INPUT"
+        );
         let done = meals::ate_out_planned(&mut store, &out, "2026-12-11", None, 18.0).unwrap();
         assert_eq!(done["status"], "out");
         assert_eq!(done["cost"], json!(18.0));

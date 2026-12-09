@@ -74,9 +74,16 @@ pub fn cents(dollars: f64) -> f64 {
 
 /// Match a location name in any case.
 pub fn location_name(name: &str) -> Result<&'static str> {
-    LOCATIONS.iter().copied().find(|l| l.eq_ignore_ascii_case(name)).ok_or_else(|| {
-        Error::invalid(format!("unknown location {name:?}"), format!("Use one of {}.", LOCATIONS.join(", ")))
-    })
+    LOCATIONS
+        .iter()
+        .copied()
+        .find(|l| l.eq_ignore_ascii_case(name))
+        .ok_or_else(|| {
+            Error::invalid(
+                format!("unknown location {name:?}"),
+                format!("Use one of {}.", LOCATIONS.join(", ")),
+            )
+        })
 }
 
 /// Match a store name in any case, with or without the hyphen.
@@ -85,7 +92,12 @@ pub fn store_name(name: &str) -> Result<&'static str> {
         .iter()
         .map(|(s, _)| *s)
         .find(|s| s.eq_ignore_ascii_case(name) || slug(s) == name.to_lowercase())
-        .ok_or_else(|| Error::invalid(format!("unknown store {name:?}"), "Use Kroger or Whole Foods."))
+        .ok_or_else(|| {
+            Error::invalid(
+                format!("unknown store {name:?}"),
+                "Use Kroger or Whole Foods.",
+            )
+        })
 }
 
 /// Resolve a date argument: the given one, or today.
@@ -93,9 +105,11 @@ pub fn date_or_today(store: &mut Store, date: Option<&str>) -> Result<String> {
     match date {
         Some(d) => {
             let ok = store.scalar("RETURN toString(date($d))", json!({"d": d}));
-            ok.ok().and_then(|v| v.as_str().map(str::to_string)).ok_or_else(|| {
-                Error::invalid(format!("not a date: {d:?}"), "Give the date as YYYY-MM-DD.")
-            })
+            ok.ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .ok_or_else(|| {
+                    Error::invalid(format!("not a date: {d:?}"), "Give the date as YYYY-MM-DD.")
+                })
         }
         None => store.today(),
     }
@@ -116,9 +130,16 @@ fn trip_for(store: &mut Store, lot: &NewLot) -> Result<(String, &'static str, St
             "MATCH (t:Trip {id: $id})-[:AT]->(s:Store) RETURN s.name AS store, toString(t.date) AS date",
             json!({"id": id}),
         )?;
-        let row = found.into_iter().next().ok_or_else(|| Error::not_found("trip", id))?;
+        let row = found
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::not_found("trip", id))?;
         let shop = store_name(row["store"].as_str().unwrap_or_default())?;
-        return Ok((id.to_string(), shop, row["date"].as_str().unwrap_or_default().to_string()));
+        return Ok((
+            id.to_string(),
+            shop,
+            row["date"].as_str().unwrap_or_default().to_string(),
+        ));
     }
     let shop = match lot.store {
         Some(s) => store_name(s)?,
@@ -165,12 +186,18 @@ fn ensure_trip(store: &mut Store, id: &str, shop: &str, date: &str) -> Result<()
 pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
     let qty = lot.qty.unwrap_or(1.0);
     if !(qty > 0.0 && qty.is_finite()) {
-        return Err(Error::invalid(format!("quantity must be above zero, got {qty}"), "Pass --qty with a positive number."));
+        return Err(Error::invalid(
+            format!("quantity must be above zero, got {qty}"),
+            "Pass --qty with a positive number.",
+        ));
     }
     if let Some(paid) = lot.price
         && !(paid >= 0.0 && paid.is_finite())
     {
-        return Err(Error::invalid(format!("price must be zero or more, got {paid}"), "Pass --price with what the whole quantity cost, like --price=3.50."));
+        return Err(Error::invalid(
+            format!("price must be zero or more, got {paid}"),
+            "Pass --price with what the whole quantity cost, like --price=3.50.",
+        ));
     }
     let (trip, shop, date) = trip_for(store, &lot)?;
     let found = store.rows(
@@ -179,20 +206,29 @@ pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
                 {Freezer: i.freezer_days, Fridge: i.fridge_days, Pantry: i.pantry_days, Ferments: i.ferments_days} AS shelf",
         json!({"store": shop, "name": lot.ingredient}),
     )?;
-    let row = found.into_iter().next().ok_or_else(|| Error::not_found("ingredient", lot.ingredient))?;
+    let row = found
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("ingredient", lot.ingredient))?;
     let location = match lot.location {
         Some(l) => location_name(l)?,
         None => location_name(row["home"].as_str().unwrap_or_default())?,
     };
     let days = row["shelf"][location].as_i64().ok_or_else(|| {
-        let keeps: Vec<&str> =
-            LOCATIONS.iter().copied().filter(|l| row["shelf"][*l].is_i64()).collect();
+        let keeps: Vec<&str> = LOCATIONS
+            .iter()
+            .copied()
+            .filter(|l| row["shelf"][*l].is_i64())
+            .collect();
         Error::invalid(
             format!("{} does not keep in the {location}", lot.ingredient),
             format!("Put it in one of: {}.", keeps.join(", ")),
         )
     })?;
-    let thaw_on = lot.thaw_on.map(|d| date_or_today(store, Some(d))).transpose()?;
+    let thaw_on = lot
+        .thaw_on
+        .map(|d| date_or_today(store, Some(d)))
+        .transpose()?;
     ensure_trip(store, &trip, shop, &date)?;
     // One lot per whole pack, then the fraction left, if any.
     let whole = (qty + 1e-9).floor();
@@ -224,7 +260,10 @@ pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
                    "servings": servings, "price": price, "date": date, "days": days}),
         )?;
         if let Some(thaw) = &thaw_on {
-            store.run("MATCH (l:Lot {id: $id}) SET l.thaw_on = date($thaw)", json!({"id": id, "thaw": thaw}))?;
+            store.run(
+                "MATCH (l:Lot {id: $id}) SET l.thaw_on = date($thaw)",
+                json!({"id": id, "thaw": thaw}),
+            )?;
         }
         ids.push(id);
     }
@@ -233,7 +272,10 @@ pub fn add(store: &mut Store, lot: NewLot) -> Result<Vec<Row>> {
 
 /// The id for the next lot, bought or leftover.
 pub fn next_lot_id(store: &mut Store) -> Result<String> {
-    let n = store.scalar("MATCH (l:Lot) RETURN count(l)", Json::Null)?.as_i64().unwrap_or(0);
+    let n = store
+        .scalar("MATCH (l:Lot) RETURN count(l)", Json::Null)?
+        .as_i64()
+        .unwrap_or(0);
     Ok(format!("lot-{}", n + 1))
 }
 
@@ -250,18 +292,28 @@ pub fn trip(store: &mut Store, id: &str) -> Result<Row> {
                 [x IN collect({lot: l.id, ingredient: i.name, servings: b.servings, price: b.price}) WHERE x.lot IS NOT NULL] AS bought",
         json!({"id": id}),
     )?;
-    rows.into_iter().next().ok_or_else(|| Error::not_found("trip", id))
+    rows.into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("trip", id))
 }
 
 /// One lot in the shape every listing returns.
 pub fn lot_by_id(store: &mut Store, id: &str, today: &str) -> Result<Row> {
-    let rows = store.rows(&format!("MATCH (l:Lot {{id: $id}}) {LOT_VIEW}"), json!({"id": id, "today": today}))?;
-    rows.into_iter().next().ok_or_else(|| Error::not_found("lot", id))
+    let rows = store.rows(
+        &format!("MATCH (l:Lot {{id: $id}}) {LOT_VIEW}"),
+        json!({"id": id, "today": today}),
+    )?;
+    rows.into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("lot", id))
 }
 
 /// Days an opened or thawed leftover keeps: its Fridge days.
 pub fn leftover_fridge_days() -> i64 {
-    crate::meals::LEFTOVER_DAYS.iter().find(|(l, _)| *l == "Fridge").map_or(4, |(_, d)| *d)
+    crate::meals::LEFTOVER_DAYS
+        .iter()
+        .find(|(l, _)| *l == "Fridge")
+        .map_or(4, |(_, d)| *d)
 }
 
 /// Open the lots among `ids` that a meal or a leftover just took from on
@@ -333,13 +385,22 @@ pub fn move_lot(store: &mut Store, id: &str, to: &str, date: &str) -> Result<Row
                 {Freezer: i.freezer_days, Fridge: i.fridge_days, Pantry: i.pantry_days, Ferments: i.ferments_days} AS shelf",
         json!({"id": id}),
     )?;
-    let lot = found.into_iter().next().ok_or_else(|| Error::not_found("lot", id))?;
+    let lot = found
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::not_found("lot", id))?;
     let text = |k: &str| lot[k].as_str().unwrap_or_default().to_string();
     if text("location") == location {
-        return Err(Error::invalid(format!("{id} is already in the {location}"), "Pass another --to."));
+        return Err(Error::invalid(
+            format!("{id} is already in the {location}"),
+            "Pass another --to.",
+        ));
     }
     if lot["left"].as_f64().unwrap_or(0.0) <= 0.0 {
-        return Err(Error::invalid(format!("{id} is used up"), "Pick a lot with servings left from `pvsc kitchen`."));
+        return Err(Error::invalid(
+            format!("{id} is used up"),
+            "Pick a lot with servings left from `pvsc kitchen`.",
+        ));
     }
     if text("use_by").as_str() < date {
         return Err(Error::invalid(
@@ -348,7 +409,13 @@ pub fn move_lot(store: &mut Store, id: &str, to: &str, date: &str) -> Result<Row
         ));
     }
     if text("since").as_str() > date {
-        return Err(Error::invalid(format!("{id} came into the kitchen on {}, after {date}", text("since")), "Give the day of the move with --date."));
+        return Err(Error::invalid(
+            format!(
+                "{id} came into the kitchen on {}, after {date}",
+                text("since")
+            ),
+            "Give the day of the move with --date.",
+        ));
     }
     let keeps: Vec<(&str, i64)> = if lot["kind"] == "leftover" {
         crate::meals::LEFTOVER_DAYS.to_vec()
@@ -359,15 +426,25 @@ pub fn move_lot(store: &mut Store, id: &str, to: &str, date: &str) -> Result<Row
             .filter_map(|l| lot["shelf"][*l].as_i64().map(|d| (*l, d)))
             .collect()
     };
-    let days = keeps.iter().find(|(l, _)| *l == location).map(|(_, d)| *d).ok_or_else(|| {
-        let names: Vec<&str> = keeps.iter().map(|(l, _)| *l).collect();
-        Error::invalid(format!("{id} does not keep in the {location}"), format!("Move it to one of: {}.", names.join(", ")))
-    })?;
+    let days = keeps
+        .iter()
+        .find(|(l, _)| *l == location)
+        .map(|(_, d)| *d)
+        .ok_or_else(|| {
+            let names: Vec<&str> = keeps.iter().map(|(l, _)| *l).collect();
+            Error::invalid(
+                format!("{id} does not keep in the {location}"),
+                format!("Move it to one of: {}.", names.join(", ")),
+            )
+        })?;
     let (freeze, thaw) = (location == "Freezer", text("location") == "Freezer");
     if freeze && let Some(thawed) = lot["thawed"].as_str() {
         return Err(Error::invalid(
             format!("{id} was frozen and thawed on {thawed}: it cannot be frozen again"),
-            format!("Keep it in the Fridge and eat it by {}, or bin it with `pvsc bin {id}`.", text("use_by")),
+            format!(
+                "Keep it in the Fridge and eat it by {}, or bin it with `pvsc bin {id}`.",
+                text("use_by")
+            ),
         ));
     }
     store.run(
@@ -435,16 +512,29 @@ pub fn bin(store: &mut Store, id: &str, servings: Option<f64>, date: &str) -> Re
     if let Some(n) = servings
         && !(n > 0.0 && n.is_finite())
     {
-        return Err(Error::invalid(format!("servings must be above zero, got {n}"), "Pass --servings with a positive number, or leave it out to bin all."));
+        return Err(Error::invalid(
+            format!("servings must be above zero, got {n}"),
+            "Pass --servings with a positive number, or leave it out to bin all.",
+        ));
     }
     let lot = lot_by_id(store, id, date)?;
     let left = lot["servings_left"].as_f64().unwrap_or(0.0);
     if left <= 0.0 {
-        return Err(Error::invalid(format!("{id} has nothing left to bin"), "Pick a lot with servings left from `pvsc soon`."));
+        return Err(Error::invalid(
+            format!("{id} has nothing left to bin"),
+            "Pick a lot with servings left from `pvsc soon`.",
+        ));
     }
-    let since = lot["bought"].as_str().or(lot["made"].as_str()).unwrap_or_default().to_string();
+    let since = lot["bought"]
+        .as_str()
+        .or(lot["made"].as_str())
+        .unwrap_or_default()
+        .to_string();
     if date < since.as_str() {
-        return Err(Error::invalid(format!("{id} came into the kitchen on {since}, after {date}"), "Give the day it was thrown away with --date."));
+        return Err(Error::invalid(
+            format!("{id} came into the kitchen on {since}, after {date}"),
+            "Give the day it was thrown away with --date.",
+        ));
     }
     let n = servings.unwrap_or(left).min(left);
     let dollars = store.scalar(
@@ -456,7 +546,10 @@ pub fn bin(store: &mut Store, id: &str, servings: Option<f64>, date: &str) -> Re
     )?;
     let mut row = lot_by_id(store, id, date)?;
     row.insert("binned_now".into(), json!(n));
-    row.insert("dollars".into(), json!(cents(dollars.as_f64().unwrap_or(0.0))));
+    row.insert(
+        "dollars".into(),
+        json!(cents(dollars.as_f64().unwrap_or(0.0))),
+    );
     Ok(row)
 }
 
@@ -475,7 +568,17 @@ mod tests {
     }
 
     fn add_on(store: &mut Store, ingredient: &str, location: Option<&str>, date: &str) -> Row {
-        add(store, NewLot { ingredient, location, date: Some(date), ..Default::default() }).unwrap().remove(0)
+        add(
+            store,
+            NewLot {
+                ingredient,
+                location,
+                date: Some(date),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .remove(0)
     }
 
     #[test]
@@ -495,44 +598,136 @@ mod tests {
     #[test]
     fn a_location_the_ingredient_does_not_keep_in_is_refused() {
         let mut store = kitchen();
-        let err = add(&mut store, NewLot { ingredient: "lettuce", location: Some("Freezer"), ..Default::default() }).unwrap_err();
+        let err = add(
+            &mut store,
+            NewLot {
+                ingredient: "lettuce",
+                location: Some("Freezer"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         assert!(err.fix().contains("Fridge"), "{}", err.fix());
-        let err = add(&mut store, NewLot { ingredient: "dragonfruit", ..Default::default() }).unwrap_err();
+        let err = add(
+            &mut store,
+            NewLot {
+                ingredient: "dragonfruit",
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INGREDIENT_NOT_FOUND");
     }
 
     #[test]
     fn whole_foods_lots_use_the_premium_product() {
         let mut store = kitchen();
-        let lots = add(&mut store, NewLot { ingredient: "rice", store: Some("whole-foods"), qty: Some(2.0), date: Some("2026-12-01"), ..Default::default() }).unwrap();
+        let lots = add(
+            &mut store,
+            NewLot {
+                ingredient: "rice",
+                store: Some("whole-foods"),
+                qty: Some(2.0),
+                date: Some("2026-12-01"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(lots.len(), 2, "one lot a pack");
         assert_eq!(lots[0]["store"], "Whole Foods");
         assert_eq!(lots[0]["servings_left"], json!(20.0));
-        crate::profile::set(&mut store, &Answers { tier: Some("premium"), ..Default::default() }).unwrap();
-        let lots = add(&mut store, NewLot { ingredient: "eggs", ..Default::default() }).unwrap();
-        assert_eq!(lots[0]["store"], "Whole Foods", "a premium profile shops Whole Foods by default");
+        crate::profile::set(
+            &mut store,
+            &Answers {
+                tier: Some("premium"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let lots = add(
+            &mut store,
+            NewLot {
+                ingredient: "eggs",
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            lots[0]["store"], "Whole Foods",
+            "a premium profile shops Whole Foods by default"
+        );
     }
 
     #[test]
     fn buying_five_cans_makes_five_lots_and_one_meal_opens_one() {
         let mut store = crate::testing::kitchen_with(&[]);
-        let lots = add(&mut store, NewLot { ingredient: "black beans", qty: Some(5.0), date: Some("2026-12-07"), ..Default::default() }).unwrap();
-        let ids: Vec<String> = lots.iter().map(|l| l["lot"].as_str().unwrap().to_string()).collect();
+        let lots = add(
+            &mut store,
+            NewLot {
+                ingredient: "black beans",
+                qty: Some(5.0),
+                date: Some("2026-12-07"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ids: Vec<String> = lots
+            .iter()
+            .map(|l| l["lot"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(ids, ["lot-1", "lot-2", "lot-3", "lot-4", "lot-5"]);
-        assert!(lots.iter().all(|l| l["servings"] == json!(2.0) && l["cost"] == json!(0.89) && l["location"] == "Pantry"));
+        assert!(lots.iter().all(|l| l["servings"] == json!(2.0)
+            && l["cost"] == json!(0.89)
+            && l["location"] == "Pantry"));
         let t = trip(&mut store, "trip-2026-12-07-kroger").unwrap();
-        assert!((t["total"].as_f64().unwrap() - 5.0 * 0.89).abs() < 1e-9, "the trip total is the five cans");
+        assert!(
+            (t["total"].as_f64().unwrap() - 5.0 * 0.89).abs() < 1e-9,
+            "the trip total is the five cans"
+        );
         assert_eq!(t["bought"].as_array().unwrap().len(), 5);
         // A fraction makes a last partial lot.
-        let half = add(&mut store, NewLot { ingredient: "black beans", qty: Some(1.5), date: Some("2026-12-07"), ..Default::default() }).unwrap();
-        assert_eq!(half.iter().map(|l| l["servings"].clone()).collect::<Vec<_>>(), [json!(2.0), json!(1.0)]);
+        let half = add(
+            &mut store,
+            NewLot {
+                ingredient: "black beans",
+                qty: Some(1.5),
+                date: Some("2026-12-07"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            half.iter()
+                .map(|l| l["servings"].clone())
+                .collect::<Vec<_>>(),
+            [json!(2.0), json!(1.0)]
+        );
         // Eating one serving opens one can: the other four stay shut in the Pantry.
-        let meal = crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-09", None, None, None).unwrap();
-        assert_eq!(meal["opened"], json!([{"lot": "lot-1", "location": "Fridge", "opened": "2026-12-09", "thawed": null, "use_by": "2026-12-13"}]));
+        let meal = crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string()],
+            "2026-12-09",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            meal["opened"],
+            json!([{"lot": "lot-1", "location": "Fridge", "opened": "2026-12-09", "thawed": null, "use_by": "2026-12-13"}])
+        );
         for id in &ids[1..] {
             let lot = lot_by_id(&mut store, id, "2026-12-09").unwrap();
-            assert_eq!((lot["location"].as_str(), lot["opened"].is_null(), lot["use_by"].as_str()), (Some("Pantry"), true, Some("2028-12-06")), "{id}");
+            assert_eq!(
+                (
+                    lot["location"].as_str(),
+                    lot["opened"].is_null(),
+                    lot["use_by"].as_str()
+                ),
+                (Some("Pantry"), true, Some("2028-12-06")),
+                "{id}"
+            );
         }
     }
 
@@ -541,41 +736,118 @@ mod tests {
         // Salsa keeps 14 days in the Fridge (its home) and 365 in the Pantry.
         let mut store = crate::testing::kitchen_with(&[("salsa", "2026-12-07")]); // lot-1, due 12-21
         let shut = move_lot(&mut store, "lot-1", "Pantry", "2026-12-08").unwrap();
-        assert_eq!(shut["use_by"], "2026-12-21", "the Pantry does not make it last longer");
+        assert_eq!(
+            shut["use_by"], "2026-12-21",
+            "the Pantry does not make it last longer"
+        );
         move_lot(&mut store, "lot-1", "Fridge", "2026-12-09").unwrap();
-        crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-10", None, None, None).unwrap();
+        crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string()],
+            "2026-12-10",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         let err = move_lot(&mut store, "lot-1", "Pantry", "2026-12-14").unwrap_err();
-        assert!(err.fix().contains("Fridge"), "an opened jar keeps only in the Fridge or the Freezer: {}", err.fix());
-        assert_eq!(lot_by_id(&mut store, "lot-1", "2026-12-14").unwrap()["use_by"], "2026-12-21");
+        assert!(
+            err.fix().contains("Fridge"),
+            "an opened jar keeps only in the Fridge or the Freezer: {}",
+            err.fix()
+        );
+        assert_eq!(
+            lot_by_id(&mut store, "lot-1", "2026-12-14").unwrap()["use_by"],
+            "2026-12-21"
+        );
 
         // Frozen once, thawed, and never frozen again.
         let mut store = crate::testing::kitchen_with(&[("chicken thighs", "2026-12-07")]); // Fridge, due 12-09
-        assert_eq!(move_lot(&mut store, "lot-1", "Freezer", "2026-12-08").unwrap()["use_by"], "2027-09-04");
-        assert_eq!(move_lot(&mut store, "lot-1", "Fridge", "2026-12-20").unwrap()["use_by"], "2026-12-22", "thawed: two fridge days");
+        assert_eq!(
+            move_lot(&mut store, "lot-1", "Freezer", "2026-12-08").unwrap()["use_by"],
+            "2027-09-04"
+        );
+        assert_eq!(
+            move_lot(&mut store, "lot-1", "Fridge", "2026-12-20").unwrap()["use_by"],
+            "2026-12-22",
+            "thawed: two fridge days"
+        );
         let err = move_lot(&mut store, "lot-1", "Freezer", "2026-12-21").unwrap_err();
         assert!(err.to_string().contains("cannot be frozen again"), "{err}");
-        assert_eq!(lot_by_id(&mut store, "lot-1", "2026-12-21").unwrap()["location"], "Fridge");
+        assert_eq!(
+            lot_by_id(&mut store, "lot-1", "2026-12-21").unwrap()["location"],
+            "Fridge"
+        );
     }
 
     #[test]
     fn an_emptied_can_is_not_opened_and_a_frozen_lot_thaws_when_eaten() {
         // A can of black beans holds 2 servings; a meal for two empties it.
-        let mut store = crate::testing::kitchen_with(&[("black beans", "2026-12-07"), ("chicken thighs", "2026-12-07")]);
-        add(&mut store, NewLot { ingredient: "chicken thighs", location: Some("Freezer"), date: Some("2026-12-07"), ..Default::default() }).unwrap(); // lot-3
-        crate::profile::set(&mut store, &Answers { household: Some(2), ..Default::default() }).unwrap();
-        let meal = crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-08", None, None, None).unwrap();
-        assert_eq!(meal["opened"], json!([]), "nothing left in the can: {meal:?}");
+        let mut store = crate::testing::kitchen_with(&[
+            ("black beans", "2026-12-07"),
+            ("chicken thighs", "2026-12-07"),
+        ]);
+        add(
+            &mut store,
+            NewLot {
+                ingredient: "chicken thighs",
+                location: Some("Freezer"),
+                date: Some("2026-12-07"),
+                ..Default::default()
+            },
+        )
+        .unwrap(); // lot-3
+        crate::profile::set(
+            &mut store,
+            &Answers {
+                household: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let meal = crate::meals::ate(
+            &mut store,
+            &["lot-1".to_string()],
+            "2026-12-08",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            meal["opened"],
+            json!([]),
+            "nothing left in the can: {meal:?}"
+        );
         // Two of the three frozen servings: the third thaws into the Fridge.
-        let meal = crate::meals::ate(&mut store, &["lot-3".to_string()], "2026-12-10", None, None, None).unwrap();
-        assert_eq!(meal["opened"], json!([{"lot": "lot-3", "location": "Fridge", "opened": "2026-12-10", "thawed": "2026-12-10", "use_by": "2026-12-12"}]));
+        let meal = crate::meals::ate(
+            &mut store,
+            &["lot-3".to_string()],
+            "2026-12-10",
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            meal["opened"],
+            json!([{"lot": "lot-3", "location": "Fridge", "opened": "2026-12-10", "thawed": "2026-12-10", "use_by": "2026-12-12"}])
+        );
     }
 
     #[test]
     fn binning_before_the_purchase_is_refused() {
         let mut store = crate::testing::kitchen_with(&[("lettuce", "2026-12-07")]);
         let err = bin(&mut store, "lot-1", None, "2026-12-06").unwrap_err();
-        assert!(err.to_string().contains("came into the kitchen on 2026-12-07"), "{err}");
-        assert_eq!(lot_by_id(&mut store, "lot-1", "2026-12-07").unwrap()["servings_left"], json!(4.0));
+        assert!(
+            err.to_string()
+                .contains("came into the kitchen on 2026-12-07"),
+            "{err}"
+        );
+        assert_eq!(
+            lot_by_id(&mut store, "lot-1", "2026-12-07").unwrap()["servings_left"],
+            json!(4.0)
+        );
     }
 
     #[test]
@@ -586,23 +858,81 @@ mod tests {
         let thawed = move_lot(&mut store, "lot-1", "fridge", "2026-12-10").unwrap();
         assert_eq!(thawed["location"], "Fridge");
         assert_eq!(thawed["use_by"], "2026-12-12");
-        assert_eq!(store.scalar("MATCH (:Lot {id: 'lot-1'})-[r:IN]->() RETURN count(r)", Json::Null).unwrap(), json!(1));
-        let refused = |store: &mut Store, id: &str, to: &str, date: &str| move_lot(store, id, to, date).unwrap_err();
-        assert!(refused(&mut store, "lot-1", "Pantry", "2026-12-11").fix().contains("Freezer, Fridge"), "chicken keeps nowhere else");
-        assert!(refused(&mut store, "lot-1", "Fridge", "2026-12-11").to_string().contains("already"));
-        assert!(refused(&mut store, "lot-1", "Freezer", "2026-12-13").to_string().contains("due on 2026-12-12"));
-        assert!(refused(&mut store, "lot-1", "Freezer", "2026-11-30").to_string().contains("after 2026-11-30"));
-        assert!(refused(&mut store, "lot-1", "Freezer", "2026-12-11").to_string().contains("cannot be frozen again"));
-        assert_eq!(refused(&mut store, "lot-9", "Freezer", "2026-12-11").code(), "LOT_NOT_FOUND");
+        assert_eq!(
+            store
+                .scalar(
+                    "MATCH (:Lot {id: 'lot-1'})-[r:IN]->() RETURN count(r)",
+                    Json::Null
+                )
+                .unwrap(),
+            json!(1)
+        );
+        let refused = |store: &mut Store, id: &str, to: &str, date: &str| {
+            move_lot(store, id, to, date).unwrap_err()
+        };
+        assert!(
+            refused(&mut store, "lot-1", "Pantry", "2026-12-11")
+                .fix()
+                .contains("Freezer, Fridge"),
+            "chicken keeps nowhere else"
+        );
+        assert!(
+            refused(&mut store, "lot-1", "Fridge", "2026-12-11")
+                .to_string()
+                .contains("already")
+        );
+        assert!(
+            refused(&mut store, "lot-1", "Freezer", "2026-12-13")
+                .to_string()
+                .contains("due on 2026-12-12")
+        );
+        assert!(
+            refused(&mut store, "lot-1", "Freezer", "2026-11-30")
+                .to_string()
+                .contains("after 2026-11-30")
+        );
+        assert!(
+            refused(&mut store, "lot-1", "Freezer", "2026-12-11")
+                .to_string()
+                .contains("cannot be frozen again")
+        );
+        assert_eq!(
+            refused(&mut store, "lot-9", "Freezer", "2026-12-11").code(),
+            "LOT_NOT_FOUND"
+        );
         bin(&mut store, "lot-1", None, "2026-12-11").unwrap();
-        assert!(refused(&mut store, "lot-1", "Freezer", "2026-12-11").to_string().contains("used up"));
+        assert!(
+            refused(&mut store, "lot-1", "Freezer", "2026-12-11")
+                .to_string()
+                .contains("used up")
+        );
 
         // A leftover keeps only in the Fridge or the Freezer.
         let mut store = crate::testing::kitchen_with(&[("chicken thighs", "2026-12-05")]);
-        let bowl = Leftover { name: "chicken", servings: 1.0, ..Default::default() };
-        crate::meals::ate(&mut store, &["lot-1".into()], "2026-12-05", None, None, Some(&bowl)).unwrap();
-        assert!(move_lot(&mut store, "lot-2", "Pantry", "2026-12-06").unwrap_err().fix().contains("Fridge, Freezer"));
-        assert_eq!(move_lot(&mut store, "lot-2", "Freezer", "2026-12-06").unwrap()["use_by"], "2027-02-04");
+        let bowl = Leftover {
+            name: "chicken",
+            servings: 1.0,
+            ..Default::default()
+        };
+        crate::meals::ate(
+            &mut store,
+            &["lot-1".into()],
+            "2026-12-05",
+            None,
+            None,
+            Some(&bowl),
+        )
+        .unwrap();
+        assert!(
+            move_lot(&mut store, "lot-2", "Pantry", "2026-12-06")
+                .unwrap_err()
+                .fix()
+                .contains("Fridge, Freezer")
+        );
+        assert_eq!(
+            move_lot(&mut store, "lot-2", "Freezer", "2026-12-06").unwrap()["use_by"],
+            "2027-02-04"
+        );
     }
 
     #[test]
@@ -613,7 +943,10 @@ mod tests {
         add_on(&mut store, "chicken thighs", None, "2026-12-01"); // use by 12-03
         add_on(&mut store, "kimchi", None, "2026-08-01"); // use by 11-29: past
         let rows = soon(&mut store, "2026-12-06", SOON_DAYS).unwrap();
-        let names: Vec<&str> = rows.iter().map(|r| r["ingredient"].as_str().unwrap()).collect();
+        let names: Vec<&str> = rows
+            .iter()
+            .map(|r| r["ingredient"].as_str().unwrap())
+            .collect();
         assert_eq!(names, ["kimchi", "chicken thighs", "lettuce"]);
         assert_eq!(rows[0]["location"], "Ferments");
         assert_eq!(rows[0]["days_left"], json!(-7));
@@ -624,30 +957,64 @@ mod tests {
     #[test]
     fn purchases_go_on_trips_with_totals_linked_in_date_order() {
         let mut store = kitchen();
-        let lots = add(&mut store, NewLot { ingredient: "chicken thighs", qty: Some(2.0), date: Some("2026-12-05"), ..Default::default() }).unwrap();
+        let lots = add(
+            &mut store,
+            NewLot {
+                ingredient: "chicken thighs",
+                qty: Some(2.0),
+                date: Some("2026-12-05"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(lots.len(), 2);
         assert_eq!(lots[0]["trip"], "trip-2026-12-05-kroger");
         assert_eq!(lots[0]["kind"], "bought");
         assert_eq!(lots[0]["cost"], json!(2.49));
         add_on(&mut store, "rice", None, "2026-12-05");
-        add(&mut store, NewLot { ingredient: "eggs", trip: Some("trip-2026-12-05-kroger"), ..Default::default() }).unwrap();
+        add(
+            &mut store,
+            NewLot {
+                ingredient: "eggs",
+                trip: Some("trip-2026-12-05-kroger"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         // Added out of order: the chain still follows the dates.
         add_on(&mut store, "lettuce", None, "2026-12-08");
         add_on(&mut store, "salsa", None, "2026-12-01");
-        add(&mut store, NewLot { ingredient: "rice", store: Some("Whole Foods"), date: Some("2026-12-05"), ..Default::default() }).unwrap();
+        add(
+            &mut store,
+            NewLot {
+                ingredient: "rice",
+                store: Some("Whole Foods"),
+                date: Some("2026-12-05"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
 
         let t = trip(&mut store, "trip-2026-12-05-kroger").unwrap();
         assert_eq!(t["store"], "Kroger");
         assert_eq!(t["total"].as_f64().unwrap(), 4.98 + 2.19 + 3.29);
         assert_eq!(t["bought"].as_array().unwrap().len(), 4);
-        assert_eq!(t["bought"][0], json!({"lot": "lot-1", "ingredient": "chicken thighs", "servings": 3.0, "price": 2.49}));
+        assert_eq!(
+            t["bought"][0],
+            json!({"lot": "lot-1", "ingredient": "chicken thighs", "servings": 3.0, "price": 2.49})
+        );
         assert_eq!(t["previous"], "trip-2026-12-01-kroger");
         assert_eq!(t["next"], "trip-2026-12-05-whole-foods");
         let chain = store
             .scalar("MATCH p = (:Trip {id: 'trip-2026-12-01-kroger'})-[:NEXT*]->(:Trip {id: 'trip-2026-12-08-kroger'}) RETURN length(p)", Json::Null)
             .unwrap();
         assert_eq!(chain, json!(3));
-        assert_eq!(store.scalar("MATCH (:Trip)-[r:NEXT]->() RETURN count(r)", Json::Null).unwrap(), json!(3));
+        assert_eq!(
+            store
+                .scalar("MATCH (:Trip)-[r:NEXT]->() RETURN count(r)", Json::Null)
+                .unwrap(),
+            json!(3)
+        );
         let weeks = store
             .rows("MATCH (w:Week)-[:HAS]->(t:Trip) WITH w, count(t) AS trips RETURN toString(w.start) AS week, w.mode AS mode, trips ORDER BY week", Json::Null)
             .unwrap();
@@ -657,21 +1024,59 @@ mod tests {
             "every trip joins the week of its date"
         );
 
-        let err = add(&mut store, NewLot { ingredient: "eggs", trip: Some("trip-9"), ..Default::default() }).unwrap_err();
+        let err = add(
+            &mut store,
+            NewLot {
+                ingredient: "eggs",
+                trip: Some("trip-9"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "TRIP_NOT_FOUND");
-        let err = add(&mut store, NewLot { ingredient: "eggs", trip: Some("trip-2026-12-01-kroger"), store: Some("Kroger"), ..Default::default() }).unwrap_err();
+        let err = add(
+            &mut store,
+            NewLot {
+                ingredient: "eggs",
+                trip: Some("trip-2026-12-01-kroger"),
+                store: Some("Kroger"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         // A refused lot makes no trip.
-        add(&mut store, NewLot { ingredient: "lettuce", location: Some("Freezer"), date: Some("2026-12-20"), ..Default::default() }).unwrap_err();
-        assert_eq!(store.scalar("MATCH (t:Trip) RETURN count(t)", Json::Null).unwrap(), json!(4));
+        add(
+            &mut store,
+            NewLot {
+                ingredient: "lettuce",
+                location: Some("Freezer"),
+                date: Some("2026-12-20"),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            store
+                .scalar("MATCH (t:Trip) RETURN count(t)", Json::Null)
+                .unwrap(),
+            json!(4)
+        );
     }
 
     #[test]
     fn binning_records_servings_date_and_dollars() {
         let mut store = kitchen();
         add_on(&mut store, "lettuce", None, "2026-11-20"); // 4 servings for $1.99, use by 11-27
-        assert_eq!(soon(&mut store, "2026-12-06", 0).unwrap().len(), 1, "expired and not binned: still listed");
-        assert_eq!(expiring(&mut store, "2026-12-06").unwrap()[0]["days_left"], json!(-9));
+        assert_eq!(
+            soon(&mut store, "2026-12-06", 0).unwrap().len(),
+            1,
+            "expired and not binned: still listed"
+        );
+        assert_eq!(
+            expiring(&mut store, "2026-12-06").unwrap()[0]["days_left"],
+            json!(-9)
+        );
         let lot = bin(&mut store, "lot-1", Some(1.0), "2026-11-28").unwrap();
         assert_eq!(lot["servings_left"], json!(3.0));
         assert_eq!(lot["binned"], json!(1.0));
@@ -682,13 +1087,32 @@ mod tests {
         let binnings = store
             .rows("MATCH (b:Binning)-[:BINNED]->(:Lot {id: 'lot-1'}) RETURN toString(b.date) AS date, b.servings AS servings ORDER BY date", Json::Null)
             .unwrap();
-        assert_eq!(json!(binnings), json!([{"date": "2026-11-28", "servings": 1.0}, {"date": "2026-11-29", "servings": 3.0}]), "each binning on its own date");
+        assert_eq!(
+            json!(binnings),
+            json!([{"date": "2026-11-28", "servings": 1.0}, {"date": "2026-11-29", "servings": 3.0}]),
+            "each binning on its own date"
+        );
         assert!(soon(&mut store, "2026-12-06", 0).unwrap().is_empty());
         assert!(expiring(&mut store, "2026-12-06").unwrap().is_empty());
-        assert_eq!(bin(&mut store, "lot-1", None, "2026-11-29").unwrap_err().code(), "INVALID_INPUT");
-        assert_eq!(bin(&mut store, "lot-9", None, "2026-11-29").unwrap_err().code(), "LOT_NOT_FOUND");
+        assert_eq!(
+            bin(&mut store, "lot-1", None, "2026-11-29")
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
+        assert_eq!(
+            bin(&mut store, "lot-9", None, "2026-11-29")
+                .unwrap_err()
+                .code(),
+            "LOT_NOT_FOUND"
+        );
         add_on(&mut store, "rice", None, "2026-11-20");
-        assert_eq!(bin(&mut store, "lot-2", Some(-1.0), "2026-11-29").unwrap_err().code(), "INVALID_INPUT");
+        assert_eq!(
+            bin(&mut store, "lot-2", Some(-1.0), "2026-11-29")
+                .unwrap_err()
+                .code(),
+            "INVALID_INPUT"
+        );
     }
 
     #[test]
@@ -698,6 +1122,9 @@ mod tests {
         add_on(&mut store, "lettuce", None, "2026-12-05"); // use by 12-12
         let rows = expiring(&mut store, "2026-12-06").unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(json!(rows[0]), json!({"lot": "lot-1", "name": "chicken thighs", "location": "Fridge", "servings_left": 3.0, "use_by": "2026-12-07", "days_left": 1}));
+        assert_eq!(
+            json!(rows[0]),
+            json!({"lot": "lot-1", "name": "chicken thighs", "location": "Fridge", "servings_left": 3.0, "use_by": "2026-12-07", "days_left": 1})
+        );
     }
 }

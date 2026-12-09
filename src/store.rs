@@ -54,7 +54,11 @@ impl Store {
         }
         let db = Database::open(path)?;
         let conn = db.connect()?;
-        let mut store = Store { conn, db, path: path.to_string() };
+        let mut store = Store {
+            conn,
+            db,
+            path: path.to_string(),
+        };
         for statement in SCHEMA {
             store.conn.query(statement)?;
         }
@@ -82,7 +86,11 @@ impl Store {
         }
         let db = Database::open_with(path, OpenOptions::with_mode(OpenMode::ReadOnly))?;
         let conn = db.connect()?;
-        Ok(Store { conn, db, path: path.to_string() })
+        Ok(Store {
+            conn,
+            db,
+            path: path.to_string(),
+        })
     }
 
     /// Start a transaction: what follows is written by `commit` or dropped
@@ -123,7 +131,13 @@ impl Store {
         Ok(result
             .rows
             .iter()
-            .map(|row| columns.iter().cloned().zip(row.iter().map(to_json)).collect())
+            .map(|row| {
+                columns
+                    .iter()
+                    .cloned()
+                    .zip(row.iter().map(to_json))
+                    .collect()
+            })
             .collect())
     }
 
@@ -161,12 +175,21 @@ impl Store {
     /// The first row's first column, or `Null` when there is no row.
     pub fn scalar(&mut self, cypher: &str, params: Json) -> Result<Json> {
         let rows = self.rows(cypher, params)?;
-        Ok(rows.into_iter().next().and_then(|r| r.into_iter().next()).map(|(_, v)| v).unwrap_or(Json::Null))
+        Ok(rows
+            .into_iter()
+            .next()
+            .and_then(|r| r.into_iter().next())
+            .map(|(_, v)| v)
+            .unwrap_or(Json::Null))
     }
 
     /// Today's date from the engine's clock, as `YYYY-MM-DD`.
     pub fn today(&mut self) -> Result<String> {
-        Ok(self.scalar("RETURN toString(date()) AS d", Json::Null)?.as_str().unwrap_or_default().to_string())
+        Ok(self
+            .scalar("RETURN toString(date()) AS d", Json::Null)?
+            .as_str()
+            .unwrap_or_default()
+            .to_string())
     }
 
     /// Node counts per label and the constraint names: a quick look inside.
@@ -175,7 +198,10 @@ impl Store {
             "MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS nodes ORDER BY label",
             Json::Null,
         )?;
-        let constraints = self.rows("SHOW CONSTRAINTS YIELD name RETURN name ORDER BY name", Json::Null)?;
+        let constraints = self.rows(
+            "SHOW CONSTRAINTS YIELD name RETURN name ORDER BY name",
+            Json::Null,
+        )?;
         Ok(serde_json::json!({
             "path": self.path,
             "labels": labels,
@@ -205,7 +231,9 @@ fn to_value(json: Json) -> Value {
         },
         Json::String(s) => Value::String(s.into()),
         Json::Array(items) => Value::List(Arc::new(items.into_iter().map(to_value).collect())),
-        Json::Object(map) => Value::Map(Arc::new(map.into_iter().map(|(k, v)| (k, to_value(v))).collect())),
+        Json::Object(map) => Value::Map(Arc::new(
+            map.into_iter().map(|(k, v)| (k, to_value(v))).collect(),
+        )),
     }
 }
 
@@ -214,7 +242,9 @@ fn to_json(value: &Value) -> Json {
         Value::Null => Json::Null,
         Value::Bool(b) => Json::Bool(*b),
         Value::Int(i) => Json::from(*i),
-        Value::Float(f) => serde_json::Number::from_f64(*f).map(Json::Number).unwrap_or(Json::Null),
+        Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map(Json::Number)
+            .unwrap_or(Json::Null),
         Value::String(s) => Json::String(s.to_string()),
         Value::List(items) => Json::Array(items.iter().map(to_json).collect()),
         Value::Map(map) => Json::Object(map.iter().map(|(k, v)| (k.clone(), to_json(v))).collect()),
@@ -240,8 +270,12 @@ mod tests {
     #[test]
     fn ingredient_names_are_unique() {
         let mut store = Store::open(":memory:").unwrap();
-        store.run("CREATE (:Ingredient {name: $n})", json!({"n": "rice"})).unwrap();
-        let err = store.run("CREATE (:Ingredient {name: $n})", json!({"n": "rice"})).unwrap_err();
+        store
+            .run("CREATE (:Ingredient {name: $n})", json!({"n": "rice"}))
+            .unwrap();
+        let err = store
+            .run("CREATE (:Ingredient {name: $n})", json!({"n": "rice"}))
+            .unwrap_err();
         assert_eq!(err.code(), "STORE_ERROR");
     }
 
@@ -249,9 +283,15 @@ mod tests {
     fn json_parameters_round_trip() {
         let mut store = Store::open(":memory:").unwrap();
         let row = store
-            .rows("RETURN $a AS a, $b AS b, $c AS c, $d AS d", json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}}))
+            .rows(
+                "RETURN $a AS a, $b AS b, $c AS c, $d AS d",
+                json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}}),
+            )
             .unwrap();
-        assert_eq!(json!(row[0]), json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}}));
+        assert_eq!(
+            json!(row[0]),
+            json!({"a": 1, "b": 0.5, "c": ["x"], "d": {"k": true}})
+        );
     }
 
     #[test]
@@ -260,14 +300,31 @@ mod tests {
         let seen = store
             .rolled_back(|s| {
                 s.run("CREATE (:Location {name: 'Shelf'})", Json::Null)?;
-                s.scalar("MATCH (l:Location {name: 'Shelf'}) RETURN count(l)", Json::Null)
+                s.scalar(
+                    "MATCH (l:Location {name: 'Shelf'}) RETURN count(l)",
+                    Json::Null,
+                )
             })
             .unwrap();
         assert_eq!(seen, json!(1), "the transaction sees its own write");
-        assert_eq!(store.scalar("MATCH (l:Location {name: 'Shelf'}) RETURN count(l)", Json::Null).unwrap(), json!(0));
+        assert_eq!(
+            store
+                .scalar(
+                    "MATCH (l:Location {name: 'Shelf'}) RETURN count(l)",
+                    Json::Null
+                )
+                .unwrap(),
+            json!(0)
+        );
         let err = store.rolled_back(|s| s.run("CREATE (:Location {name: 'Fridge'})", Json::Null));
-        assert_eq!(err.unwrap_err().code(), "STORE_ERROR", "a failing write still rolls back");
-        store.run("CREATE (:Location {name: 'Shelf'})", Json::Null).unwrap();
+        assert_eq!(
+            err.unwrap_err().code(),
+            "STORE_ERROR",
+            "a failing write still rolls back"
+        );
+        store
+            .run("CREATE (:Location {name: 'Shelf'})", Json::Null)
+            .unwrap();
     }
 
     #[test]
@@ -276,7 +333,9 @@ mod tests {
         let path = dir.join("t.rl");
         let path = path.to_str().unwrap();
         let mut store = Store::open(path).unwrap();
-        store.atomic(|s| s.run("CREATE (:Location {name: 'Shelf'})", Json::Null)).unwrap();
+        store
+            .atomic(|s| s.run("CREATE (:Location {name: 'Shelf'})", Json::Null))
+            .unwrap();
         let failed: Result<()> = store.atomic(|s| {
             s.run("CREATE (:Location {name: 'Cellar'})", Json::Null)?;
             Err(Error::invalid("late failure", "none"))
@@ -284,10 +343,25 @@ mod tests {
         assert!(failed.is_err());
         store.close().unwrap();
         let mut store = Store::open_read_only(path).unwrap();
-        let count = |s: &mut Store, name: &str| s.scalar("MATCH (l:Location {name: $n}) RETURN count(l)", json!({"n": name})).unwrap();
+        let count = |s: &mut Store, name: &str| {
+            s.scalar(
+                "MATCH (l:Location {name: $n}) RETURN count(l)",
+                json!({"n": name}),
+            )
+            .unwrap()
+        };
         assert_eq!(count(&mut store, "Shelf"), json!(1));
-        assert_eq!(count(&mut store, "Cellar"), json!(0), "the failed write was rolled back");
-        assert!(store.run("CREATE (:Location {name: 'Attic'})", Json::Null).is_err(), "a read-only store refuses writes");
+        assert_eq!(
+            count(&mut store, "Cellar"),
+            json!(0),
+            "the failed write was rolled back"
+        );
+        assert!(
+            store
+                .run("CREATE (:Location {name: 'Attic'})", Json::Null)
+                .is_err(),
+            "a read-only store refuses writes"
+        );
         store.close().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -298,10 +372,20 @@ mod tests {
         let path = dir.join("t.rl");
         let path = path.to_str().unwrap();
         let mut store = Store::open(path).unwrap();
-        store.run("CREATE (:Location {name: 'Shelf'})", Json::Null).unwrap();
+        store
+            .run("CREATE (:Location {name: 'Shelf'})", Json::Null)
+            .unwrap();
         store.close().unwrap();
         let mut store = Store::open(path).unwrap();
-        assert_eq!(store.scalar("MATCH (l:Location {name: 'Shelf'}) RETURN count(l)", Json::Null).unwrap(), json!(1));
+        assert_eq!(
+            store
+                .scalar(
+                    "MATCH (l:Location {name: 'Shelf'}) RETURN count(l)",
+                    Json::Null
+                )
+                .unwrap(),
+            json!(1)
+        );
         store.close().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
