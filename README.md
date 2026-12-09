@@ -34,17 +34,17 @@ From the repository root it:
 4. runs the same eight weeks in memory in two more arms, one trip a week on Tuesday and one on Saturday, and all three arms again for seeds 42, 7, 13 and 99, and compares them (`.comparison`),
 5. plans the next week, then asks the seven graph questions below on Monday 2027-02-01 and answers each with its Cypher beside it, one purchase start to finish first.
 
-It takes about 4 seconds (3.97 and 4.21 s for a release build on an Apple-silicon Mac; the 14 runs in memory run in parallel). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 189 bytes of Relate's own bookkeeping.
+It takes about 4 seconds (3.97 and 4.21 s for a release build on an Apple-silicon Mac; the 14 runs in memory run in parallel). The same run gives the same answer and the same graph every time: two runs wrote byte-identical `docs/demo-output.json` and the same nodes, links and properties, while the two `.rl` files differed in 183 bytes of Relate's own bookkeeping.
 
-**Why seed 1.** The store keeps one run, and seed 1 is the seed whose two-trip run fires all three of the simulated person's rules (1 swap, 6 dislikes, bored 8 times), so the store holds a `SWAP`, `DISLIKES` and `BORED_OF` link to inspect. Seed 42, the earlier choice, fires no swap and no dislike in any arm. Swaps, dislikes and times bored, per seed and arm (`.comparison.seeds[].arms`):
+**Why seed 1.** The store keeps one run, and seed 1 is the seed whose two-trip run fires all three of the simulated person's rules (1 swap, 6 dislikes, bored 7 times), so the store holds a `SWAP`, `DISLIKES` and `BORED_OF` link to inspect. Seed 42, the earlier choice, fires no dislike in any arm, and no swap but one with one trip on Saturday. Swaps, dislikes and times bored, per seed and arm (`.comparison.seeds[].arms`):
 
 | Seed | Two trips | One trip, Tuesday | One trip, Saturday |
 |---|---|---|---|
-| 1 | 1, 6, 8 | 2, 7, 7 | 1, 1, 9 |
-| 42 | 0, 0, 7 | 0, 0, 6 | 0, 0, 5 |
-| 7 | 0, 6, 4 | 0, 6, 6 | 1, 4, 5 |
+| 1 | 1, 6, 7 | 2, 7, 7 | 1, 1, 9 |
+| 42 | 0, 0, 7 | 0, 0, 6 | 1, 0, 5 |
+| 7 | 0, 5, 4 | 0, 6, 7 | 1, 4, 5 |
 | 13 | 0, 7, 6 | 1, 6, 6 | 1, 8, 6 |
-| 99 | 0, 3, 6 | 0, 1, 8 | 0, 3, 6 |
+| 99 | 0, 3, 6 | 0, 1, 7 | 0, 3, 6 |
 
 The choice picks which run is stored. It changes no rule: the comparison below runs all five seeds in all three arms either way.
 
@@ -57,7 +57,7 @@ jq '.questions[0]' docs/demo-output.json   # the same trace, with the cancel bes
 
 One row, whose `steps` read as a story. On the committed store, `lot-74` is 20 servings of rice bought at Kroger on Saturday 2027-01-09 for $2.19. That evening the braised pork belly dinner left "braised pork" (2 servings), made from the pork belly and one serving each of two rice lots, $0.11 of this one. On 2027-01-11 a big salad lunch ate one serving of the braised pork and kept the other as "big salad leftovers" (a leftover of a leftover, $0.05 of the rice), which a couscous plate ate on 01-13. Seven meals ate the rice directly, from 01-10 to 01-28. Nine meals ate $0.88 of the rice, nothing was binned, and 12 servings ($1.31) are still in the pantry. Four planned meals from 2027-02-03 to 02-05 hold four of them through `PLANS_TO_USE`. `adds_up` checks that eaten + binned + in stock = $2.19 before rounding; it holds for all 95 purchases in the store, and a test checks it.
 
-The demo then cancels one of those meals inside a Relate transaction and rolls it back: the rice bowl lunch on 2027-02-03 (`meal-229`), on the list of the 2027-02-02 trip. Its holds free one serving each of salsa ($0.44) and the rice ($0.11), each with the planned meals that could take it (question 4's Cypher); none of those meals is short, so the rewritten allocation gives no new holds. The rice bowl's any-protein need goes with it, so one of two packs of black beans leaves the list, which saves $0.89 ($9.84 to $8.95). The committed store still has the meal planned.
+The demo then cancels one of those meals inside a Relate transaction and rolls it back: the rice bowl lunch on 2027-02-03 (`meal-229`), on the list of the 2027-02-02 trip. Its holds free one serving each of salsa ($0.80) and the rice ($0.11), each with the planned meals that could take it (question 4's Cypher); none of those meals is short, so the rewritten allocation gives no new holds. The rice bowl's any-protein need goes with it, so one of two packs of black beans leaves the list, which saves $0.89 ($9.84 to $8.95). The committed store still has the meal planned.
 
 How the demo picks the purchase: of the bought lots that a planned meal on or after the demo's day still holds, the one with the deepest leftover chain down its `MADE_FROM` (at least one leftover), then the lowest id number. The cancelled meal is the first of those holders, in date order, that a coming trip shops for and whose cancel drops a line from the list. One dish rule makes such chains reach the next week: a braised pork belly batch keeps its leftover from the pork belly and the rice (`data/dishes.csv`), as a portion of braised pork over rice would, so rice that keeps for months carries a leftover chain.
 
@@ -108,7 +108,7 @@ Nodes: `Meal` 141, `Product` 114, `Lot` 113 (95 bought, 18 leftovers), `Ingredie
 - `(Ingredient)-[:PAIRS_WITH {score}]->(Ingredient)`: only strong pairs (each ingredient's 3 best against every other slot), so a link means something.
 - `Person` `-[:RATED]->` meals, `-[:DISLIKES]->` and `-[:BORED_OF {until}]->` ingredients.
 
-Links by type (`relate query --database data/pvsc.rl --read-only "MATCH ()-[r]->() RETURN type(r), count(*) ORDER BY type(r)"`): `AT` 14, `BINNED` 27, `BORED_OF` 4, `BOUGHT` 95, `DISLIKES` 6, `HAS` 155, `IN` 113, `IS` 95, `LEFT` 18, `MADE_FROM` 32, `NEEDS` 92, `NEXT` 13, `OF` 114, `OF_DISH` 94, `PAIRS_WITH` 480, `PLANS_TO_USE` 24, `PROVIDES` 18, `RATED` 112, `SELLS` 114, `SWAP` 1, `USED` 298. `BORED_OF` is one link per ingredient (salsa, coconut milk, marinara, gochujang), though the rule fired 8 times; a later bout moves its `until`.
+Links by type (`relate query --database data/pvsc.rl --read-only "MATCH ()-[r]->() RETURN type(r), count(*) ORDER BY type(r)"`): `AT` 14, `BINNED` 27, `BORED_OF` 4, `BOUGHT` 95, `DISLIKES` 6, `HAS` 155, `IN` 113, `IS` 95, `LEFT` 18, `MADE_FROM` 32, `NEEDS` 92, `NEXT` 13, `OF` 114, `OF_DISH` 94, `PAIRS_WITH` 480, `PLANS_TO_USE` 24, `PROVIDES` 18, `RATED` 112, `SELLS` 114, `SWAP` 1, `USED` 298. `BORED_OF` is one link per ingredient (salsa, coconut milk, marinara, gochujang), though the rule fired 7 times; a later bout moves its `until`.
 
 ### The graph questions
 
@@ -148,7 +148,8 @@ Plain aggregates, not graph questions: waste and spending per week (`pvsc log`),
 
 ## What is simulated or estimated
 
-- **Prices are estimates.** Every Kroger and Whole Foods price in `data/catalog.csv` was written by AI as a plausible price and is marked `estimate` with its date. Whole Foods publishes no price API. The app is registered with Kroger's API on its Certification (test) host only, where few products carry a price; live Kroger prices are not wired in yet.
+- **Most prices are estimates.** Every Kroger price in `data/catalog.csv`, and 37 of the 57 Whole Foods prices, was written by AI as a plausible price and is marked `estimate` with its date. The app is registered with Kroger's API on its Certification (test) host only, where few products carry a price; live Kroger prices are not wired in yet.
+- **20 Whole Foods prices are real, and old.** Whole Foods publishes no price API, so these come from [Open Prices](https://prices.openfoodfacts.org/), Open Food Facts' crowd-sourced record of shelf tags and receipts. Each is marked `open-prices:<id>` with the day it was seen; `https://prices.openfoodfacts.org/prices/<id>` shows the record. They were seen between 2025-09-26 and 2026-12-02 at four Whole Foods Market stores in California (Sunnyvale, Los Altos, Palo Alto, Campbell), not in Nashville, and nothing refreshes them. How each was picked: the same food in the same form, with its pack size on record; the store's own brand first, then the newest price, then the pack nearest the Kroger one, then the plain product before the organic one. The row takes that product's brand, pack and servings. Where the price was seen on sale, the regular price is kept. Where no store-brand product of that food and form has its pack size on record, the row is a national brand (rice, bread flour, soy sauce, salsa, pesto, gochujang, sriracha, kimchi, cumin, thyme, sesame oil). At least six are organic, going by the name or brand on record (eggs, carrots, potatoes, sriracha, cumin, thyme), the rice is white basmati and the tofu is extra firm, because those are the products with a pack size on record. The records are crowd-sourced and can be wrong: one named "Organic Chicken Thighs" was left out because the dataset files its barcode under ground chicken, so chicken thighs stay an estimate. The other 37 foods, most of the fresh produce among them, have no Whole Foods record that fits. `duckdb -bail < scripts/check-open-prices.sql` checks the 20 rows against the dataset and prints each product, pack and city.
 - **Pairing scores are real but saved.** They come from the Epicure MCP's (Model Context Protocol, a way for an app to call a tool server) `pairing_score`, captured once into `data/pairings.csv`. `pvsc pairings refresh` resumes: it scores only the pairs not already in the file, so delete the file to fetch them all again.
 - **The weeks are simulated, and the simulation is circular.** The simulated person eats what the planner offers, keeps leftovers by fixed rules, eats out at made-up prices (breakfast $9, lunch $15, dinner $24, give or take 30%), and rates meals from a hidden taste the seed draws. Rules drawn from the seed change what happens:
   - **Skip.** Each planned home dish is skipped with a chance of 1 in 10: the person eats out instead, unplanned, and the food it held stays at home.
@@ -166,31 +167,31 @@ The video recommends two trips a week: a short PCSV trip and a weekend trip. The
 
 | Arm | Binned | Missed meals | What the meals eaten instead cost | Unmet needs | Groceries | Stock left at the end (due within 7 days) | Trips |
 |---|---|---|---|---|---|---|---|
-| Two trips | $297.62 | 19 | $60.12 | 10 | $1,543.56 | $293.60 ($87.28) | 74 |
-| One trip, Tuesday | $240.78 | 37 | $81.99 | 21 | $1,520.52 | $307.41 ($93.14) | 45 |
-| One trip, Saturday | $304.09 | 26 | $59.14 | 6 | $1,642.69 | $313.76 ($84.52) | 45 |
+| Two trips | $281.62 | 19 | $68.59 | 9 | $1,572.04 | $301.80 ($83.60) | 74 |
+| One trip, Tuesday | $239.37 | 33 | $72.28 | 17 | $1,564.13 | $321.89 ($96.84) | 45 |
+| One trip, Saturday | $298.69 | 25 | $56.15 | 6 | $1,672.89 | $327.20 ($84.78) | 45 |
 
 A missed meal is a planned dish not eaten for want of stock. Skipped and busy dishes are the person's choice, so they are not misses. Per seed (`.comparison.seeds`), binned dollars and missed meals:
 
 | Seed | Two trips | One trip, Tuesday | One trip, Saturday |
 |---|---|---|---|
-| 1 | $45.17, 6 missed | $49.67, 4 missed | $52.18, 0 missed |
-| 42 | $61.50, 1 missed | $53.82, 4 missed | $63.23, 1 missed |
-| 7 | $50.61, 8 missed | $42.11, 16 missed | $50.37, 12 missed |
-| 13 | $75.39, 4 missed | $50.47, 10 missed | $67.70, 12 missed |
-| 99 | $64.95, 0 missed | $44.71, 3 missed | $70.61, 1 missed |
+| 1 | $44.00, 6 missed | $47.06, 4 missed | $51.19, 0 missed |
+| 42 | $59.86, 1 missed | $51.54, 2 missed | $61.99, 1 missed |
+| 7 | $40.43, 8 missed | $43.65, 14 missed | $48.20, 11 missed |
+| 13 | $72.17, 4 missed | $44.76, 10 missed | $67.50, 12 missed |
+| 99 | $65.16, 0 missed | $52.36, 3 missed | $69.81, 1 missed |
 
-**What it shows.** No arm wins on every count, and the answer depends on the trip's day and on the seed. One trip on Tuesday binned $56.84 less than two trips over the five seeds, and less on 4 of them (more on seed 1). But it missed 37 planned meals against 19, more on 4 seeds, and left 21 needs unmet against 10: one trip has to buy fresh food days ahead, and food that keeps nowhere that long is not bought. One trip on Saturday binned $6.47 more than two trips (more on seeds 1, 42 and 99, less on 7 and 13) and missed 26 meals against 19, though the meals eaten instead cost about the same ($59.14 against $60.12). It spent more on groceries on all 5 seeds, $99.13 in all; one reason is that its stocking trip on the first Monday covers the meals until Saturday (on seed 1 it cost $35.55, against $7.66 with two trips). Two trips sit between the two on waste and miss the fewest meals. The video's claim is about wasting less. Here a second trip did not reliably waste less: it depends on the day the single trip falls. What a second trip did do was miss fewer planned meals than one Tuesday trip.
+**What it shows.** No arm wins on every count, and the answer depends on the trip's day and on the seed. One trip on Tuesday binned $42.25 less than two trips over the five seeds, and less on 3 of them (more on seeds 1 and 7). But it missed 33 planned meals against 19, more on 4 seeds, and left 17 needs unmet against 9: one trip has to buy fresh food days ahead, and food that keeps nowhere that long is not bought. One trip on Saturday binned $17.07 more than two trips (more on seeds 1, 42, 7 and 99, less on 13) and missed 25 meals against 19, though the meals eaten instead cost less ($56.15 against $68.59). It spent more on groceries on all 5 seeds, $100.85 in all; one reason is that its stocking trip on the first Monday covers the meals until Saturday (on seed 1 it cost $35.55, against $7.66 with two trips). Two trips sit between the two on waste and miss the fewest meals. The video's claim is about wasting less. Here a second trip did not reliably waste less: it depends on the day the single trip falls. What a second trip did do was miss fewer planned meals than one Tuesday trip.
 
-Where the waste happens: all three arms bin most in the weeks of eating out every day, when food already at home spoils ($139.75 with two trips, $108.11 with one on Tuesday, $152.94 with one on Saturday, of the totals above; `.comparison.binned_by_mode`). The foods binned most (`.comparison.top_binned_foods`): with two trips sourdough bread ($44.18), pesto ($26.44), pork belly ($23.96), Greek yogurt ($22.46) and pork bones ($22.41); with one Tuesday trip sourdough bread ($35.68), pork bones ($19.44), pork broth ($17.28), marinara ($15.92) and Greek yogurt ($15.36); with one Saturday trip pork broth ($32.42), salmon fillets ($25.64), marinara ($25.58), pesto ($25.21) and pork belly ($23.96).
+Where the waste happens: all three arms bin most in the weeks of eating out every day, when food already at home spoils ($140.05 with two trips, $112.42 with one on Tuesday, $148.82 with one on Saturday, of the totals above; `.comparison.binned_by_mode`). The foods binned most (`.comparison.top_binned_foods`): with two trips sourdough bread ($41.26), pesto ($25.94), pork belly ($23.96), Greek yogurt ($22.46) and pork bones ($22.41); with one Tuesday trip sourdough bread ($32.06), pork broth ($25.92), Greek yogurt ($16.11), marinara ($15.98) and coconut milk ($13.10); with one Saturday trip pork broth ($32.42), pesto ($27.15), pork belly ($23.96), salmon fillets ($22.64) and marinara ($21.27).
 
 The simulation is circular. The simulated person never changes a plan because of what is in the fridge, which is what a real second trip allows. So this result follows from the planner's rules, and it does not tell you what a real kitchen would do.
 
-**Seed 1, the stored run, week by week** (`.comparison.working`). Two trips binned $0.00, $10.42, $11.59, $0.25, $6.30, $6.31, $10.06 and $0.25 in the eight weeks, $45.17 in all; the largest items were pork bones ($7.47), pork belly ($5.99), pesto ($4.99) and sourdough bread ($4.00). The first stocking trip cost $7.66, and the other 13 trips $264.82. The seed skipped 8 planned dishes and made 1 busy. Six meals were missed. A big salad on 2026-12-14 was short of lettuce, a gochujang tofu bowl on 2027-01-11 of firm tofu, and a big salad on 01-27 of a carb. Three more were unstocked because the person had come to dislike an ingredient: marinara (disliked on 2027-01-09) for a pasta marinara on 01-16 and eggs in tomato sauce on 01-17, and green onions (disliked on 01-26) for ramen on 01-31. At the end $44.90 of food was still in stock, $7.50 of it due within 7 days.
+**Seed 1, the stored run, week by week** (`.comparison.working`). Two trips binned $0.00, $10.42, $11.59, $0.25, $5.59, $5.84, $10.06 and $0.25 in the eight weeks, $44.00 in all; the largest items were pork bones ($7.47), pork belly ($5.99), pesto ($4.79) and sourdough bread ($4.00). The first stocking trip cost $7.66, and the other 13 trips $268.62. The seed skipped 8 planned dishes and made 1 busy. Six meals were missed. A big salad on 2026-12-14 was short of lettuce, a gochujang tofu bowl on 2027-01-11 of firm tofu, and a big salad on 01-27 of a carb. Three more were unstocked because the person had come to dislike an ingredient: marinara (disliked on 2027-01-09) for a pasta marinara on 01-16 and eggs in tomato sauce on 01-17, and green onions (disliked on 01-26) for ramen on 01-31. At the end $46.04 of food was still in stock, $7.04 of it due within 7 days.
 
 ## What AI wrote
 
-AI (Claude, through Claude Code) wrote the code, the Cypher in `queries/`, the prices in `data/catalog.csv`, the dishes in `data/dishes.csv`, this README, and the plan in `PLAN.md`, from the author's spoken brief. Other AI models reviewed sample queries during planning. Gemini 4 Neon reviewed the build; its findings were checked one by one, and the ones that held were fixed. The author directed and reviewed the work.
+AI (Claude, through Claude Code) wrote the code, the Cypher in `queries/`, the estimated prices in `data/catalog.csv`, the dishes in `data/dishes.csv`, this README, and the plan in `PLAN.md`, from the author's spoken brief. AI also picked which Open Prices record stands for each of the 20 Whole Foods products, by the rule under "What is simulated or estimated". Other AI models reviewed sample queries during planning. Gemini 4 Neon reviewed the build; its findings were checked one by one, and the ones that held were fixed. The author directed and reviewed the work.
 
 ## Third-party tools
 
@@ -198,6 +199,8 @@ AI (Claude, through Claude Code) wrote the code, the Cypher in `queries/`, the p
 - [agcli](https://crates.io/crates/agcli) 0.19, the JSON command-line framework (MIT), by the author.
 - [Epicure MCP](https://github.com/KAIKAKU-AI/epicure-mcp) (MIT), for ingredient pairing scores, saved in `data/pairings.csv`.
 - The Kroger Products API, Certification host (`api-ce.kroger.com`), registered for prices; the demo does not call it.
+- [Open Prices](https://prices.openfoodfacts.org/) by Open Food Facts, for 20 Whole Foods prices, read from the dataset [`openfoodfacts/open-prices`](https://huggingface.co/datasets/openfoodfacts/open-prices) on Hugging Face (revision `ea70c02375b5377ee202044af9152d74f6cde00a`, 2026-12-08). `data/catalog.csv` contains information from Open Prices, which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL); so do `data/pvsc.rl` and `docs/demo-output.json`, which are built from it. The products marked `open-prices:<id>` in those three files are offered under the same licence. The demo does not read the dataset.
+- [DuckDB](https://duckdb.org/) (MIT), only for `scripts/check-open-prices.sql`.
 - Rust crates: `serde_json`, `csv`, `tokio`, `ureq`.
 
 ## Develop
@@ -205,6 +208,7 @@ AI (Claude, through Claude Code) wrote the code, the Cypher in `queries/`, the p
 ```bash
 cargo test     # 178 tests; each runs on an in-memory store or a temporary .rl file
 cargo clippy --all-targets -- -D warnings
+duckdb -bail < scripts/check-open-prices.sql   # the 20 Open Prices rows of the catalogue against the dataset; needs a network
 ```
 
 Nashville Automation · Matthias Debernardini

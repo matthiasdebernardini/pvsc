@@ -73,7 +73,7 @@
               }
             ],
             "total": 7.66,
-            "premium_total": 11.56,
+            "premium_total": 12.86,
             "unmet": []
           },
           {
@@ -138,7 +138,7 @@
               }
             ],
             "total": 27.8,
-            "premium_total": 43.6,
+            "premium_total": 49.0,
             "unmet": []
           },
           {
@@ -215,7 +215,7 @@
               }
             ],
             "total": 28.25,
-            "premium_total": 41.09,
+            "premium_total": 44.49,
             "unmet": [],
             "overlap": [],
             "fun_only": [
@@ -226,7 +226,7 @@
           }
         ],
         "groceries": 63.71,
-        "premium_groceries": 96.25,
+        "premium_groceries": 106.35,
         "eat_out": 64.75,
         "cooked": 19.72,
         "binned": 0.0,
@@ -357,7 +357,7 @@
               }
             ],
             "total": 11.45,
-            "premium_total": 17.05,
+            "premium_total": 19.05,
             "unmet": []
           },
           {
@@ -416,7 +416,7 @@
               }
             ],
             "total": 26.42,
-            "premium_total": 39.72,
+            "premium_total": 38.32,
             "unmet": [],
             "overlap": [
               "bell peppers",
@@ -428,7 +428,7 @@
           }
         ],
         "groceries": 37.87,
-        "premium_groceries": 56.77,
+        "premium_groceries": 57.37,
         "eat_out": 24.22,
         "cooked": 33.54,
         "binned": 10.42,
@@ -568,19 +568,19 @@
               {
                 "ingredient": "salsa",
                 "packs": 1,
-                "cost": 3.49,
+                "cost": 4.79,
                 "keep_in": "Fridge"
               }
             ],
-            "total": 8.57,
-            "premium_total": 8.57,
+            "total": 9.87,
+            "premium_total": 9.87,
             "unmet": [],
             "overlap": [],
             "fun_only": []
           }
         ],
-        "groceries": 8.57,
-        "premium_groceries": 8.57,
+        "groceries": 9.87,
+        "premium_groceries": 9.87,
         "eat_out": 278.9,
         "cooked": 0.0,
         "binned": 11.59,
@@ -672,7 +672,7 @@
               {
                 "ingredient": "firm tofu",
                 "packs": 2,
-                "cost": 5.58,
+                "cost": 6.58,
                 "keep_in": "Fridge"
               },
               {
@@ -688,8 +688,8 @@
                 "keep_in": "Pantry"
               }
             ],
-            "total": 14.05,
-            "premium_total": 14.05,
+            "total": 15.05,
+            "premium_total": 15.05,
             "unmet": []
           },
           {
@@ -725,18 +725,18 @@
               {
                 "ingredient": "marinara",
                 "packs": 1,
-                "cost": 3.99,
+                "cost": 2.59,
                 "keep_in": "Pantry"
               },
               {
                 "ingredient": "pesto",
                 "packs": 1,
-                "cost": 4.99,
+                "cost": 4.79,
                 "keep_in": "Fridge"
               }
             ],
-            "total": 30.32,
-            "premium_total": 30.32,
+            "total": 28.72,
+            "premium_total": 28.72,
             "unmet": [],
             "overlap": [],
             "fun_only": [
@@ -745,10 +745,10 @@
             ]
           }
         ],
-        "groceries": 44.37,
-        "premium_groceries": 44.37,
+        "groceries": 43.77,
+        "premium_groceries": 43.77,
         "eat_out": 60.02,
-        "cooked": 28.48,
+        "cooked": 30.34,
         "binned": 0.25,
         "binned_lots": 1,
         "binned_items": [
@@ -800,13 +800,6 @@
         "thawed": [],
         "swaps": [],
         "learned": [
-          {
-            "rule": "bored",
-            "date": "2026-12-29",
-            "ingredient": "salsa",
-            "until": "2027-01-04",
-            "of_last_meals": 3
-          },
           {
             "rule": "bored",
             "date": "2026-12-30",
@@ -865,7 +858,7 @@
               }
             ],
             "total": 15.14,
-            "premium_total": 22.24,
+            "premium_total": 23.24,
             "unmet": []
           },
           {
@@ -906,7 +899,7 @@
               }
             ],
             "total": 14.65,
-            "premium_total": 23.45,
+            "premium_total": 25.55,
             "unmet": [],
             "overlap": [
               "rice"
@@ -918,10 +911,10 @@
           }
         ],
         "groceries": 29.79,
-        "premium_groceries": 45.69,
+        "premium_groceries": 48.79,
         "eat_out": 26.67,
-        "cooked": 38.99,
-        "binned": 6.3,
+        "cooked": 39.02,
+        "binned": 5.59,
         "binned_lots": 2,
         "binned_items": [
           {
@@ -930,15 +923,15 @@
             "kind": "bought",
             "date": "2027-01-10",
             "servings": 4.0,
-            "dollars": 4.99
+            "dollars": 4.79
           },
           {
             "lot": "lot-48",
             "name": "salsa",
             "kind": "bought",
             "date": "2027-01-10",
-            "servings": 3.0,
-            "dollars": 1.31
+            "servings": 1.0,
+            "dollars": 0.8
           }
         ],
         "meals": {
@@ -1040,7 +1033,7 @@
               }
             ],
             "total": 19.28,
-            "premium_total": 27.32,
+            "premium_total": 26.22,
             "unmet": []
           },
           {
@@ -1093,7 +1086,7 @@
               }
             ],
             "total": 25.01,
-            "premium_total": 38.71,
+            "premium_total": 42.21,
             "unmet": [
               {
                 "meal": "meal-137",
@@ -1122,10 +1115,10 @@
           }
         ],
         "groceries": 44.29,
-        "premium_groceries": 66.03,
+        "premium_groceries": 68.43,
         "eat_out": 73.31,
         "cooked": 26.87,
-        "binned": 6.31,
+        "binned": 5.84,
         "binned_lots": 6,
         "binned_items": [
           {
@@ -1142,7 +1135,7 @@
             "kind": "leftover",
             "date": "2027-01-11",
             "servings": 1.0,
-            "dollars": 0.67
+            "dollars": 0.43
           },
           {
             "lot": "lot-71",
@@ -1150,7 +1143,7 @@
             "kind": "leftover",
             "date": "2027-01-11",
             "servings": 1.0,
-            "dollars": 0.67
+            "dollars": 0.43
           },
           {
             "lot": "lot-26",
@@ -1352,7 +1345,7 @@
               {
                 "ingredient": "firm tofu",
                 "packs": 3,
-                "cost": 8.37,
+                "cost": 9.87,
                 "keep_in": "Fridge"
               },
               {
@@ -1370,12 +1363,12 @@
               {
                 "ingredient": "pesto",
                 "packs": 1,
-                "cost": 4.99,
+                "cost": 4.79,
                 "keep_in": "Fridge"
               }
             ],
-            "total": 21.83,
-            "premium_total": 21.83,
+            "total": 23.13,
+            "premium_total": 23.13,
             "unmet": []
           },
           {
@@ -1387,7 +1380,7 @@
               {
                 "ingredient": "eggs",
                 "packs": 1,
-                "cost": 5.49,
+                "cost": 7.49,
                 "keep_in": "Fridge"
               },
               {
@@ -1399,7 +1392,7 @@
               {
                 "ingredient": "sourdough bread",
                 "packs": 1,
-                "cost": 5.99,
+                "cost": 4.49,
                 "keep_in": "Pantry"
               },
               {
@@ -1411,12 +1404,12 @@
               {
                 "ingredient": "salsa",
                 "packs": 1,
-                "cost": 3.49,
+                "cost": 4.79,
                 "keep_in": "Fridge"
               }
             ],
-            "total": 22.05,
-            "premium_total": 22.05,
+            "total": 23.85,
+            "premium_total": 23.85,
             "unmet": [
               {
                 "meal": "meal-196",
@@ -1433,10 +1426,10 @@
             ]
           }
         ],
-        "groceries": 43.88,
-        "premium_groceries": 43.88,
+        "groceries": 46.98,
+        "premium_groceries": 46.98,
         "eat_out": 28.66,
-        "cooked": 34.8,
+        "cooked": 36.75,
         "binned": 0.25,
         "binned_lots": 1,
         "binned_items": [
@@ -1461,7 +1454,7 @@
           "swapped": 1
         },
         "missed": 2,
-        "missed_cost": 7.78,
+        "missed_cost": 7.88,
         "unmet_needs": 1,
         "fallbacks": [
           {
@@ -1535,20 +1528,20 @@
     ],
     "totals": {
       "trips": 14,
-      "groceries": 272.48,
-      "premium_groceries": 361.56,
+      "groceries": 276.28,
+      "premium_groceries": 381.56,
       "eat_out": 809.29,
-      "cooked": 182.41,
-      "binned": 45.17,
-      "spent": 1081.77,
-      "binned_per_week": 5.65,
+      "cooked": 186.24,
+      "binned": 44.0,
+      "spent": 1085.57,
+      "binned_per_week": 5.5,
       "missed": 6,
-      "missed_cost": 18.66,
+      "missed_cost": 18.76,
       "unmet_needs": 3,
       "end_stock": {
-        "due_within_7_days": 7.5,
-        "later": 37.4,
-        "total": 44.9
+        "due_within_7_days": 7.04,
+        "later": 39.0,
+        "total": 46.04
       },
       "past_due_not_binned": 0.0,
       "fallbacks": {
@@ -1559,7 +1552,7 @@
       },
       "swaps": 1,
       "dislikes": 6,
-      "bored": 8,
+      "bored": 7,
       "thawed": 4,
       "plan_changes": 0
     },
@@ -1621,19 +1614,19 @@
         "seed": 1,
         "arms": {
           "two": {
-            "binned": 45.17,
+            "binned": 44.0,
             "missed": 6,
-            "missed_cost": 18.66,
+            "missed_cost": 18.76,
             "unmet_needs": 3,
-            "groceries": 272.48,
+            "groceries": 276.28,
             "eat_out": 809.29,
-            "cooked": 182.41,
-            "end_stock": 44.9,
+            "cooked": 186.24,
+            "end_stock": 46.04,
             "trips": 14,
             "end_stock_split": {
-              "due_within_7_days": 7.5,
-              "later": 37.4,
-              "total": 44.9
+              "due_within_7_days": 7.04,
+              "later": 39.0,
+              "total": 46.04
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1644,23 +1637,23 @@
             },
             "swaps": 1,
             "dislikes": 6,
-            "bored": 8,
+            "bored": 7,
             "thawed": 4
           },
           "one_tue": {
-            "binned": 49.67,
+            "binned": 47.06,
             "missed": 4,
             "missed_cost": 12.38,
             "unmet_needs": 3,
-            "groceries": 292.92,
+            "groceries": 297.12,
             "eat_out": 809.29,
-            "cooked": 191.36,
-            "end_stock": 51.9,
+            "cooked": 197.44,
+            "end_stock": 52.62,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 1.19,
-              "later": 50.71,
-              "total": 51.9
+              "due_within_7_days": 1.6,
+              "later": 51.02,
+              "total": 52.62
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1675,19 +1668,19 @@
             "thawed": 8
           },
           "one_sat": {
-            "binned": 52.18,
+            "binned": 51.19,
             "missed": 0,
             "missed_cost": 0.0,
             "unmet_needs": 0,
-            "groceries": 308.74,
+            "groceries": 311.34,
             "eat_out": 809.29,
-            "cooked": 203.35,
-            "end_stock": 53.21,
+            "cooked": 207.05,
+            "end_stock": 53.1,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 12.48,
-              "later": 40.73,
-              "total": 53.21
+              "due_within_7_days": 12.54,
+              "later": 40.56,
+              "total": 53.1
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1701,27 +1694,27 @@
           }
         },
         "binned_minus_two": {
-          "one_tue": 4.5,
-          "one_sat": 7.01
+          "one_tue": 3.06,
+          "one_sat": 7.19
         }
       },
       {
         "seed": 42,
         "arms": {
           "two": {
-            "binned": 61.5,
+            "binned": 59.86,
             "missed": 1,
             "missed_cost": 5.72,
             "unmet_needs": 0,
-            "groceries": 326.42,
+            "groceries": 329.32,
             "eat_out": 790.21,
-            "cooked": 202.82,
-            "end_stock": 62.11,
+            "cooked": 206.43,
+            "end_stock": 63.03,
             "trips": 15,
             "end_stock_split": {
-              "due_within_7_days": 31.36,
-              "later": 30.74,
-              "total": 62.11
+              "due_within_7_days": 29.9,
+              "later": 33.13,
+              "total": 63.03
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1735,25 +1728,25 @@
             "thawed": 14
           },
           "one_tue": {
-            "binned": 53.82,
-            "missed": 4,
-            "missed_cost": 13.09,
+            "binned": 51.54,
+            "missed": 2,
+            "missed_cost": 4.0,
             "unmet_needs": 1,
-            "groceries": 336.69,
+            "groceries": 343.68,
             "eat_out": 790.21,
-            "cooked": 217.56,
-            "end_stock": 65.31,
+            "cooked": 219.35,
+            "end_stock": 72.79,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 29.11,
-              "later": 36.2,
-              "total": 65.31
+              "due_within_7_days": 29.95,
+              "later": 42.84,
+              "total": 72.79
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
               "busy": 3,
               "skipped": 8,
-              "uncovered": 3,
+              "uncovered": 1,
               "unstocked": 1
             },
             "swaps": 0,
@@ -1762,19 +1755,19 @@
             "thawed": 17
           },
           "one_sat": {
-            "binned": 63.23,
+            "binned": 61.99,
             "missed": 1,
             "missed_cost": 2.75,
             "unmet_needs": 0,
-            "groceries": 329.12,
+            "groceries": 337.53,
             "eat_out": 790.21,
-            "cooked": 204.21,
-            "end_stock": 61.67,
+            "cooked": 209.42,
+            "end_stock": 66.12,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 10.16,
-              "later": 51.51,
-              "total": 61.67
+              "due_within_7_days": 13.88,
+              "later": 52.24,
+              "total": 66.12
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1782,94 +1775,94 @@
               "skipped": 8,
               "uncovered": 1
             },
-            "swaps": 0,
+            "swaps": 1,
             "dislikes": 0,
             "bored": 5,
             "thawed": 11
           }
         },
         "binned_minus_two": {
-          "one_tue": -7.68,
-          "one_sat": 1.73
+          "one_tue": -8.32,
+          "one_sat": 2.13
         }
       },
       {
         "seed": 7,
         "arms": {
           "two": {
-            "binned": 50.61,
+            "binned": 40.43,
             "missed": 8,
-            "missed_cost": 24.88,
-            "unmet_needs": 4,
-            "groceries": 319.38,
+            "missed_cost": 33.25,
+            "unmet_needs": 3,
+            "groceries": 330.56,
             "eat_out": 781.98,
-            "cooked": 201.59,
-            "end_stock": 67.19,
+            "cooked": 217.72,
+            "end_stock": 72.41,
             "trips": 15,
             "end_stock_split": {
-              "due_within_7_days": 14.55,
-              "later": 52.64,
-              "total": 67.19
+              "due_within_7_days": 14.57,
+              "later": 57.84,
+              "total": 72.41
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
               "busy": 2,
               "skipped": 6,
-              "uncovered": 4,
-              "unstocked": 4
+              "uncovered": 5,
+              "unstocked": 3
             },
             "swaps": 0,
-            "dislikes": 6,
+            "dislikes": 5,
             "bored": 4,
             "thawed": 8
           },
           "one_tue": {
-            "binned": 42.11,
-            "missed": 16,
-            "missed_cost": 29.94,
-            "unmet_needs": 9,
-            "groceries": 282.88,
+            "binned": 43.65,
+            "missed": 14,
+            "missed_cost": 29.32,
+            "unmet_needs": 5,
+            "groceries": 296.53,
             "eat_out": 781.98,
-            "cooked": 182.59,
-            "end_stock": 58.18,
+            "cooked": 193.58,
+            "end_stock": 59.3,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 18.65,
-              "later": 39.53,
-              "total": 58.18
+              "due_within_7_days": 21.95,
+              "later": 37.35,
+              "total": 59.3
+            },
+            "past_due_not_binned": 0.0,
+            "fallbacks": {
+              "busy": 2,
+              "skipped": 6,
+              "uncovered": 9,
+              "unstocked": 5
+            },
+            "swaps": 0,
+            "dislikes": 6,
+            "bored": 7,
+            "thawed": 5
+          },
+          "one_sat": {
+            "binned": 48.2,
+            "missed": 11,
+            "missed_cost": 29.82,
+            "unmet_needs": 3,
+            "groceries": 331.75,
+            "eat_out": 781.98,
+            "cooked": 221.98,
+            "end_stock": 61.57,
+            "trips": 9,
+            "end_stock_split": {
+              "due_within_7_days": 19.63,
+              "later": 41.94,
+              "total": 61.57
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
               "busy": 1,
               "skipped": 6,
               "uncovered": 8,
-              "unstocked": 8
-            },
-            "swaps": 0,
-            "dislikes": 6,
-            "bored": 6,
-            "thawed": 4
-          },
-          "one_sat": {
-            "binned": 50.37,
-            "missed": 12,
-            "missed_cost": 32.81,
-            "unmet_needs": 3,
-            "groceries": 322.66,
-            "eat_out": 781.98,
-            "cooked": 217.29,
-            "end_stock": 54.99,
-            "trips": 9,
-            "end_stock_split": {
-              "due_within_7_days": 18.91,
-              "later": 36.08,
-              "total": 54.99
-            },
-            "past_due_not_binned": 0.0,
-            "fallbacks": {
-              "busy": 1,
-              "skipped": 6,
-              "uncovered": 9,
               "unstocked": 3
             },
             "swaps": 1,
@@ -1879,27 +1872,27 @@
           }
         },
         "binned_minus_two": {
-          "one_tue": -8.5,
-          "one_sat": -0.24
+          "one_tue": 3.22,
+          "one_sat": 7.77
         }
       },
       {
         "seed": 13,
         "arms": {
           "two": {
-            "binned": 75.39,
+            "binned": 72.17,
             "missed": 4,
             "missed_cost": 10.86,
             "unmet_needs": 3,
-            "groceries": 322.68,
+            "groceries": 326.98,
             "eat_out": 748.19,
-            "cooked": 187.76,
-            "end_stock": 59.53,
+            "cooked": 195.31,
+            "end_stock": 59.5,
             "trips": 15,
             "end_stock_split": {
-              "due_within_7_days": 25.91,
-              "later": 33.62,
-              "total": 59.53
+              "due_within_7_days": 24.28,
+              "later": 35.22,
+              "total": 59.5
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1914,19 +1907,19 @@
             "thawed": 13
           },
           "one_tue": {
-            "binned": 50.47,
+            "binned": 44.76,
             "missed": 10,
             "missed_cost": 19.95,
             "unmet_needs": 7,
-            "groceries": 312.97,
+            "groceries": 316.06,
             "eat_out": 736.33,
-            "cooked": 189.88,
-            "end_stock": 72.62,
+            "cooked": 199.15,
+            "end_stock": 72.15,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 25.59,
-              "later": 47.03,
-              "total": 72.62
+              "due_within_7_days": 23.49,
+              "later": 48.67,
+              "total": 72.15
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1941,19 +1934,19 @@
             "thawed": 15
           },
           "one_sat": {
-            "binned": 67.7,
+            "binned": 67.5,
             "missed": 12,
             "missed_cost": 21.44,
             "unmet_needs": 3,
-            "groceries": 350.77,
+            "groceries": 354.57,
             "eat_out": 748.19,
-            "cooked": 206.69,
-            "end_stock": 76.38,
+            "cooked": 209.79,
+            "end_stock": 77.28,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 24.34,
-              "later": 52.04,
-              "total": 76.38
+              "due_within_7_days": 22.05,
+              "later": 55.23,
+              "total": 77.28
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -1969,27 +1962,27 @@
           }
         },
         "binned_minus_two": {
-          "one_tue": -24.92,
-          "one_sat": -7.69
+          "one_tue": -27.41,
+          "one_sat": -4.67
         }
       },
       {
         "seed": 99,
         "arms": {
           "two": {
-            "binned": 64.95,
+            "binned": 65.16,
             "missed": 0,
             "missed_cost": 0.0,
             "unmet_needs": 0,
-            "groceries": 302.6,
+            "groceries": 308.9,
             "eat_out": 853.97,
-            "cooked": 177.79,
-            "end_stock": 59.87,
+            "cooked": 182.92,
+            "end_stock": 60.82,
             "trips": 15,
             "end_stock_split": {
-              "due_within_7_days": 7.96,
-              "later": 51.9,
-              "total": 59.87
+              "due_within_7_days": 7.81,
+              "later": 53.0,
+              "total": 60.82
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -2002,19 +1995,19 @@
             "thawed": 10
           },
           "one_tue": {
-            "binned": 44.71,
+            "binned": 52.36,
             "missed": 3,
             "missed_cost": 6.63,
             "unmet_needs": 1,
-            "groceries": 295.06,
+            "groceries": 310.74,
             "eat_out": 853.97,
-            "cooked": 190.94,
-            "end_stock": 59.4,
+            "cooked": 193.36,
+            "end_stock": 65.03,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 18.6,
-              "later": 40.8,
-              "total": 59.4
+              "due_within_7_days": 19.85,
+              "later": 45.17,
+              "total": 65.03
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -2025,23 +2018,23 @@
             },
             "swaps": 0,
             "dislikes": 1,
-            "bored": 8,
+            "bored": 7,
             "thawed": 10
           },
           "one_sat": {
-            "binned": 70.61,
+            "binned": 69.81,
             "missed": 1,
             "missed_cost": 2.14,
             "unmet_needs": 0,
-            "groceries": 331.4,
+            "groceries": 337.7,
             "eat_out": 853.97,
-            "cooked": 193.28,
-            "end_stock": 67.51,
+            "cooked": 198.76,
+            "end_stock": 69.13,
             "trips": 9,
             "end_stock_split": {
-              "due_within_7_days": 18.63,
-              "later": 48.88,
-              "total": 67.51
+              "due_within_7_days": 16.68,
+              "later": 52.45,
+              "total": 69.13
             },
             "past_due_not_binned": 0.0,
             "fallbacks": {
@@ -2056,71 +2049,71 @@
           }
         },
         "binned_minus_two": {
-          "one_tue": -20.24,
-          "one_sat": 5.66
+          "one_tue": -12.8,
+          "one_sat": 4.65
         }
       }
     ],
     "sums": {
       "two": {
-        "binned": 297.62,
+        "binned": 281.62,
         "missed": 19,
-        "missed_cost": 60.12,
-        "unmet_needs": 10,
-        "groceries": 1543.56,
+        "missed_cost": 68.59,
+        "unmet_needs": 9,
+        "groceries": 1572.04,
         "eat_out": 3983.64,
-        "cooked": 952.37,
-        "end_stock": 293.6,
+        "cooked": 988.62,
+        "end_stock": 301.8,
         "trips": 74,
         "fallbacks": {
           "busy": 8,
           "skipped": 37,
-          "uncovered": 9,
-          "unstocked": 10
+          "uncovered": 10,
+          "unstocked": 9
         },
         "swaps": 1,
-        "dislikes": 22,
-        "bored": 31,
+        "dislikes": 21,
+        "bored": 30,
         "thawed": 49
       },
       "one_tue": {
-        "binned": 240.78,
-        "missed": 37,
-        "missed_cost": 81.99,
-        "unmet_needs": 21,
-        "groceries": 1520.52,
+        "binned": 239.37,
+        "missed": 33,
+        "missed_cost": 72.28,
+        "unmet_needs": 17,
+        "groceries": 1564.13,
         "eat_out": 3971.78,
-        "cooked": 972.33,
-        "end_stock": 307.41,
+        "cooked": 1002.88,
+        "end_stock": 321.89,
         "trips": 45,
         "fallbacks": {
-          "busy": 7,
+          "busy": 8,
           "skipped": 36,
-          "uncovered": 17,
-          "unstocked": 20
+          "uncovered": 16,
+          "unstocked": 17
         },
         "swaps": 3,
         "dislikes": 20,
         "bored": 33,
-        "thawed": 54
+        "thawed": 55
       },
       "one_sat": {
-        "binned": 304.09,
-        "missed": 26,
-        "missed_cost": 59.14,
+        "binned": 298.69,
+        "missed": 25,
+        "missed_cost": 56.15,
         "unmet_needs": 6,
-        "groceries": 1642.69,
+        "groceries": 1672.89,
         "eat_out": 3983.64,
-        "cooked": 1024.82,
-        "end_stock": 313.76,
+        "cooked": 1047.0,
+        "end_stock": 327.2,
         "trips": 45,
         "fallbacks": {
           "busy": 8,
           "skipped": 37,
-          "uncovered": 20,
+          "uncovered": 19,
           "unstocked": 6
         },
-        "swaps": 3,
+        "swaps": 4,
         "dislikes": 16,
         "bored": 31,
         "thawed": 54
@@ -2128,60 +2121,60 @@
     },
     "binned_vs_first_arm": {
       "one_tue": {
-        "binned_less": 4,
-        "binned_more": 1,
+        "binned_less": 3,
+        "binned_more": 2,
         "same": 0,
         "per_seed": [
-          4.5,
-          -7.68,
-          -8.5,
-          -24.92,
-          -20.24
+          3.06,
+          -8.32,
+          3.22,
+          -27.41,
+          -12.8
         ]
       },
       "one_sat": {
-        "binned_less": 2,
-        "binned_more": 3,
+        "binned_less": 1,
+        "binned_more": 4,
         "same": 0,
         "per_seed": [
-          7.01,
-          1.73,
-          -0.24,
-          -7.69,
-          5.66
+          7.19,
+          2.13,
+          7.77,
+          -4.67,
+          4.65
         ]
       }
     },
     "binned_by_mode": {
       "two": {
-        "economical": 60.58,
-        "home": 90.07,
-        "out": 139.75,
-        "premium": 7.21
+        "economical": 44.68,
+        "home": 92.07,
+        "out": 140.05,
+        "premium": 4.81
       },
       "one_tue": {
-        "economical": 53.19,
-        "home": 67.34,
-        "out": 108.11,
-        "premium": 12.16
+        "economical": 43.09,
+        "home": 74.23,
+        "out": 112.42,
+        "premium": 9.63
       },
       "one_sat": {
-        "economical": 52.99,
-        "home": 80.66,
-        "out": 152.94,
-        "premium": 17.51
+        "economical": 49.51,
+        "home": 79.71,
+        "out": 148.82,
+        "premium": 20.68
       }
     },
     "top_binned_foods": {
       "two": [
         {
           "food": "sourdough bread",
-          "binned": 44.18,
+          "binned": 41.26,
           "binnings": 17
         },
         {
           "food": "pesto",
-          "binned": 26.44,
+          "binned": 25.94,
           "binnings": 9
         },
         {
@@ -2206,7 +2199,7 @@
         },
         {
           "food": "marinara",
-          "binned": 18.59,
+          "binned": 17.74,
           "binnings": 17
         },
         {
@@ -2215,51 +2208,56 @@
           "binnings": 12
         },
         {
-          "food": "rice bowl leftovers",
-          "binned": 12.31,
-          "binnings": 5
-        },
-        {
           "food": "salmon fillets",
           "binned": 11.98,
           "binnings": 2
+        },
+        {
+          "food": "miso salmon with sweet potatoes leftovers",
+          "binned": 11.57,
+          "binnings": 4
         }
       ],
       "one_tue": [
         {
           "food": "sourdough bread",
-          "binned": 35.68,
+          "binned": 32.06,
           "binnings": 12
         },
         {
-          "food": "pork bones",
-          "binned": 19.44,
-          "binnings": 6
-        },
-        {
           "food": "pork broth",
-          "binned": 17.28,
-          "binnings": 2
-        },
-        {
-          "food": "marinara",
-          "binned": 15.92,
-          "binnings": 17
+          "binned": 25.92,
+          "binnings": 3
         },
         {
           "food": "greek yogurt",
-          "binned": 15.36,
+          "binned": 16.11,
           "binnings": 6
         },
         {
+          "food": "marinara",
+          "binned": 15.98,
+          "binnings": 18
+        },
+        {
           "food": "coconut milk",
-          "binned": 14.17,
-          "binnings": 14
+          "binned": 13.1,
+          "binnings": 13
         },
         {
           "food": "miso salmon with sweet potatoes leftovers",
           "binned": 12.69,
           "binnings": 4
+        },
+        {
+          "food": "pork belly",
+          "binned": 11.98,
+          "binnings": 2
+        },
+        {
+          "food": "pork bones",
+          "binned": 11.97,
+          "binnings": 3
         },
         {
           "food": "salmon fillets",
@@ -2269,12 +2267,7 @@
         {
           "food": "pesto",
           "binned": 8.99,
-          "binnings": 5
-        },
-        {
-          "food": "pcsv meal leftovers",
-          "binned": 8.32,
-          "binnings": 7
+          "binnings": 6
         }
       ],
       "one_sat": [
@@ -2284,18 +2277,8 @@
           "binnings": 4
         },
         {
-          "food": "salmon fillets",
-          "binned": 25.64,
-          "binnings": 6
-        },
-        {
-          "food": "marinara",
-          "binned": 25.58,
-          "binnings": 18
-        },
-        {
           "food": "pesto",
-          "binned": 25.21,
+          "binned": 27.15,
           "binnings": 11
         },
         {
@@ -2304,8 +2287,18 @@
           "binnings": 4
         },
         {
+          "food": "salmon fillets",
+          "binned": 22.64,
+          "binnings": 5
+        },
+        {
+          "food": "marinara",
+          "binned": 21.27,
+          "binnings": 18
+        },
+        {
           "food": "coconut milk",
-          "binned": 21.14,
+          "binned": 20.31,
           "binnings": 15
         },
         {
@@ -2319,14 +2312,14 @@
           "binnings": 5
         },
         {
+          "food": "lettuce",
+          "binned": 15.22,
+          "binnings": 11
+        },
+        {
           "food": "pork bones",
           "binned": 14.94,
           "binnings": 6
-        },
-        {
-          "food": "lettuce",
-          "binned": 14.47,
-          "binnings": 11
         }
       ]
     },
@@ -2376,7 +2369,7 @@
             {
               "week": "2027-01-04",
               "mode": "economical",
-              "binned": 6.3,
+              "binned": 5.59,
               "missed": 0,
               "missed_cost": 0.0,
               "unmet_needs": 0,
@@ -2385,7 +2378,7 @@
             {
               "week": "2027-01-11",
               "mode": "home",
-              "binned": 6.31,
+              "binned": 5.84,
               "missed": 3,
               "missed_cost": 7.69,
               "unmet_needs": 2,
@@ -2405,7 +2398,7 @@
               "mode": "premium",
               "binned": 0.25,
               "missed": 2,
-              "missed_cost": 7.78,
+              "missed_cost": 7.88,
               "unmet_needs": 1,
               "trips": 2
             }
@@ -2416,7 +2409,7 @@
               "date": "2026-12-07",
               "total": 7.66
             },
-            "the_rest": 264.82
+            "the_rest": 268.62
           },
           "binned_items": [
             {
@@ -2529,15 +2522,15 @@
               "kind": "bought",
               "date": "2027-01-10",
               "servings": 4.0,
-              "dollars": 4.99
+              "dollars": 4.79
             },
             {
               "lot": "lot-48",
               "name": "salsa",
               "kind": "bought",
               "date": "2027-01-10",
-              "servings": 3.0,
-              "dollars": 1.31
+              "servings": 1.0,
+              "dollars": 0.8
             },
             {
               "lot": "lot-67",
@@ -2553,7 +2546,7 @@
               "kind": "leftover",
               "date": "2027-01-11",
               "servings": 1.0,
-              "dollars": 0.67
+              "dollars": 0.43
             },
             {
               "lot": "lot-71",
@@ -2561,7 +2554,7 @@
               "kind": "leftover",
               "date": "2027-01-11",
               "servings": 1.0,
-              "dollars": 0.67
+              "dollars": 0.43
             },
             {
               "lot": "lot-26",
@@ -2866,7 +2859,7 @@
             {
               "week": "2027-01-04",
               "mode": "economical",
-              "binned": 19.53,
+              "binned": 18.22,
               "missed": 2,
               "missed_cost": 7.72,
               "unmet_needs": 2,
@@ -2884,7 +2877,7 @@
             {
               "week": "2027-01-18",
               "mode": "out",
-              "binned": 10.22,
+              "binned": 10.37,
               "missed": 0,
               "missed_cost": 0.0,
               "unmet_needs": 0,
@@ -2893,7 +2886,7 @@
             {
               "week": "2027-01-25",
               "mode": "premium",
-              "binned": 5.09,
+              "binned": 3.64,
               "missed": 0,
               "missed_cost": 0.0,
               "unmet_needs": 0,
@@ -2906,7 +2899,7 @@
               "date": "2026-12-07",
               "total": 7.66
             },
-            "the_rest": 285.26
+            "the_rest": 289.46
           },
           "binned_items": [
             {
@@ -2987,7 +2980,7 @@
               "kind": "bought",
               "date": "2027-01-04",
               "servings": 7.0,
-              "dollars": 5.24
+              "dollars": 3.93
             },
             {
               "lot": "lot-60",
@@ -3083,15 +3076,15 @@
               "kind": "leftover",
               "date": "2027-01-22",
               "servings": 2.0,
-              "dollars": 1.65
+              "dollars": 1.8
             },
             {
               "lot": "lot-54",
               "name": "potatoes",
               "kind": "bought",
               "date": "2027-01-29",
-              "servings": 7.0,
-              "dollars": 4.19
+              "servings": 3.0,
+              "dollars": 2.74
             },
             {
               "lot": "lot-62",
@@ -3300,7 +3293,7 @@
             {
               "week": "2027-01-04",
               "mode": "economical",
-              "binned": 3.57,
+              "binned": 3.29,
               "missed": 0,
               "missed_cost": 0.0,
               "unmet_needs": 0,
@@ -3309,7 +3302,7 @@
             {
               "week": "2027-01-11",
               "mode": "home",
-              "binned": 9.61,
+              "binned": 8.91,
               "missed": 0,
               "missed_cost": 0.0,
               "unmet_needs": 0,
@@ -3340,7 +3333,7 @@
               "date": "2026-12-07",
               "total": 35.55
             },
-            "the_rest": 273.19
+            "the_rest": 275.79
           },
           "binned_items": [
             {
@@ -3453,7 +3446,7 @@
               "kind": "bought",
               "date": "2027-01-10",
               "servings": 1.0,
-              "dollars": 1.25
+              "dollars": 1.2
             },
             {
               "lot": "lot-74",
@@ -3461,7 +3454,7 @@
               "kind": "leftover",
               "date": "2027-01-10",
               "servings": 1.0,
-              "dollars": 0.67
+              "dollars": 0.43
             },
             {
               "lot": "lot-69",
@@ -3485,7 +3478,7 @@
               "kind": "bought",
               "date": "2027-01-14",
               "servings": 3.0,
-              "dollars": 2.0
+              "dollars": 1.3
             },
             {
               "lot": "lot-94",
@@ -4420,7 +4413,7 @@
             "name": "salsa",
             "need": "any sauce",
             "servings": 1.0,
-            "dollars": 0.44,
+            "dollars": 0.8,
             "could_take": [
               {
                 "date": "2027-02-01",
@@ -5872,15 +5865,15 @@
               "via": []
             },
             {
-              "date": "2026-12-30",
-              "meal": "meal-75",
-              "time": "lunch",
+              "date": "2026-12-29",
+              "meal": "meal-74",
+              "time": "dinner",
               "via": []
             },
             {
               "date": "2026-12-30",
-              "meal": "meal-76",
-              "time": "dinner",
+              "meal": "meal-75",
+              "time": "lunch",
               "via": []
             },
             {
@@ -6257,8 +6250,8 @@
           "bought_on": "2026-12-26",
           "bought": "salsa",
           "lot": "lot-48",
-          "servings": 8.0,
-          "price": 3.49,
+          "servings": 6.0,
+          "price": 4.79,
           "meals": 5,
           "fed": [
             {
@@ -6274,8 +6267,8 @@
               "via": []
             },
             {
-              "date": "2026-12-29",
-              "meal": "meal-74",
+              "date": "2026-12-30",
+              "meal": "meal-76",
               "time": "dinner",
               "via": []
             },
@@ -6294,7 +6287,7 @@
           ],
           "after_next_trip": 3,
           "next_trip": "2026-12-29",
-          "binned": 3.0,
+          "binned": 1.0,
           "leftovers_binned": 0,
           "left": 0.0,
           "in_stock": [],
@@ -6307,7 +6300,7 @@
           "bought": "firm tofu",
           "lot": "lot-49",
           "servings": 3.0,
-          "price": 2.79,
+          "price": 3.29,
           "meals": 3,
           "fed": [
             {
@@ -6344,7 +6337,7 @@
           "bought": "firm tofu",
           "lot": "lot-50",
           "servings": 3.0,
-          "price": 2.79,
+          "price": 3.29,
           "meals": 3,
           "fed": [
             {
@@ -6699,7 +6692,7 @@
           "bought": "marinara",
           "lot": "lot-60",
           "servings": 6.0,
-          "price": 3.99,
+          "price": 2.59,
           "meals": 4,
           "fed": [
             {
@@ -6742,7 +6735,7 @@
           "bought": "pesto",
           "lot": "lot-61",
           "servings": 4.0,
-          "price": 4.99,
+          "price": 4.79,
           "meals": 0,
           "fed": [],
           "after_next_trip": 0,
@@ -7888,7 +7881,7 @@
           "bought": "firm tofu",
           "lot": "lot-101",
           "servings": 3.0,
-          "price": 2.79,
+          "price": 3.29,
           "meals": 3,
           "fed": [
             {
@@ -7925,7 +7918,7 @@
           "bought": "firm tofu",
           "lot": "lot-102",
           "servings": 3.0,
-          "price": 2.79,
+          "price": 3.29,
           "meals": 3,
           "fed": [
             {
@@ -7962,7 +7955,7 @@
           "bought": "firm tofu",
           "lot": "lot-103",
           "servings": 3.0,
-          "price": 2.79,
+          "price": 3.29,
           "meals": 3,
           "fed": [
             {
@@ -8123,7 +8116,7 @@
           "bought": "pesto",
           "lot": "lot-107",
           "servings": 4.0,
-          "price": 4.99,
+          "price": 4.79,
           "meals": 4,
           "fed": [
             {
@@ -8166,7 +8159,7 @@
           "bought": "eggs",
           "lot": "lot-108",
           "servings": 6.0,
-          "price": 5.49,
+          "price": 7.49,
           "meals": 2,
           "fed": [
             {
@@ -8242,7 +8235,7 @@
           "bought": "sourdough bread",
           "lot": "lot-110",
           "servings": 8.0,
-          "price": 5.99,
+          "price": 4.49,
           "meals": 2,
           "fed": [
             {
@@ -8310,8 +8303,8 @@
           "bought_on": "2027-01-30",
           "bought": "salsa",
           "lot": "lot-112",
-          "servings": 8.0,
-          "price": 3.49,
+          "servings": 6.0,
+          "price": 4.79,
           "meals": 1,
           "fed": [
             {
@@ -8325,12 +8318,12 @@
           "next_trip": null,
           "binned": 0.0,
           "leftovers_binned": 0,
-          "left": 7.0,
+          "left": 5.0,
           "in_stock": [
             {
               "lot": "lot-112",
               "name": "salsa",
-              "servings_left": 7.0,
+              "servings_left": 5.0,
               "use_by": "2027-02-13"
             }
           ],
@@ -8751,7 +8744,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.91,
+              "cost": 3.27,
               "date": "2026-12-28",
               "dish": "tacos",
               "from_this_trip": 0.55,
@@ -8769,7 +8762,7 @@
               "time": "lunch"
             },
             {
-              "cost": 1.72,
+              "cost": 1.67,
               "date": "2026-12-29",
               "dish": "rice bowl",
               "from_this_trip": 0.11,
@@ -8778,7 +8771,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.47,
+              "cost": 2.64,
               "date": "2026-12-30",
               "dish": "big salad",
               "from_this_trip": 0.57,
@@ -8787,7 +8780,7 @@
               "time": "lunch"
             },
             {
-              "cost": 2.47,
+              "cost": 3.22,
               "date": "2026-12-30",
               "dish": "couscous plate",
               "from_this_trip": 0.57,
@@ -8796,7 +8789,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.62,
+              "cost": 2.78,
               "date": "2026-12-31",
               "dish": "coconut curry",
               "from_this_trip": 0.11,
@@ -8805,7 +8798,7 @@
               "time": "lunch"
             },
             {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2026-12-31",
               "dish": "gochujang tofu bowl",
               "from_this_trip": 0.11,
@@ -8841,7 +8834,7 @@
               "time": "lunch"
             },
             {
-              "cost": 6.6,
+              "cost": 6.36,
               "date": "2027-01-05",
               "dish": "noodle stir fry",
               "from_this_trip": 1.11,
@@ -8850,7 +8843,7 @@
               "time": "dinner"
             },
             {
-              "cost": 1.57,
+              "cost": 1.34,
               "date": "2027-01-06",
               "dish": "rice bowl",
               "from_this_trip": 0.11,
@@ -9045,7 +9038,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.66,
+              "cost": 2.59,
               "date": "2027-01-03",
               "dish": "pasta marinara",
               "from_this_trip": 0.31,
@@ -9177,7 +9170,16 @@
               "time": "lunch"
             },
             {
-              "cost": 2.47,
+              "cost": 1.67,
+              "date": "2026-12-29",
+              "dish": "rice bowl",
+              "from_this_trip": 0.22,
+              "meal": "meal-74",
+              "through_leftover": false,
+              "time": "dinner"
+            },
+            {
+              "cost": 2.64,
               "date": "2026-12-30",
               "dish": "big salad",
               "from_this_trip": 0.22,
@@ -9186,16 +9188,7 @@
               "time": "lunch"
             },
             {
-              "cost": 2.47,
-              "date": "2026-12-30",
-              "dish": "couscous plate",
-              "from_this_trip": 0.22,
-              "meal": "meal-76",
-              "through_leftover": false,
-              "time": "dinner"
-            },
-            {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2026-12-31",
               "dish": "gochujang tofu bowl",
               "from_this_trip": 0.22,
@@ -9213,7 +9206,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.4,
+              "cost": 2.56,
               "date": "2027-01-26",
               "dish": "noodle stir fry",
               "from_this_trip": 0.22,
@@ -9222,7 +9215,7 @@
               "time": "lunch"
             },
             {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2027-01-26",
               "dish": "gochujang tofu bowl",
               "from_this_trip": 0.22,
@@ -9282,7 +9275,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.91,
+              "cost": 3.27,
               "date": "2026-12-28",
               "dish": "tacos",
               "from_this_trip": 1.16,
@@ -9291,7 +9284,7 @@
               "time": "lunch"
             },
             {
-              "cost": 3.0,
+              "cost": 3.36,
               "date": "2026-12-28",
               "dish": "bean quesadilla",
               "from_this_trip": 1.16,
@@ -9309,7 +9302,7 @@
               "time": "lunch"
             },
             {
-              "cost": 1.72,
+              "cost": 1.67,
               "date": "2026-12-29",
               "dish": "rice bowl",
               "from_this_trip": 0.25,
@@ -9324,28 +9317,28 @@
           "date": "2026-12-26",
           "kind": "weekend",
           "store": "Whole Foods",
-          "paid": 8.57,
-          "eaten": 7.26,
+          "paid": 9.87,
+          "eaten": 9.07,
           "eaten_as_leftovers": 0.0,
-          "binned": 1.31,
+          "binned": 0.8,
           "in_stock": 0.0,
           "adds_up": true,
           "meals_fed": 7,
           "meals": [
             {
-              "cost": 2.91,
+              "cost": 3.27,
               "date": "2026-12-28",
               "dish": "tacos",
-              "from_this_trip": 1.19,
+              "from_this_trip": 1.56,
               "meal": "meal-71",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 3.0,
+              "cost": 3.36,
               "date": "2026-12-28",
               "dish": "bean quesadilla",
-              "from_this_trip": 1.84,
+              "from_this_trip": 2.2,
               "meal": "meal-72",
               "through_leftover": false,
               "time": "dinner"
@@ -9360,11 +9353,11 @@
               "time": "lunch"
             },
             {
-              "cost": 1.72,
-              "date": "2026-12-29",
-              "dish": "rice bowl",
-              "from_this_trip": 0.44,
-              "meal": "meal-74",
+              "cost": 3.22,
+              "date": "2026-12-30",
+              "dish": "couscous plate",
+              "from_this_trip": 0.8,
+              "meal": "meal-76",
               "through_leftover": false,
               "time": "dinner"
             },
@@ -9378,19 +9371,19 @@
               "time": "lunch"
             },
             {
-              "cost": 3.58,
+              "cost": 3.95,
               "date": "2027-01-04",
               "dish": "bean quesadilla",
-              "from_this_trip": 1.19,
+              "from_this_trip": 1.56,
               "meal": "meal-100",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.09,
+              "cost": 2.45,
               "date": "2027-01-05",
               "dish": "tacos",
-              "from_this_trip": 1.19,
+              "from_this_trip": 1.56,
               "meal": "meal-101",
               "through_leftover": false,
               "time": "lunch"
@@ -9402,8 +9395,8 @@
           "date": "2026-12-29",
           "kind": "pcsv",
           "store": "Whole Foods",
-          "paid": 14.05,
-          "eaten": 14.05,
+          "paid": 15.05,
+          "eaten": 15.05,
           "eaten_as_leftovers": 1.58,
           "binned": 0.0,
           "in_stock": 0.0,
@@ -9411,46 +9404,46 @@
           "meals_fed": 9,
           "meals": [
             {
-              "cost": 1.72,
+              "cost": 1.67,
               "date": "2026-12-29",
               "dish": "rice bowl",
-              "from_this_trip": 0.93,
+              "from_this_trip": 1.1,
               "meal": "meal-74",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.47,
+              "cost": 2.64,
               "date": "2026-12-30",
               "dish": "big salad",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-75",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 2.47,
+              "cost": 3.22,
               "date": "2026-12-30",
               "dish": "couscous plate",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-76",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.62,
+              "cost": 2.78,
               "date": "2026-12-31",
               "dish": "coconut curry",
-              "from_this_trip": 2.51,
+              "from_this_trip": 2.67,
               "meal": "meal-77",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2026-12-31",
               "dish": "gochujang tofu bowl",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-78",
               "through_leftover": false,
               "time": "dinner"
@@ -9465,10 +9458,10 @@
               "time": "lunch"
             },
             {
-              "cost": 2.66,
+              "cost": 2.59,
               "date": "2027-01-03",
               "dish": "pasta marinara",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-83",
               "through_leftover": false,
               "time": "lunch"
@@ -9483,7 +9476,7 @@
               "time": "lunch"
             },
             {
-              "cost": 6.6,
+              "cost": 6.36,
               "date": "2027-01-05",
               "dish": "noodle stir fry",
               "from_this_trip": 1.58,
@@ -9498,10 +9491,10 @@
           "date": "2027-01-02",
           "kind": "weekend",
           "store": "Whole Foods",
-          "paid": 30.32,
-          "eaten": 22.71,
+          "paid": 28.72,
+          "eaten": 21.78,
           "eaten_as_leftovers": 5.99,
-          "binned": 7.61,
+          "binned": 6.94,
           "in_stock": 0.0,
           "adds_up": true,
           "meals_fed": 12,
@@ -9516,10 +9509,10 @@
               "time": "dinner"
             },
             {
-              "cost": 2.66,
+              "cost": 2.59,
               "date": "2027-01-03",
               "dish": "pasta marinara",
-              "from_this_trip": 0.67,
+              "from_this_trip": 0.43,
               "meal": "meal-83",
               "through_leftover": false,
               "time": "lunch"
@@ -9534,7 +9527,7 @@
               "time": "lunch"
             },
             {
-              "cost": 3.58,
+              "cost": 3.95,
               "date": "2027-01-04",
               "dish": "bean quesadilla",
               "from_this_trip": 2.39,
@@ -9543,7 +9536,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.09,
+              "cost": 2.45,
               "date": "2027-01-05",
               "dish": "tacos",
               "from_this_trip": 0.65,
@@ -9552,28 +9545,28 @@
               "time": "lunch"
             },
             {
-              "cost": 6.6,
+              "cost": 6.36,
               "date": "2027-01-05",
               "dish": "noodle stir fry",
-              "from_this_trip": 3.66,
+              "from_this_trip": 3.43,
               "meal": "meal-102",
               "through_leftover": true,
               "time": "dinner"
             },
             {
-              "cost": 2.03,
+              "cost": 1.8,
               "date": "2027-01-06",
               "dish": "couscous plate",
-              "from_this_trip": 0.67,
+              "from_this_trip": 0.43,
               "meal": "meal-103",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 1.57,
+              "cost": 1.34,
               "date": "2027-01-06",
               "dish": "rice bowl",
-              "from_this_trip": 0.67,
+              "from_this_trip": 0.43,
               "meal": "meal-104",
               "through_leftover": false,
               "time": "dinner"
@@ -9630,7 +9623,7 @@
           "meals_fed": 15,
           "meals": [
             {
-              "cost": 2.09,
+              "cost": 2.45,
               "date": "2027-01-05",
               "dish": "tacos",
               "from_this_trip": 0.25,
@@ -9639,7 +9632,7 @@
               "time": "lunch"
             },
             {
-              "cost": 6.6,
+              "cost": 6.36,
               "date": "2027-01-05",
               "dish": "noodle stir fry",
               "from_this_trip": 0.25,
@@ -9648,7 +9641,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.03,
+              "cost": 1.8,
               "date": "2027-01-06",
               "dish": "couscous plate",
               "from_this_trip": 1.37,
@@ -9657,7 +9650,7 @@
               "time": "lunch"
             },
             {
-              "cost": 1.57,
+              "cost": 1.34,
               "date": "2027-01-06",
               "dish": "rice bowl",
               "from_this_trip": 0.8,
@@ -9756,7 +9749,7 @@
               "time": "lunch"
             },
             {
-              "cost": 3.56,
+              "cost": 3.68,
               "date": "2027-01-27",
               "dish": null,
               "from_this_trip": 0.57,
@@ -9888,7 +9881,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2027-01-26",
               "dish": "gochujang tofu bowl",
               "from_this_trip": 0.11,
@@ -9897,7 +9890,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.62,
+              "cost": 2.78,
               "date": "2027-01-28",
               "dish": "coconut curry",
               "from_this_trip": 0.11,
@@ -10002,7 +9995,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.4,
+              "cost": 2.56,
               "date": "2027-01-26",
               "dish": "noodle stir fry",
               "from_this_trip": 1.0,
@@ -10011,7 +10004,7 @@
               "time": "lunch"
             },
             {
-              "cost": 3.24,
+              "cost": 3.35,
               "date": "2027-01-27",
               "dish": "couscous plate",
               "from_this_trip": 0.31,
@@ -10020,7 +10013,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.08,
+              "cost": 2.24,
               "date": "2027-01-28",
               "dish": "potato hash",
               "from_this_trip": 0.4,
@@ -10029,7 +10022,7 @@
               "time": "dinner"
             },
             {
-              "cost": 3.24,
+              "cost": 3.35,
               "date": "2027-01-29",
               "dish": "pesto pasta",
               "from_this_trip": 0.31,
@@ -10098,7 +10091,7 @@
               "time": "dinner"
             },
             {
-              "cost": 2.4,
+              "cost": 2.56,
               "date": "2027-01-26",
               "dish": "noodle stir fry",
               "from_this_trip": 0.25,
@@ -10107,7 +10100,7 @@
               "time": "lunch"
             },
             {
-              "cost": 3.56,
+              "cost": 3.68,
               "date": "2027-01-27",
               "dish": null,
               "from_this_trip": 0.07,
@@ -10116,7 +10109,7 @@
               "time": "lunch"
             },
             {
-              "cost": 4.05,
+              "cost": 4.33,
               "date": "2027-01-30",
               "dish": "fresh pasta with mushrooms",
               "from_this_trip": 0.24,
@@ -10125,7 +10118,7 @@
               "time": "dinner"
             },
             {
-              "cost": 4.22,
+              "cost": 4.2,
               "date": "2027-01-31",
               "dish": null,
               "from_this_trip": 0.07,
@@ -10140,8 +10133,8 @@
           "date": "2027-01-26",
           "kind": "pcsv",
           "store": "Whole Foods",
-          "paid": 21.83,
-          "eaten": 21.0,
+          "paid": 23.13,
+          "eaten": 22.3,
           "eaten_as_leftovers": 0.0,
           "binned": 0.0,
           "in_stock": 0.83,
@@ -10149,70 +10142,70 @@
           "meals_fed": 11,
           "meals": [
             {
-              "cost": 2.4,
+              "cost": 2.56,
               "date": "2027-01-26",
               "dish": "noodle stir fry",
-              "from_this_trip": 0.93,
+              "from_this_trip": 1.1,
               "meal": "meal-185",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 2.01,
+              "cost": 2.17,
               "date": "2027-01-26",
               "dish": "gochujang tofu bowl",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-186",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 3.56,
+              "cost": 3.68,
               "date": "2027-01-27",
               "dish": null,
-              "from_this_trip": 2.93,
+              "from_this_trip": 3.04,
               "meal": "meal-215",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 3.24,
+              "cost": 3.35,
               "date": "2027-01-27",
               "dish": "couscous plate",
-              "from_this_trip": 2.93,
+              "from_this_trip": 3.04,
               "meal": "meal-188",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.62,
+              "cost": 2.78,
               "date": "2027-01-28",
               "dish": "coconut curry",
-              "from_this_trip": 2.51,
+              "from_this_trip": 2.67,
               "meal": "meal-189",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 2.08,
+              "cost": 2.24,
               "date": "2027-01-28",
               "dish": "potato hash",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-190",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 3.24,
+              "cost": 3.35,
               "date": "2027-01-29",
               "dish": "pesto pasta",
-              "from_this_trip": 2.93,
+              "from_this_trip": 3.04,
               "meal": "meal-191",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 2.41,
+              "cost": 2.56,
               "date": "2027-01-30",
               "dish": "eggs on toast",
               "from_this_trip": 0.75,
@@ -10221,28 +10214,28 @@
               "time": "lunch"
             },
             {
-              "cost": 4.05,
+              "cost": 4.33,
               "date": "2027-01-30",
               "dish": "fresh pasta with mushrooms",
-              "from_this_trip": 1.25,
+              "from_this_trip": 1.2,
               "meal": "meal-194",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.87,
+              "cost": 3.4,
               "date": "2027-01-31",
               "dish": "tacos",
-              "from_this_trip": 1.68,
+              "from_this_trip": 1.84,
               "meal": "meal-195",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 4.22,
+              "cost": 4.2,
               "date": "2027-01-31",
               "dish": null,
-              "from_this_trip": 1.76,
+              "from_this_trip": 1.93,
               "meal": "meal-224",
               "through_leftover": false,
               "time": "dinner"
@@ -10254,46 +10247,46 @@
           "date": "2027-01-30",
           "kind": "weekend",
           "store": "Whole Foods",
-          "paid": 22.05,
-          "eaten": 7.81,
+          "paid": 23.85,
+          "eaten": 8.47,
           "eaten_as_leftovers": 0.0,
           "binned": 0.0,
-          "in_stock": 14.24,
+          "in_stock": 15.38,
           "adds_up": true,
           "meals_fed": 4,
           "meals": [
             {
-              "cost": 2.41,
+              "cost": 2.56,
               "date": "2027-01-30",
               "dish": "eggs on toast",
-              "from_this_trip": 1.66,
+              "from_this_trip": 1.81,
               "meal": "meal-193",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 4.05,
+              "cost": 4.33,
               "date": "2027-01-30",
               "dish": "fresh pasta with mushrooms",
-              "from_this_trip": 2.56,
+              "from_this_trip": 2.89,
               "meal": "meal-194",
               "through_leftover": false,
               "time": "dinner"
             },
             {
-              "cost": 2.87,
+              "cost": 3.4,
               "date": "2027-01-31",
               "dish": "tacos",
-              "from_this_trip": 1.19,
+              "from_this_trip": 1.56,
               "meal": "meal-195",
               "through_leftover": false,
               "time": "lunch"
             },
             {
-              "cost": 4.22,
+              "cost": 4.2,
               "date": "2027-01-31",
               "dish": null,
-              "from_this_trip": 2.39,
+              "from_this_trip": 2.21,
               "meal": "meal-224",
               "through_leftover": false,
               "time": "dinner"
@@ -10425,7 +10418,7 @@
                 }
               ],
               "servings": 1.0,
-              "servings_left": 7.0,
+              "servings_left": 5.0,
               "slot": "sauce",
               "use_by": "2027-02-13",
               "use_sooner": false
@@ -10616,7 +10609,7 @@
           "days_left": 33,
           "ingredient": "eggs",
           "leftover": null,
-          "lift": -0.008,
+          "lift": 0.0,
           "lot": "lot-108",
           "servings_left": 2.0,
           "use_by": "2027-03-06"
@@ -10625,7 +10618,7 @@
           "days_left": 2,
           "ingredient": "bread flour",
           "leftover": "fresh pasta",
-          "lift": 0.119,
+          "lift": 0.125,
           "lot": "lot-113",
           "servings_left": 2.0,
           "use_by": "2027-02-03"
@@ -10634,7 +10627,7 @@
           "days_left": 0,
           "ingredient": "coconut milk",
           "leftover": null,
-          "lift": 0.125,
+          "lift": 0.132,
           "lot": "lot-106",
           "servings_left": 1.0,
           "use_by": "2027-02-01"
@@ -10649,9 +10642,9 @@
         "minutes": 5,
         "days_left": 0,
         "pairing": 0.20296666666666666,
-        "liking": 0.07866666666666666,
-        "cost": 2.8345000000000002,
-        "score": 0.40457884104575165,
+        "liking": 0.08566666666666667,
+        "cost": 3.5011666666666668,
+        "score": 0.3837056188235294,
         "why": {
           "due_first": {
             "slot": "sauce",
