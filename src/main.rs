@@ -2,12 +2,17 @@
 //! Every command answers one JSON envelope with `next_actions`; every command
 //! that opens the store also answers `expiring`, the lots due within two days.
 
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 use agcli::{
     ActionParam, AgentCli, Command, CommandError, CommandOutput, CommandRequest, ErrorCode, ExitCode, NextAction,
     StreamEvent,
 };
 use pvsc::store::{DEFAULT_DB, Row};
-use pvsc::{Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest, swap};
+use pvsc::{Error, Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop, simulate, spending, suggest, swap};
 use serde_json::{Value as Json, json};
 
 /// The store path: `--db`, else `PVSC_DB`, else `data/pvsc.rl`.
@@ -19,11 +24,11 @@ fn db_path(req: &CommandRequest) -> String {
 }
 
 /// Turn a library error into the envelope's error.
-fn fail(e: pvsc::Error) -> CommandError {
+fn fail(e: Error) -> CommandError {
     let exit = match &e {
-        pvsc::Error::NotFound { .. } => ExitCode::NOT_FOUND,
-        pvsc::Error::Invalid { .. } => ExitCode::USAGE,
-        pvsc::Error::Http(_) => ExitCode::API,
+        Error::NotFound { .. } => ExitCode::NOT_FOUND,
+        Error::Invalid { .. } => ExitCode::USAGE,
+        Error::Http(_) => ExitCode::API,
         _ => ExitCode::ERROR,
     };
     CommandError::new(ErrorCode::owned(e.code()), e.to_string(), e.fix())
@@ -378,7 +383,7 @@ fn kitchen_command() -> Command {
                     let to = req
                         .flag("to")
                         .map(str::to_string)
-                        .ok_or_else(|| fail(pvsc::Error::invalid("a move needs --to", "Pass --to=Fridge, Freezer, Pantry or Ferments.")))?;
+                        .ok_or_else(|| fail(Error::invalid("a move needs --to", "Pass --to=Fridge, Freezer, Pantry or Ferments.")))?;
                     let lot = with_store(&req, Access::Write, req.flag("date"), |s, today| kitchen::move_lot(s, &id, &to, today))?;
                     let id = lot.value.get("lot").cloned();
                     Ok(lot.output().next_action(ate_action(id.as_ref())).next_action(NextAction::new("pvsc kitchen", "List the kitchen")).into())
@@ -515,12 +520,12 @@ fn leftover_flags(req: &CommandRequest) -> Result<Option<meals::Leftover<'_>>, C
     let others = ["leftover-servings", "leftover-location", "leftover-slot", "made-from"];
     let Some(name) = req.flag("leftover") else {
         if let Some(flag) = others.iter().find(|f| req.flag(f).is_some()) {
-            return Err(fail(pvsc::Error::invalid(format!("--{flag} needs --leftover=<name>"), "Name the leftover with --leftover, or drop the leftover flags.")));
+            return Err(fail(Error::invalid(format!("--{flag} needs --leftover=<name>"), "Name the leftover with --leftover, or drop the leftover flags.")));
         }
         return Ok(None);
     };
     let servings = req.flag_parse::<f64>("leftover-servings")?.ok_or_else(|| {
-        fail(pvsc::Error::invalid("a leftover needs --leftover-servings", "Say how many servings are left, like --leftover-servings=2."))
+        fail(Error::invalid("a leftover needs --leftover-servings", "Say how many servings are left, like --leftover-servings=2."))
     })?;
     let made_from = req.flag("made-from").map(|s| s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect());
     Ok(Some(meals::Leftover {
@@ -547,9 +552,9 @@ fn ate_command() -> Command {
         let leftover = leftover_flags(&req)?;
         if out {
             if !lots.is_empty() || leftover.is_some() || prep.is_some() {
-                return Err(fail(pvsc::Error::invalid("a meal out uses no lots, prep or leftover", "Drop the lots and leftover flags, or drop --out.")));
+                return Err(fail(Error::invalid("a meal out uses no lots, prep or leftover", "Drop the lots and leftover flags, or drop --out.")));
             }
-            let cost = cost.ok_or_else(|| fail(pvsc::Error::invalid("a meal out needs --cost", "Pass what it cost, like --cost=14.50.")))?;
+            let cost = cost.ok_or_else(|| fail(Error::invalid("a meal out needs --cost", "Pass what it cost, like --cost=14.50.")))?;
             let meal = with_store(&req, Access::Write, date, |s, today| match &planned {
                 Some(id) => meals::ate_out_planned(s, id, today, time, cost),
                 None => meals::ate_out(s, today, time, cost),
@@ -558,14 +563,14 @@ fn ate_command() -> Command {
             return Ok(meal.output().next_action(rate_action(id)).next_action(NextAction::new("pvsc log", "Spending by week")).into());
         }
         if cost.is_some() {
-            return Err(fail(pvsc::Error::invalid("--cost is for a meal out", "Add --out, or drop --cost: a home meal costs what its servings cost.")));
+            return Err(fail(Error::invalid("--cost is for a meal out", "Add --out, or drop --cost: a home meal costs what its servings cost.")));
         }
         let partial = req.flag_on("partial")?;
         if partial && planned.is_none() {
-            return Err(fail(pvsc::Error::invalid("--partial is for a planned meal", "Add --meal=<meal>, or drop --partial.")));
+            return Err(fail(Error::invalid("--partial is for a planned meal", "Add --meal=<meal>, or drop --partial.")));
         }
         let meal = with_store(&req, Access::Write, date, |s, today| match &planned {
-            Some(id) => meals::ate_planned(s, id, &lots, today, time, prep, leftover.as_ref(), partial),
+            Some(id) => meals::ate_planned(s, id, &lots, today, time, prep, leftover.as_ref(), if partial { meals::Shortfall::Allow } else { meals::Shortfall::Refuse }),
             None => meals::ate(s, &lots, today, time, prep, leftover.as_ref()),
         })?;
         let id = meal.value.get("meal").cloned();
@@ -697,7 +702,7 @@ fn plan_command() -> Command {
                 let id = req.require_arg(0, "meal")?.to_string();
                 let date = req
                     .flag("date")
-                    .ok_or_else(|| fail(pvsc::Error::invalid("a move needs --date", "Pass the new day, like --date=2026-12-15.")))?;
+                    .ok_or_else(|| fail(Error::invalid("a move needs --date", "Pass the new day, like --date=2026-12-15.")))?;
                 let time = req.flag("time");
                 let meal = with_store(&req, Access::Write, Some(date), |s, day| plan::move_meal(s, &id, day, time))
                     .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc plan", "List the planned meals"))))?;
@@ -790,6 +795,11 @@ fn shop_action() -> NextAction {
     NextAction::new("pvsc shop pcsv [--date=<YYYY-MM-DD>] [--store=<store>]", "The PCSV shopping list to the next trip")
 }
 
+/// The list mode `--buy` asks for.
+fn list_mode(buy: bool) -> shop::ListMode {
+    if buy { shop::ListMode::Buy } else { shop::ListMode::Preview }
+}
+
 fn shop_command() -> Command {
     Command::new("shop", "Shopping lists built from the plan and the kitchen").subcommand(
         Command::new(
@@ -801,7 +811,7 @@ fn shop_command() -> Command {
             let shop = req.flag("store");
             let buy = req.flag_on("buy")?;
             let access = if buy { Access::Write } else { Access::Read };
-            let list = with_store(&req, access, req.flag("date"), |s, day| shop::pcsv(s, day, shop, buy))?;
+            let list = with_store(&req, access, req.flag("date"), |s, day| shop::pcsv(s, day, shop, list_mode(buy)))?;
             let (trip, day, store) = (list.value["trip"]["id"].clone(), list.value["trip"]["date"].clone(), list.value["trip"]["store"].clone());
             let (empty, basis, bought) = (list.value["empty"] == true, list.value["basis"].clone(), !list.value["bought"].is_null());
             let unstocked = list.value["unstocked"][0]["meal"].clone();
@@ -839,7 +849,7 @@ fn shop_command() -> Command {
             let shop = req.flag("store");
             let (busy, fun) = (req.flag("busy"), req.flag("fun"));
             let buy = req.flag_on("buy")?;
-            let list = with_store(&req, Access::Write, req.flag("date"), |s, day| shop::weekend(s, day, busy, fun, shop, buy))
+            let list = with_store(&req, Access::Write, req.flag("date"), |s, day| shop::weekend(s, day, busy, fun, shop, list_mode(buy)))
                 .map_err(|e| e.next_action(Scope::of(&req).on(NextAction::new("pvsc dishes --effort=high", "List the weekend dishes"))))?;
             let v = &list.value;
             let (day, store) = (v["trip"]["date"].clone(), v["trip"]["store"].clone());
@@ -898,7 +908,7 @@ fn rate_command() -> Command {
         let meal = req.require_arg(0, "meal")?.to_string();
         let score = req.require_arg(1, "score")?.to_string();
         let score: i64 = score.parse().map_err(|_| {
-            fail(pvsc::Error::invalid(format!("rating {score:?} is not a whole number"), "Rate the meal from 1 to 5, like `pvsc rate meal-3 4`."))
+            fail(Error::invalid(format!("rating {score:?} is not a whole number"), "Rate the meal from 1 to 5, like `pvsc rate meal-3 4`."))
         })?;
         let rated = with_store(&req, Access::Write, None, |s, _| learning::rate(s, &meal, score))?;
         Ok(rated.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
@@ -914,7 +924,7 @@ fn dislike_command() -> Command {
     .handler(|req| async move {
         let ingredient = req.require_arg(0, "ingredient")?.to_string();
         let undo = req.flag_on("undo")?;
-        let marked = with_store(&req, Access::Write, None, |s, _| learning::dislike(s, &ingredient, undo))?;
+        let marked = with_store(&req, Access::Write, None, |s, _| if undo { learning::undo_dislike(s, &ingredient) } else { learning::dislike(s, &ingredient) })?;
         Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
     })
 }
@@ -928,7 +938,7 @@ fn bored_command() -> Command {
     .handler(|req| async move {
         let ingredient = req.require_arg(0, "ingredient")?.to_string();
         let days = req.flag_parse::<i64>("days")?.ok_or_else(|| {
-            fail(pvsc::Error::invalid("bored needs --days", "Say how long to skip it, like --days=14."))
+            fail(Error::invalid("bored needs --days", "Say how long to skip it, like --days=14."))
         })?;
         let marked = with_store(&req, Access::Write, req.flag("date"), |s, today| learning::bored(s, &ingredient, today, days))?;
         Ok(marked.output().next_action(likes_action()).next_action(NextAction::new("pvsc suggest", "Suggest the next meal")).into())
@@ -980,7 +990,7 @@ fn simulate_command() -> Command {
     .usage("pvsc simulate --start=<YYYY-MM-DD> [--weeks=<n>] [--seed=<n>] [--shop-days=<days>] [--modes=<mode,mode>] [--db=<path>]")
     .handler(|req| async move {
         let start = req.flag("start").map(str::to_string).ok_or_else(|| {
-            fail(pvsc::Error::invalid("simulate needs --start", "Pass the first day, a Monday, like --start=2026-12-07."))
+            fail(Error::invalid("simulate needs --start", "Pass the first day, a Monday, like --start=2026-12-07."))
         })?;
         let weeks = req.flag_parse::<i64>("weeks")?.unwrap_or(4);
         let seed = req.flag_parse::<u64>("seed")?.unwrap_or(1);
@@ -1022,9 +1032,9 @@ fn simulate_command() -> Command {
 
 /// A path as its canonical parent directory and its file name, so two
 /// spellings of one file compare equal before the file exists.
-fn file_key(path: &str) -> (std::path::PathBuf, Option<std::ffi::OsString>) {
-    let p = std::path::Path::new(path);
-    let parent = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+fn file_key(path: &str) -> (PathBuf, Option<OsString>) {
+    let p = Path::new(path);
+    let parent = p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
     (parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf()), p.file_name().map(|n| n.to_os_string()))
 }
 
@@ -1033,9 +1043,9 @@ fn file_key(path: &str) -> (std::path::PathBuf, Option<std::ffi::OsString>) {
 /// be a `.rl` file and `out` (where the answer goes) must not be it. The
 /// answer carries `expiring`, read on the demo's own day.
 fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
-    let file = std::path::Path::new(path);
+    let file = Path::new(path);
     if path != ":memory:" && (file.extension().is_none_or(|e| e != "rl") || file.is_dir()) {
-        return Err(pvsc::Error::invalid(
+        return Err(Error::invalid(
             format!("the demo rebuilds its store from nothing, and {path} is not a .rl file"),
             "Pass --db=<path>.rl, like --db=data/pvsc.rl (the default).",
         ));
@@ -1043,7 +1053,7 @@ fn run_demo(path: &str, out: Option<&str>) -> pvsc::Result<Json> {
     if let Some(out) = out
         && file_key(out) == file_key(path)
     {
-        return Err(pvsc::Error::invalid(
+        return Err(Error::invalid(
             format!("--out={out} is the store the demo builds"),
             "Write the answer elsewhere, like --out=docs/demo-output.json.",
         ));
@@ -1073,8 +1083,8 @@ fn demo_command() -> Command {
         let path = req.flag("db").unwrap_or(DEFAULT_DB).to_string();
         let result = run_demo(&path, req.flag("out")).map_err(fail)?;
         if let Some(out) = req.flag("out") {
-            let write = || -> std::io::Result<()> {
-                if let Some(dir) = std::path::Path::new(out).parent().filter(|d| !d.as_os_str().is_empty()) {
+            let write = || -> io::Result<()> {
+                if let Some(dir) = Path::new(out).parent().filter(|d| !d.as_os_str().is_empty()) {
                     std::fs::create_dir_all(dir)?;
                 }
                 std::fs::write(out, serde_json::to_string_pretty(&result).unwrap_or_default() + "\n")
@@ -1115,9 +1125,9 @@ fn pairings_command() -> Command {
         .stream_handler(|req, out| async move {
             let catalog_path = req.flag("catalog").unwrap_or(catalog::DEFAULT_CATALOG).to_string();
             let out_path = req.flag("out").unwrap_or(pairings::DEFAULT_PAIRINGS).to_string();
-            let delay = std::time::Duration::from_millis(req.flag_parse::<u64>("delay-ms")?.unwrap_or(500));
+            let delay = Duration::from_millis(req.flag_parse::<u64>("delay-ms")?.unwrap_or(500));
             let ingredients = catalog::parse(&read_file(&catalog_path)?).map_err(fail)?;
-            let report = pairings::refresh(&ingredients, std::path::Path::new(&out_path), pairings::EPICURE_URL, delay, |done, todo| {
+            let report = pairings::refresh(&ingredients, Path::new(&out_path), pairings::EPICURE_URL, delay, |done, todo| {
                 if done % 25 == 0 || done == todo {
                     // A reader that went away does not stop the run: the file keeps every answer.
                     let _ = out.emit(&StreamEvent::Progress {

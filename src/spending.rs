@@ -41,18 +41,16 @@ pub fn log(store: &mut Store, from: Option<&str>, to: Option<&str>) -> Result<Js
     // groceries, eat_out, cooked, binned; spent = groceries + eat_out.
     const MONEY: [&str; 4] = ["groceries", "eat_out", "cooked", "binned"];
     let mut sums = [0.0; 4];
-    let weeks: Vec<Json> = rows
-        .into_iter()
-        .map(|mut row| {
-            let v: Vec<f64> = MONEY.iter().map(|k| row[*k].as_f64().unwrap_or(0.0)).collect();
-            for (n, key) in MONEY.iter().enumerate() {
-                sums[n] += v[n];
-                row.insert((*key).into(), json!(cents(v[n])));
-            }
-            row.insert("spent".into(), json!(cents(v[0] + v[1])));
-            Json::Object(row)
-        })
-        .collect();
+    let mut weeks: Vec<Json> = Vec::new();
+    for mut row in rows {
+        let v: Vec<f64> = MONEY.iter().map(|k| row[*k].as_f64().unwrap_or(0.0)).collect();
+        for (n, key) in MONEY.iter().enumerate() {
+            sums[n] += v[n];
+            row.insert((*key).into(), json!(cents(v[n])));
+        }
+        row.insert("spent".into(), json!(cents(v[0] + v[1])));
+        weeks.push(Json::Object(row));
+    }
     let mut totals: serde_json::Map<String, Json> =
         MONEY.iter().zip(sums).map(|(k, v)| ((*k).to_string(), json!(cents(v)))).collect();
     totals.insert("spent".into(), json!(cents(sums[0] + sums[1])));

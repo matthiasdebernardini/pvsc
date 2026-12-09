@@ -20,9 +20,12 @@ use crate::store::{Row, Store};
 /// The committed dishes, built into the binary.
 pub const BUILT_IN: &str = include_str!("../data/dishes.csv");
 
+/// The effort levels a dish can have.
 pub const EFFORTS: &[&str] = &["low", "high"];
 
+/// One need of a dish: servings per person from a slot, of a named ingredient or of any.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Need {
     pub slot: String,
     /// `None`: any ingredient of the slot.
@@ -33,6 +36,7 @@ pub struct Need {
 
 /// What one batch of a dish leaves besides the meal.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DishLeftover {
     pub name: String,
     pub slot: String,
@@ -42,7 +46,9 @@ pub struct DishLeftover {
     pub from: Vec<String>,
 }
 
+/// A dish the planner can put on a day: its effort, its minutes, its needs and its leftover.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Dish {
     pub name: String,
     pub effort: String,

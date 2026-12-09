@@ -41,42 +41,50 @@ const MEASURES: &[&str] = &["binned", "missed", "missed_cost", "unmet_needs", "g
 const TOP_FOODS: usize = 10;
 
 /// One graph question: its title, its file under `queries/`, and its Cypher.
+#[non_exhaustive]
 pub struct Question {
     pub title: &'static str,
     pub file: &'static str,
     pub cypher: &'static str,
 }
 
+/// Question 1: the meals each bought lot fed, through leftover chains of any length.
 pub const GROCERY_LOOP: Question = Question {
     title: "Follow the grocery loop",
     file: "queries/1-grocery-loop.cypher",
     cypher: include_str!("../queries/1-grocery-loop.cypher"),
 };
+/// Question 2: for each lot due soon, what in stock pairs with it and the slots still missing.
 pub const USE_IT_UP: Question = Question {
     title: "Use it up",
     file: "queries/2-use-it-up.cypher",
     cypher: include_str!("../queries/2-use-it-up.cypher"),
 };
+/// Question 3: each trip's spend, carried through lots and leftovers to eaten, binned or still kept.
 pub const FOLLOW_THE_DOLLAR: Question = Question {
     title: "Follow the dollar",
     file: "queries/3-follow-the-dollar.cypher",
     cypher: include_str!("../queries/3-follow-the-dollar.cypher"),
 };
+/// Question 4: the lots one planned meal holds, need by need: what cancelling it frees.
 pub const CANCEL_A_MEAL: Question = Question {
     title: "Cancel a meal",
     file: "queries/4-cancel-a-meal.cypher",
     cypher: include_str!("../queries/4-cancel-a-meal.cypher"),
 };
+/// Question 5: the path behind one suggestion, over strong pairing links.
 pub const WHY_THIS_SUGGESTION: Question = Question {
     title: "Why this suggestion",
     file: "queries/5-why-this-suggestion.cypher",
     cypher: include_str!("../queries/5-why-this-suggestion.cypher"),
 };
+/// Question 6: for one need of a planned meal, the lots in stock that could take its place.
 pub const SUBSTITUTE: Question = Question {
     title: "Substitute",
     file: "queries/6-substitute.cypher",
     cypher: include_str!("../queries/6-substitute.cypher"),
 };
+/// Question 7: one bought lot, forward to its trip, its meals and its leftovers at any depth.
 pub const ONE_PURCHASE: Question = Question {
     title: "One purchase, start to finish",
     file: "queries/7-one-purchase.cypher",
@@ -281,7 +289,8 @@ fn compare(runs: &[Vec<Json>], kept: usize) -> Json {
 
         let mut modes: BTreeMap<String, f64> = BTreeMap::new();
         let mut foods: BTreeMap<String, (f64, usize)> = BTreeMap::new();
-        for w in arm.iter().flat_map(|r| weeks(r)) {
+        let arm_weeks = arm.iter().flat_map(|r| weeks(r));
+        for w in arm_weeks {
             *modes.entry(w["mode"].as_str().unwrap_or_default().to_string()).or_default() += w["binned"].as_f64().unwrap_or(0.0);
             for item in w["binned_items"].as_array().into_iter().flatten() {
                 let food = foods.entry(item["name"].as_str().unwrap_or_default().to_string()).or_default();
@@ -568,6 +577,9 @@ fn substitute(store: &mut Store, today: &str) -> Result<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+
+    use crate::kitchen::NewLot;
 
     fn num(v: &Json) -> f64 {
         v.as_f64().unwrap_or(0.0)
@@ -678,7 +690,8 @@ mod tests {
         assert_eq!(why["rows"].as_array().unwrap().len(), why["params"]["lots"].as_array().unwrap().len());
         assert_eq!(why["rows"][0]["path"].as_array().unwrap().len(), 1, "the lot due first starts the path");
         assert_eq!(why["rows"][0]["scores"], json!([]));
-        for r in why["rows"].as_array().unwrap().iter().filter(|r| !r["path"].is_null()) {
+        let walked = why["rows"].as_array().unwrap().iter().filter(|r| !r["path"].is_null());
+        for r in walked {
             assert_eq!(r["scores"].as_array().unwrap().len() + 1, r["path"].as_array().unwrap().len(), "a score per link: {r}");
             assert_eq!(r["hops"], json!(r["scores"].as_array().unwrap().len()), "{r}");
         }
@@ -761,7 +774,7 @@ mod tests {
         assert!(run["totals"]["swaps"].as_i64().unwrap() > 0 && run["totals"]["dislikes"].as_i64().unwrap() > 0, "{}", run["totals"]);
         assert_eq!(links(&mut store, "SWAP"), run["totals"]["swaps"]);
         assert_eq!(links(&mut store, "DISLIKES"), run["totals"]["dislikes"]);
-        let bored: std::collections::BTreeSet<&str> = run["weeks"]
+        let bored: BTreeSet<&str> = run["weeks"]
             .as_array()
             .unwrap()
             .iter()
@@ -852,7 +865,7 @@ mod tests {
             .unwrap();
         let veg = veg.as_str().expect("chicken thighs pair with a vegetable that keeps a week").to_string();
         for (ingredient, date) in [(veg.as_str(), "2026-12-07"), ("chicken thighs", "2026-12-11"), ("bell peppers", "2026-12-13")] {
-            crate::kitchen::add(&mut store, crate::kitchen::NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
+            crate::kitchen::add(&mut store, NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
         }
         // lot-1 the vegetable, due 12-14; lot-2 chicken; lot-3 bought after today. lot-4: a leftover of 2.
         let roast = Leftover { name: "roast chicken", servings: 2.0, ..Default::default() };
@@ -893,8 +906,8 @@ mod tests {
         }
 
         // A disliked lot is not offered, nor a leftover made from something disliked.
-        crate::learning::dislike(&mut store, &veg, false).unwrap();
-        crate::learning::dislike(&mut store, "chicken thighs", false).unwrap();
+        crate::learning::dislike(&mut store, &veg).unwrap();
+        crate::learning::dislike(&mut store, "chicken thighs").unwrap();
         assert!(ask(&mut store, "2026-12-12", &w).iter().all(|r| r["lot"] != "lot-1"));
         assert!(ask(&mut store, "2026-12-14", &w).iter().all(|r| r["lot"] != "lot-4"));
     }
@@ -1043,7 +1056,7 @@ mod tests {
         let best = found[0]["buy"]["ingredient"].as_str().expect("a sauce to buy").to_string();
 
         // One lot of it, all held by another meal: it is still the one to buy.
-        crate::kitchen::add(&mut store, crate::kitchen::NewLot { ingredient: &best, date: Some("2026-12-07"), ..Default::default() }).unwrap();
+        crate::kitchen::add(&mut store, NewLot { ingredient: &best, date: Some("2026-12-07"), ..Default::default() }).unwrap();
         let other = plan(&mut store, "2026-12-09");
         store
             .run(

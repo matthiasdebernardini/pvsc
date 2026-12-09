@@ -2,6 +2,7 @@
 //! the schema (constraints and fixed nodes) in place.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use relate::{Connection, Database, OpenMode, OpenOptions, Value};
@@ -46,7 +47,7 @@ impl Store {
     /// `:memory:` — and make sure the schema is in place.
     pub fn open(path: &str) -> Result<Store> {
         if path != ":memory:"
-            && let Some(parent) = std::path::Path::new(path).parent()
+            && let Some(parent) = Path::new(path).parent()
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent)?;
@@ -76,7 +77,7 @@ impl Store {
         if path == ":memory:" {
             return Store::open(path);
         }
-        if !std::path::Path::new(path).exists() {
+        if !Path::new(path).exists() {
             return Err(Error::not_found("store", path));
         }
         let db = Database::open_with(path, OpenOptions::with_mode(OpenMode::ReadOnly))?;
@@ -109,6 +110,7 @@ impl Store {
         Ok(())
     }
 
+    /// The path the store was opened from (`:memory:` for a store in memory).
     pub fn path(&self) -> &str {
         &self.path
     }

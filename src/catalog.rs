@@ -31,7 +31,9 @@ pub const ANIMALS: &[&str] = &["plant", "meat", "fish", "egg", "dairy"];
 /// The two stores and their tiers: Kroger is the low-cost default.
 pub const STORES: &[(&str, &str)] = &[("Kroger", "low-cost"), ("Whole Foods", "premium")];
 
+/// One store's product for an ingredient: its pack, its price and where the price came from.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Product {
     pub store: String,
     pub brand: String,
@@ -46,7 +48,9 @@ pub struct Product {
     pub price_date: String,
 }
 
+/// One catalogue ingredient: its PCSV slot, how it keeps, and the products that sell it.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Ingredient {
     pub name: String,
     pub slot: String,
@@ -70,6 +74,7 @@ impl Ingredient {
     }
 }
 
+/// The store's name as an id part: lowercase, spaces as dashes (`Whole Foods` -> `whole-foods`).
 pub fn slug(store: &str) -> String {
     store.to_lowercase().replace(' ', "-")
 }

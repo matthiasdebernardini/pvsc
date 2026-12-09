@@ -18,6 +18,7 @@ use crate::kitchen::{self, LOT_INGREDIENT, location_name};
 use crate::{plan, profile};
 use crate::store::{Row, Store};
 
+/// The times of day a meal can be eaten, in order.
 pub const MEAL_TIMES: &[&str] = &["breakfast", "lunch", "dinner"];
 
 /// The slots a leftover can count as, most important first: the default is
@@ -32,14 +33,17 @@ pub const LEFTOVER_MINUTES: i64 = 5;
 
 /// A leftover a meal leaves.
 #[derive(Debug, Clone, Default)]
-pub struct Leftover<'a> {
-    pub name: &'a str,
+// An options struct the CLI (main.rs, its own crate) builds with a literal;
+// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// ast-grep-ignore: non-exhaustive-pub-struct
+pub struct Leftover<'input> {
+    pub name: &'input str,
     pub servings: f64,
     /// The Fridge when absent.
-    pub location: Option<&'a str>,
+    pub location: Option<&'input str>,
     /// The slot it counts as; when absent, the most important slot its
     /// source lots fill.
-    pub slot: Option<&'a str>,
+    pub slot: Option<&'input str>,
     /// The lots it was made from; the meal's lots when absent.
     pub made_from: Option<Vec<String>>,
 }
@@ -65,6 +69,7 @@ fn lot_facts(store: &mut Store, ids: &[String]) -> Result<Vec<Row>> {
     Ok(ids.iter().filter_map(|id| found.iter().find(|r| r["lot"] == json!(id)).cloned()).collect())
 }
 
+/// Refuse a meal time that is not one of `MEAL_TIMES`.
 pub fn check_time(time: &str) -> Result<()> {
     if MEAL_TIMES.contains(&time) {
         Ok(())
@@ -166,7 +171,8 @@ fn servings_per_lot(found: &[Row], needs: Option<&[DishNeed]>, people: f64) -> P
     let mut taken = vec![0.0; found.len()];
     let mut missing = Vec::new();
     for named in [true, false] {
-        for need in needs.into_iter().flatten().filter(|n| n.ingredient.is_some() == named) {
+        let pass_needs = needs.into_iter().flatten().filter(|n| n.ingredient.is_some() == named);
+        for need in pass_needs {
             let mut lacking = need.servings;
             for (k, r) in found.iter().enumerate() {
                 if lacking <= EPS || left[k] <= EPS || !need.fits(r) {
@@ -212,12 +218,21 @@ pub fn ate(
     record(store, &id, seq, lots, date, time.unwrap_or("dinner"), prep, leftover, None)
 }
 
+/// Whether a planned meal may be eaten with a need left short (`--partial`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shortfall {
+    /// Refuse lots that leave a need short.
+    Refuse,
+    /// Record the meal and list what is missing.
+    Allow,
+}
+
 /// Eat a planned meal: the same as `ate`, but the planned `Meal` becomes the
 /// eaten one, keeping its dish and, when `time` is absent, its time. The
 /// lots give the dish's servings per person times the household: each need
 /// from the lots in the order given (see `servings_per_lot`). A lot that
 /// fills none of the dish's needs is refused, and so is a meal whose lots
-/// leave a need short, unless `partial`: then the answer lists what was
+/// leave a need short, unless `Shortfall::Allow`: then the answer lists what was
 /// `missing`. With no `leftover`, the dish's own leftover (ramen leaves pork
 /// broth) is kept, made only from the lots of the ingredients the dish names
 /// for it (the pork bones and the kombu), never from the rest of the meal's
@@ -231,8 +246,9 @@ pub fn ate_planned(
     time: Option<&str>,
     prep: Option<&str>,
     leftover: Option<&Leftover>,
-    partial: bool,
+    shortfall: Shortfall,
 ) -> Result<Row> {
+    let partial = shortfall == Shortfall::Allow;
     let planned = plan::planned(store, meal)?;
     if planned["out"] == true {
         return Err(Error::invalid(
@@ -701,7 +717,7 @@ mod tests {
         profile::set(&mut store, &profile::Answers { household: Some(2), ..Default::default() }).unwrap();
         let meal = plan::add(&mut store, "ramen from scratch", TODAY, None).unwrap();
         let lots: Vec<String> = (1..=8).map(|n| format!("lot-{n}")).collect();
-        let eaten = ate_planned(&mut store, meal["meal"].as_str().unwrap(), &lots, TODAY, None, None, None, false).unwrap();
+        let eaten = ate_planned(&mut store, meal["meal"].as_str().unwrap(), &lots, TODAY, None, None, None, Shortfall::Refuse).unwrap();
         let used = |lot: &str| eaten["used"].as_array().unwrap().iter().find(|u| u["lot"] == lot).map(|u| u["servings"].clone());
         assert_eq!(used("lot-1"), Some(json!(2.0)));
         assert_eq!(used("lot-2"), Some(json!(2.0)), "4 servings of pork bones for two people");
@@ -811,12 +827,12 @@ mod tests {
         let meal = plan::add(&mut store, "fried rice", TODAY, None).unwrap();
         let id = meal["meal"].as_str().unwrap();
         let lots: Vec<String> = (1..=5).map(|n| format!("lot-{n}")).collect();
-        let err = ate_planned(&mut store, id, &lots, TODAY, None, None, None, false).unwrap_err();
+        let err = ate_planned(&mut store, id, &lots, TODAY, None, None, None, Shortfall::Refuse).unwrap_err();
         assert_eq!(err.code(), "INVALID_INPUT");
         assert!(err.to_string().contains("lot-5 (chicken thighs) fills none of the needs of fried rice"), "{err}");
-        let err = ate_planned(&mut store, id, &lots[..2], TODAY, None, None, None, false).unwrap_err();
+        let err = ate_planned(&mut store, id, &lots[..2], TODAY, None, None, None, Shortfall::Refuse).unwrap_err();
         assert!(err.to_string().contains("soy sauce (sauce) 1 serving(s), any (vegetable) 1 serving(s)"), "{err}");
-        let eaten = ate_planned(&mut store, id, &lots[..4], TODAY, None, Some("fresh"), None, false).unwrap();
+        let eaten = ate_planned(&mut store, id, &lots[..4], TODAY, None, Some("fresh"), None, Shortfall::Refuse).unwrap();
         assert_eq!(eaten["status"], "eaten");
         assert_eq!(eaten["missing"], json!([]));
     }

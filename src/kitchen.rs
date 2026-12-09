@@ -44,21 +44,24 @@ const LOT_VIEW: &str = "
 
 /// What to put in the kitchen.
 #[derive(Debug, Clone, Default)]
-pub struct NewLot<'a> {
-    pub ingredient: &'a str,
+// An options struct the CLI (main.rs, its own crate) builds with a literal;
+// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// ast-grep-ignore: non-exhaustive-pub-struct
+pub struct NewLot<'input> {
+    pub ingredient: &'input str,
     /// Kroger or Whole Foods; the profile's store when absent.
-    pub store: Option<&'a str>,
+    pub store: Option<&'input str>,
     /// Units of the product (its `unit`), 1 when absent.
     pub qty: Option<f64>,
     /// Where it is kept; the ingredient's home when absent.
-    pub location: Option<&'a str>,
+    pub location: Option<&'input str>,
     /// The day it was bought, `YYYY-MM-DD`; today when absent.
-    pub date: Option<&'a str>,
+    pub date: Option<&'input str>,
     /// The trip it came on; its store and date then hold. Absent: the trip
     /// of that date and store, made if missing.
-    pub trip: Option<&'a str>,
+    pub trip: Option<&'input str>,
     /// The day to move a frozen lot to the Fridge, kept on the lot (`thaw_on`).
-    pub thaw_on: Option<&'a str>,
+    pub thaw_on: Option<&'input str>,
     /// US dollars paid for the whole quantity, split over its packs; the
     /// catalogue price when absent.
     pub price: Option<f64>,
@@ -461,6 +464,8 @@ pub fn bin(store: &mut Store, id: &str, servings: Option<f64>, date: &str) -> Re
 mod tests {
     use super::*;
     use crate::catalog;
+    use crate::meals::Leftover;
+    use crate::profile::Answers;
 
     fn kitchen() -> Store {
         let mut store = Store::open(":memory:").unwrap();
@@ -504,7 +509,7 @@ mod tests {
         assert_eq!(lots.len(), 2, "one lot a pack");
         assert_eq!(lots[0]["store"], "Whole Foods");
         assert_eq!(lots[0]["servings_left"], json!(20.0));
-        crate::profile::set(&mut store, &crate::profile::Answers { tier: Some("premium"), ..Default::default() }).unwrap();
+        crate::profile::set(&mut store, &Answers { tier: Some("premium"), ..Default::default() }).unwrap();
         let lots = add(&mut store, NewLot { ingredient: "eggs", ..Default::default() }).unwrap();
         assert_eq!(lots[0]["store"], "Whole Foods", "a premium profile shops Whole Foods by default");
     }
@@ -557,7 +562,7 @@ mod tests {
         // A can of black beans holds 2 servings; a meal for two empties it.
         let mut store = crate::testing::kitchen_with(&[("black beans", "2026-12-07"), ("chicken thighs", "2026-12-07")]);
         add(&mut store, NewLot { ingredient: "chicken thighs", location: Some("Freezer"), date: Some("2026-12-07"), ..Default::default() }).unwrap(); // lot-3
-        crate::profile::set(&mut store, &crate::profile::Answers { household: Some(2), ..Default::default() }).unwrap();
+        crate::profile::set(&mut store, &Answers { household: Some(2), ..Default::default() }).unwrap();
         let meal = crate::meals::ate(&mut store, &["lot-1".to_string()], "2026-12-08", None, None, None).unwrap();
         assert_eq!(meal["opened"], json!([]), "nothing left in the can: {meal:?}");
         // Two of the three frozen servings: the third thaws into the Fridge.
@@ -594,7 +599,7 @@ mod tests {
 
         // A leftover keeps only in the Fridge or the Freezer.
         let mut store = crate::testing::kitchen_with(&[("chicken thighs", "2026-12-05")]);
-        let bowl = crate::meals::Leftover { name: "chicken", servings: 1.0, ..Default::default() };
+        let bowl = Leftover { name: "chicken", servings: 1.0, ..Default::default() };
         crate::meals::ate(&mut store, &["lot-1".into()], "2026-12-05", None, None, Some(&bowl)).unwrap();
         assert!(move_lot(&mut store, "lot-2", "Pantry", "2026-12-06").unwrap_err().fix().contains("Fridge, Freezer"));
         assert_eq!(move_lot(&mut store, "lot-2", "Freezer", "2026-12-06").unwrap()["use_by"], "2027-02-04");

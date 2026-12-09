@@ -157,7 +157,7 @@ pub fn swap(store: &mut Store, meal: &str, need: &str, lot: &str, date: &str) ->
 mod tests {
     use super::*;
     use crate::kitchen::{self, NewLot};
-    use crate::meals::{self, Leftover};
+    use crate::meals::{self, Leftover, Shortfall};
     use crate::testing::kitchen_with;
 
     fn add(store: &mut Store, ingredient: &str, date: &str, qty: f64) -> String {
@@ -300,7 +300,7 @@ mod tests {
         // Back to omnivore, but disliking chicken thighs does the same.
         diet(&mut store, "omnivore");
         assert!(lots(&candidates(&mut store, &meal, "any protein").unwrap()).contains(&soup));
-        crate::learning::dislike(&mut store, "chicken thighs", false).unwrap();
+        crate::learning::dislike(&mut store, "chicken thighs").unwrap();
         let found = candidates(&mut store, &meal, "any protein").unwrap();
         assert!(!lots(&found).contains(&soup) && !lots(&found).contains(&chicken), "{found}");
     }
@@ -340,7 +340,7 @@ mod tests {
             .iter()
             .map(|r| r["lot"].as_str().unwrap().to_string())
             .collect();
-        let eaten = meals::ate_planned(&mut store, &meal, &held, "2027-01-05", None, None, None, false).unwrap();
+        let eaten = meals::ate_planned(&mut store, &meal, &held, "2027-01-05", None, None, None, Shortfall::Refuse).unwrap();
         assert!(eaten["used"].to_string().contains(&top), "{eaten:?}");
     }
 

@@ -11,12 +11,18 @@ use crate::store::Store;
 /// The one person this kitchen plans for.
 pub const PERSON: &str = "me";
 
+/// The diets a profile can name, widest first.
 pub const DIETS: &[&str] = &["omnivore", "pescatarian", "vegetarian", "vegan"];
+/// The answers to the variety, waste and energy questions.
 pub const LEVELS: &[&str] = &["low", "medium", "high"];
+/// The store tiers: the low-cost store or the premium one.
 pub const TIERS: &[&str] = &["low-cost", "premium"];
+/// The days of the week, Monday first, as the profile writes them.
 pub const DAYS: &[&str] = &["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
+/// The person's answers to the setup questions.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Profile {
     /// 1. Who and how many people are you shopping for? (people eating each meal)
     pub household: i64,
@@ -64,22 +70,26 @@ impl Default for Profile {
 
 /// The answers to change; `None` keeps the current answer.
 #[derive(Debug, Clone, Default)]
-pub struct Answers<'a> {
+// An options struct the CLI (main.rs, its own crate) builds with a literal;
+// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// ast-grep-ignore: non-exhaustive-pub-struct
+pub struct Answers<'input> {
     pub household: Option<i64>,
-    pub diet: Option<&'a str>,
+    pub diet: Option<&'input str>,
     pub budget: Option<f64>,
-    pub shop_days: Option<&'a str>,
+    pub shop_days: Option<&'input str>,
     pub cook_minutes: Option<i64>,
-    pub busy_days: Option<&'a str>,
-    pub variety: Option<&'a str>,
-    pub waste: Option<&'a str>,
-    pub energy: Option<&'a str>,
+    pub busy_days: Option<&'input str>,
+    pub variety: Option<&'input str>,
+    pub waste: Option<&'input str>,
+    pub energy: Option<&'input str>,
     pub meals_per_day: Option<i64>,
-    pub tier: Option<&'a str>,
+    pub tier: Option<&'input str>,
 }
 
 /// What the planner reads from a profile.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Weights {
     /// Trade-off weights, each 0 to 1, summing to 1.
     pub cost: f64,
@@ -110,6 +120,7 @@ fn level(value: &str) -> f64 {
 }
 
 impl Profile {
+    /// What the planner reads from these answers.
     pub fn weights(&self) -> Weights {
         let per_meal = self.budget / (self.household * self.meals_per_day * 7) as f64;
         let premium = self.tier == "premium";
@@ -157,6 +168,7 @@ impl Profile {
         }
     }
 
+    /// The answers as JSON, as saved on the `Person` node.
     pub fn to_json(&self) -> Json {
         json!({
             "household": self.household, "diet": self.diet, "budget": self.budget,
@@ -279,6 +291,7 @@ pub fn weights(store: &mut Store) -> Result<Weights> {
     Ok(get(store)?.0.weights())
 }
 
+/// The weights as JSON, as the profile commands answer them.
 pub fn weights_json(w: &Weights) -> Json {
     json!({
         "trade_offs": {"cost": w.cost, "time": w.time, "variety": w.variety, "waste": w.waste, "quality": w.quality},

@@ -3,7 +3,9 @@
 
 use std::fmt;
 
+/// Every way a library call can fail.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The graph engine refused or failed a statement.
     Relate(relate::Error),
@@ -19,13 +21,21 @@ pub enum Error {
     Invalid { message: String, fix: String },
 }
 
+/// The library's result: `Ok`, or one [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    /// An argument the library cannot use: what is wrong, and the fix to try.
+    // Ninety-one call sites pass a mix of literals and `format!` strings; `impl Into`
+    // keeps each one free of `.into()` (the guide's call-site ergonomics exception).
+    // ast-grep-ignore: impl-into-param
     pub fn invalid(message: impl Into<String>, fix: impl Into<String>) -> Self {
         Error::Invalid { message: message.into(), fix: fix.into() }
     }
 
+    /// A `kind` of thing (an ingredient, a lot, a meal) named `name` is not in the graph.
+    // Same call-site ergonomics as `invalid`: callers pass `&str` and `String` names.
+    // ast-grep-ignore: impl-into-param
     pub fn not_found(kind: &'static str, name: impl Into<String>) -> Self {
         Error::NotFound { kind, name: name.into() }
     }

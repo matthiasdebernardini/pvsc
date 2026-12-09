@@ -6,6 +6,7 @@
 //! puts the saved pairs in the graph as `(Ingredient)-[:PAIRS_WITH]->(Ingredient)`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::thread::sleep;
@@ -22,10 +23,13 @@ pub const DEFAULT_PAIRINGS: &str = "data/pairings.csv";
 
 /// The committed pairings, built into the binary.
 pub const BUILT_IN: &str = include_str!("../data/pairings.csv");
+/// The Epicure MCP server `pvsc pairings refresh` asks for flavour pairings.
 pub const EPICURE_URL: &str = "https://epicure-mcp.kaikaku.ai/mcp";
 const HEADER: &str = "a,b,score,label,source";
 
+/// How well two ingredients go together: one row of `data/pairings.csv`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Pairing {
     pub a: String,
     pub b: String,
@@ -47,6 +51,7 @@ pub fn cross_slot_pairs(ingredients: &[Ingredient]) -> Vec<(String, String)> {
     pairs
 }
 
+/// Parse a pairings CSV (`a,b,score,label,source`).
 pub fn parse_csv(text: &str) -> Result<Vec<Pairing>> {
     let mut reader = csv::Reader::from_reader(text.as_bytes());
     let mut out = Vec::new();
@@ -95,7 +100,7 @@ pub const STRONG_PER_SLOT: usize = 3;
 /// ingredient missing from `slot_of` are dropped. Keeps the input order.
 pub fn strong(pairings: &[Pairing], slot_of: &BTreeMap<String, String>) -> Vec<Pairing> {
     // (ingredient, partner's slot) -> (score, partner, pair index)
-    type Partners<'a> = Vec<(f64, &'a str, usize)>;
+    type Partners<'pairs> = Vec<(f64, &'pairs str, usize)>;
     let mut groups: BTreeMap<(&str, &str), Partners> = BTreeMap::new();
     for (n, p) in pairings.iter().enumerate() {
         let (Some(sa), Some(sb)) = (slot_of.get(&p.a), slot_of.get(&p.b)) else { continue };
@@ -214,6 +219,7 @@ pub struct Epicure {
 }
 
 impl Epicure {
+    /// Open a session with the Epicure server at `url`.
     pub fn connect(url: &str) -> Result<Epicure> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
@@ -290,6 +296,7 @@ impl Epicure {
 
 /// How a refresh went.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RefreshReport {
     pub pairs: usize,
     pub already_saved: usize,
@@ -320,7 +327,7 @@ pub fn refresh(
     let mut scored = 0;
     if !todo.is_empty() {
         let fresh = !path.exists() || std::fs::metadata(path)?.len() == 0;
-        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
         if fresh {
             writeln!(file, "{HEADER}")?;
         }

@@ -250,6 +250,7 @@ fn last_preps(store: &mut Store, today: &str) -> Result<Vec<String>> {
     Ok(preps.as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default())
 }
 
+/// The hands-on minutes of a vegetable prep; 0 for one not in `PREPS`.
 pub fn prep_minutes(prep: &str) -> i64 {
     PREPS.iter().find(|(p, _)| *p == prep).map(|(_, m)| *m).unwrap_or(0)
 }
@@ -421,6 +422,8 @@ fn finish(store: &mut Store, w: &Weights, today: &str, set: &[usize], row: &Row,
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    use crate::kitchen::NewLot;
     use crate::meals::{self, Leftover, ate};
     use crate::testing::kitchen_with;
 
@@ -587,7 +590,7 @@ mod tests {
             suggest(store, TODAY, 5).unwrap()["meals"].as_array().unwrap().iter().map(|m| m["vegetable"]["leftover"].clone()).collect()
         };
         assert!(vegetables(&mut store).contains(&json!("chicken broccoli")));
-        learning::dislike(&mut store, "chicken thighs", false).unwrap();
+        learning::dislike(&mut store, "chicken thighs").unwrap();
         assert!(!vegetables(&mut store).contains(&json!("chicken broccoli")), "it provides broccoli but was made from chicken");
     }
 
@@ -657,7 +660,7 @@ mod tests {
         // Made from chicken (+0.5) and broccoli (unrated, 0): it provides only broccoli.
         assert_eq!(after["vegetable"]["lift"], json!(0.25), "{after:#}");
         // The leftover's lift counts in the liking, and the liking in the score.
-        let slots = ["protein", "carb", "sauce", "vegetable"].into_iter().filter(|s| after[*s].is_object()).collect::<Vec<_>>();
+        let slots: Vec<_> = ["protein", "carb", "sauce", "vegetable"].into_iter().filter(|s| after[*s].is_object()).collect();
         let mean = slots.iter().map(|s| after[*s]["lift"].as_f64().unwrap()).sum::<f64>() / slots.len() as f64;
         assert!((after["liking"].as_f64().unwrap() - mean).abs() < 1e-9, "{after:#}");
         let w = profile::weights(&mut store).unwrap();
@@ -936,11 +939,11 @@ mod tests {
         let mut store = kitchen_with(&[]);
         for shop in ["Whole Foods", "Kroger"] {
             // lot-1 at $4.99, lot-2 at $2.49, three servings each, same day.
-            crate::kitchen::add(&mut store, crate::kitchen::NewLot { ingredient: "chicken thighs", store: Some(shop), date: Some("2026-12-05"), ..Default::default() })
+            crate::kitchen::add(&mut store, NewLot { ingredient: "chicken thighs", store: Some(shop), date: Some("2026-12-05"), ..Default::default() })
                 .unwrap();
         }
         for (ingredient, date) in [("rice", "2026-12-01"), ("salsa", "2026-12-01"), ("lettuce", "2026-12-04")] {
-            crate::kitchen::add(&mut store, crate::kitchen::NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
+            crate::kitchen::add(&mut store, NewLot { ingredient, date: Some(date), ..Default::default() }).unwrap();
         }
         let result = suggest(&mut store, TODAY, 1).unwrap();
         let meal = first(&result);

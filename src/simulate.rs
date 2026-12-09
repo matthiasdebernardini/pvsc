@@ -63,10 +63,11 @@ use serde_json::{Value as Json, json};
 use crate::error::{Error, Result};
 use crate::kitchen::{self, LOT_INGREDIENT, cents};
 use crate::learning::{self, MEAL_INGREDIENTS};
-use crate::meals::{self, LEFTOVER_SLOTS, Leftover};
+use crate::meals::{self, LEFTOVER_SLOTS, Leftover, Shortfall};
 use crate::plan::{self, WEEK_MODES};
 use crate::profile::{self, DAYS};
 use crate::store::{Row, Store};
+use crate::shop::ListMode;
 use crate::{shop, spending, suggest, swap};
 
 /// The week modes a run cycles through when none are given.
@@ -103,7 +104,9 @@ pub const DISLIKE_MEALS: i64 = 2;
 /// home meals (the one just eaten included) is skipped for `BORED_DAYS`
 /// days from that day (`BORED_OF`).
 pub const BORED_RECENT: usize = 4;
+/// See `BORED_RECENT`: the repeats that make a sauce ingredient boring.
 pub const BORED_REPEATS: usize = 3;
+/// See `BORED_RECENT`: the days a boring sauce ingredient is skipped.
 pub const BORED_DAYS: i64 = 7;
 
 /// The days `end_stock` counts as due soon after the last day.
@@ -116,30 +119,33 @@ const FRIDGE_DAYS: i64 = meals::LEFTOVER_DAYS[0].1;
 
 /// What to simulate.
 #[derive(Debug, Clone)]
-pub struct Options<'a> {
+// An options struct the CLI (main.rs, its own crate) builds with a literal;
+// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// ast-grep-ignore: non-exhaustive-pub-struct
+pub struct Options<'input> {
     /// The first day, a Monday, `YYYY-MM-DD`.
-    pub start: &'a str,
+    pub start: &'input str,
     pub weeks: i64,
     pub seed: u64,
     /// The shop days, comma-separated (`tue,sat`); the profile's when absent.
-    pub shop_days: Option<&'a str>,
+    pub shop_days: Option<&'input str>,
     /// Week modes, comma-separated, cycled; `MODE_CYCLE` when absent.
-    pub modes: Option<&'a str>,
+    pub modes: Option<&'input str>,
 }
 
 /// A small seeded generator (splitmix64): the same seed, the same run.
 struct Rng(u64);
 
 fn mix(mut z: u64) -> u64 {
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
 }
 
 impl Rng {
     /// A number from 0 (included) to 1 (excluded).
     fn unit(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         (mix(self.0) >> 11) as f64 / (1u64 << 53) as f64
     }
 }
@@ -147,8 +153,8 @@ impl Rng {
 /// A number from 0 (included) to 1 (excluded), fixed by the seed and the key:
 /// the same draw however many others came before it.
 fn draw(seed: u64, key: &str) -> f64 {
-    let hash = key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01B3));
-    let z = mix(hash ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    let z = mix(hash ^ seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
     (z >> 11) as f64 / (1u64 << 53) as f64
 }
 
@@ -237,7 +243,7 @@ struct Sim {
 }
 
 impl Sim {
-    fn new(store: &mut Store, seed: u64) -> Result<Sim> {
+    fn try_new(store: &mut Store, seed: u64) -> Result<Sim> {
         let (profile, _) = profile::get(store)?;
         Ok(Sim {
             seed,
@@ -258,8 +264,8 @@ impl Sim {
     fn shop(&mut self, store: &mut Store, day: &str, weekday: &str, first: bool, wk: &mut Week) -> Result<()> {
         let buy = first || self.shop_days.iter().any(|d| d == weekday);
         let list = match (weekday, buy) {
-            ("sat", _) | ("sun", true) => shop::weekend(store, day, None, None, None, buy)?,
-            (_, true) => shop::pcsv(store, day, None, true)?,
+            ("sat", _) | ("sun", true) => shop::weekend(store, day, None, None, None, if buy { ListMode::Buy } else { ListMode::Preview })?,
+            (_, true) => shop::pcsv(store, day, None, ListMode::Buy)?,
             _ => return Ok(()),
         };
         wk.plan_changes.extend(list["changes"].as_array().cloned().unwrap_or_default());
@@ -344,7 +350,7 @@ impl Sim {
                     let name = format!("{dish} leftovers");
                     let leftover = (!sources.is_empty())
                         .then(|| Leftover { name: &name, servings: self.w.servings, made_from: Some(sources), ..Default::default() });
-                    let eaten = meals::ate_planned(store, &id, &lots, day, None, None, leftover.as_ref(), false)?;
+                    let eaten = meals::ate_planned(store, &id, &lots, day, None, None, leftover.as_ref(), Shortfall::Refuse)?;
                     let how = if swapped.is_empty() { "as_planned" } else { "swapped" };
                     wk.swaps.extend(swapped);
                     (eaten, how, None)
@@ -438,7 +444,7 @@ impl Sim {
             )?;
             let poor = poor.as_i64().unwrap_or(0);
             if poor >= DISLIKE_MEALS {
-                learning::dislike(store, name, false)?;
+                learning::dislike(store, name)?;
                 self.disliked.insert(name.clone());
                 wk.learned.push(json!({"rule": "dislike", "date": day, "ingredient": name, "taste": (taste(self.seed, name) * 100.0).round() / 100.0, "poor_meals": poor}));
             }
@@ -530,7 +536,7 @@ pub fn simulate(store: &mut Store, o: &Options) -> Result<Json> {
     let mondays: Vec<String> = (0..o.weeks as usize).map(|k| dates[k * 7].clone()).collect();
     let mode_of = |week: usize| modes[week % modes.len()].clone();
 
-    let mut sim = Sim::new(store, o.seed)?;
+    let mut sim = Sim::try_new(store, o.seed)?;
     let mut weeks: Vec<Week> = (0..mondays.len()).map(|_| Week::default()).collect();
 
     for (k, day) in dates[..days].iter().enumerate() {
@@ -568,7 +574,8 @@ pub fn simulate(store: &mut Store, o: &Options) -> Result<Json> {
     let dollars = |k: &str| money[k].as_f64().unwrap_or(0.0);
     let count = |f: fn(&Week) -> usize| weeks.iter().map(f).sum::<usize>();
     let mut reasons: BTreeMap<String, i64> = BTreeMap::new();
-    for f in weeks.iter().flat_map(|w| &w.fallbacks) {
+    let fallbacks = weeks.iter().flat_map(|w| &w.fallbacks);
+    for f in fallbacks {
         *reasons.entry(f["reason"].as_str().unwrap_or_default().to_string()).or_default() += 1;
     }
     let rule_count = |rule: &str| weeks.iter().flat_map(|w| &w.learned).filter(|l| l["rule"] == rule).count();
@@ -947,7 +954,7 @@ mod tests {
         assert!(takes.iter().all(|(_, s)| *s > 0.0));
         let lots = ids(takes);
         assert_eq!(lots, ["lot-2", "lot-1", "lot-5", "lot-3", "lot-4", "lot-6"]);
-        let eaten = meals::ate_planned(&mut store, id, &lots, MONDAY, None, None, None, false).unwrap();
+        let eaten = meals::ate_planned(&mut store, id, &lots, MONDAY, None, None, None, Shortfall::Refuse).unwrap();
         let mut by_slot: BTreeMap<String, f64> = BTreeMap::new();
         for u in eaten["used"].as_array().unwrap() {
             *by_slot.entry(text(u.as_object().unwrap(), "slot")).or_default() += u["servings"].as_f64().unwrap();
@@ -981,7 +988,7 @@ mod tests {
         assert_eq!(place(&mut store), "Fridge");
         shop::reserve(&mut store, tue).unwrap();
 
-        let mut sim = Sim::new(&mut store, calm_seed(wed, "dinner")).unwrap();
+        let mut sim = Sim::try_new(&mut store, calm_seed(wed, "dinner")).unwrap();
         let mut wk = Week::default();
         assert!(sim.eat(&mut store, wed, "dinner", "home", &mut wk).unwrap());
         assert_eq!(wk.eaten.get("as_planned"), Some(&1), "{:?}", wk.fallbacks);
@@ -997,7 +1004,7 @@ mod tests {
         let mut store = kitchen_with(&[]);
         profile::set(&mut store, &profile::Answers { shop_days: Some("tue"), ..Default::default() }).unwrap();
         let belly = plan::add(&mut store, "braised pork belly", sun, Some("lunch")).unwrap()["meal"].as_str().unwrap().to_string();
-        let mut sim = Sim::new(&mut store, 7).unwrap();
+        let mut sim = Sim::try_new(&mut store, 7).unwrap();
         let mut wk = Week::default();
         sim.shop(&mut store, tue, "tue", false, &mut wk).unwrap();
         let status = store.scalar("MATCH (m:Meal {id: $id}) RETURN m.status", json!({"id": belly})).unwrap();

@@ -75,8 +75,17 @@ pub fn rate(store: &mut Store, meal: &str, score: i64) -> Result<Row> {
     rows.into_iter().next().ok_or_else(|| Error::not_found("eaten", meal))
 }
 
-/// Mark an ingredient disliked, or with `undo` liked again.
-pub fn dislike(store: &mut Store, name: &str, undo: bool) -> Result<Row> {
+/// Mark an ingredient disliked.
+pub fn dislike(store: &mut Store, name: &str) -> Result<Row> {
+    mark_disliked(store, name, false)
+}
+
+/// Take the dislike mark off an ingredient.
+pub fn undo_dislike(store: &mut Store, name: &str) -> Result<Row> {
+    mark_disliked(store, name, true)
+}
+
+fn mark_disliked(store: &mut Store, name: &str, undo: bool) -> Result<Row> {
     let slot = ingredient(store, name)?;
     let cypher = if undo {
         "MATCH (:Person {name: $person})-[d:DISLIKES]->(:Ingredient {name: $name}) DELETE d"
@@ -270,10 +279,10 @@ mod tests {
     #[test]
     fn dislike_and_bored_mark_ingredients() {
         let mut store = kitchen_with(&[]);
-        assert_eq!(dislike(&mut store, "cucumbers", false).unwrap()["dislikes"], json!(["cucumbers"]));
-        assert_eq!(dislike(&mut store, "cucumbers", false).unwrap()["dislikes"], json!(["cucumbers"]), "once");
-        assert_eq!(dislike(&mut store, "cucumbers", true).unwrap()["dislikes"], json!([]));
-        assert_eq!(dislike(&mut store, "lasagne", false).unwrap_err().code(), "INGREDIENT_NOT_FOUND");
+        assert_eq!(dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!(["cucumbers"]));
+        assert_eq!(dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!(["cucumbers"]), "once");
+        assert_eq!(undo_dislike(&mut store, "cucumbers").unwrap()["dislikes"], json!([]));
+        assert_eq!(dislike(&mut store, "lasagne").unwrap_err().code(), "INGREDIENT_NOT_FOUND");
         let skipped = bored(&mut store, "rice", TODAY, 7).unwrap();
         assert_eq!(skipped["until"], "2026-12-12", "seven days, today included");
         assert_eq!(likes(&mut store, "2026-12-12").unwrap()["bored"][0]["ingredient"], "rice");
