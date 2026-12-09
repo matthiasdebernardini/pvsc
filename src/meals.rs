@@ -33,8 +33,8 @@ pub const LEFTOVER_MINUTES: i64 = 5;
 
 /// A leftover a meal leaves.
 #[derive(Debug, Clone, Default)]
-// An options struct the CLI (main.rs, its own crate) builds with a literal;
-// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// An options struct the CLI (main.rs, its own crate) builds with a struct
+// literal, which #[non_exhaustive] forbids from another crate.
 // ast-grep-ignore: non-exhaustive-pub-struct
 pub struct Leftover<'input> {
     pub name: &'input str,

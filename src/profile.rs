@@ -70,8 +70,8 @@ impl Default for Profile {
 
 /// The answers to change; `None` keeps the current answer.
 #[derive(Debug, Clone, Default)]
-// An options struct the CLI (main.rs, its own crate) builds with a literal;
-// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// An options struct the CLI (main.rs, its own crate) builds with a struct
+// literal, which #[non_exhaustive] forbids from another crate.
 // ast-grep-ignore: non-exhaustive-pub-struct
 pub struct Answers<'input> {
     pub household: Option<i64>,

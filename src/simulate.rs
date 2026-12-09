@@ -119,8 +119,8 @@ const FRIDGE_DAYS: i64 = meals::LEFTOVER_DAYS[0].1;
 
 /// What to simulate.
 #[derive(Debug, Clone)]
-// An options struct the CLI (main.rs, its own crate) builds with a literal;
-// #[non_exhaustive] would forbid that (the guide's exception for update syntax).
+// An options struct the CLI (main.rs, its own crate) builds with a struct
+// literal, which #[non_exhaustive] forbids from another crate.
 // ast-grep-ignore: non-exhaustive-pub-struct
 pub struct Options<'input> {
     /// The first day, a Monday, `YYYY-MM-DD`.

@@ -380,7 +380,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String], w: &profil
     let mut answer = ask(store, &ONE_PURCHASE, json!({"lot": lot}))?;
 
     // The holders a trip after today shops for, each with that trip.
-    let first_trip = shop::next_trip(store, today, shop_days)?;
+    let first_trip = shop::next_trip(today, shop_days);
     let holders = store.rows(
         &format!(
             "MATCH (m:Meal {{status: 'planned'}})-[:PLANS_TO_USE]->(:Lot {{id: $lot}}) WHERE m.date >= date($trip)
@@ -395,7 +395,7 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String], w: &profil
         let (meal, date) = (text(h, "meal"), text(h, "date"));
         let mut trip = first_trip.clone();
         loop {
-            let next = shop::next_trip(store, &trip, shop_days)?;
+            let next = shop::next_trip(&trip, shop_days);
             if next > date {
                 break;
             }
@@ -477,8 +477,8 @@ fn one_purchase(store: &mut Store, today: &str, shop_days: &[String], w: &profil
 /// meal is the first planned dish in the trip's window whose cancel drops a
 /// purchase.
 fn cancel_a_meal(store: &mut Store, today: &str, shop_days: &[String], w: &profile::Weights) -> Result<Json> {
-    let trip = shop::next_trip(store, today, shop_days)?;
-    let until = shop::next_trip(store, &trip, shop_days)?;
+    let trip = shop::next_trip(today, shop_days);
+    let until = shop::next_trip(&trip, shop_days);
     let candidates = store.rows(
         &format!(
             "MATCH (m:Meal {{status: 'planned'}})-[:OF_DISH]->(:Dish)

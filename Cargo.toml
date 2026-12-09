@@ -20,3 +20,8 @@ serde_json = "1"
 csv = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 ureq = "3"
+
+# The tests run whole simulations through Relate. With the dependencies
+# optimized, `cargo test` takes about 20 s where it took 90 s.
+[profile.dev.package."*"]
+opt-level = 3

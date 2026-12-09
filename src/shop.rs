@@ -247,14 +247,20 @@ impl Product {
     }
 }
 
+/// The ISO day of the week of `date` (`YYYY-MM-DD`): 1 for Monday to 7 for
+/// Sunday. Day 0 of `plan::day_number` (0000-03-01) was a Wednesday.
+pub(crate) fn day_of_week(date: &str) -> i64 {
+    (plan::day_number(date) + 2).rem_euclid(7) + 1
+}
+
 /// The day of the next trip after `date`: the next of the profile's shop
 /// days, a week later when it has none.
-pub fn next_trip(store: &mut Store, date: &str, shop_days: &[String]) -> Result<String> {
-    let dow = store.scalar("RETURN date($d).dayOfWeek", json!({"d": date}))?.as_i64().unwrap_or(1);
+pub fn next_trip(date: &str, shop_days: &[String]) -> String {
+    let dow = day_of_week(date);
     let gap = (1..=7i64)
         .find(|n| shop_days.iter().any(|d| d == DAYS[((dow - 1 + n) % 7) as usize]))
         .unwrap_or(7);
-    Ok(text(&store.rows("RETURN toString(date($d) + duration({days: $n})) AS d", json!({"d": date, "n": gap}))?[0], "d"))
+    add_days(date, gap)
 }
 
 /// The trip's store: the one given, else the premium store when a home meal
@@ -367,9 +373,9 @@ pub(crate) fn stock(store: &mut Store, on: Option<&str>, w: &Weights) -> Result<
 }
 
 /// Every product of one store, with whether the person may be sold it on
-/// `date` and the ingredients it has strong pairing links to.
-fn products(store: &mut Store, shop: &str, date: &str, w: &Weights) -> Result<BTreeMap<String, Product>> {
-    let lifts = learning::lifts(store)?;
+/// `date` and the ingredients it has strong pairing links to. `lifts` is
+/// `learning::lifts`, read once by the list that asks for both stores.
+fn products(store: &mut Store, shop: &str, date: &str, w: &Weights, lifts: &BTreeMap<String, f64>) -> Result<BTreeMap<String, Product>> {
     let rows = store.rows(
         "MATCH (:Store {name: $store})-[:SELLS]->(p:Product)-[:OF]->(i:Ingredient)
          RETURN i.name AS ingredient, i.slot AS slot, i.minutes AS minutes, p.id AS product, p.brand AS brand,
@@ -600,12 +606,12 @@ fn max_flow<'a>(
 /// from `today`: the next of the profile's shop days after `date`; with no
 /// shop days, the trips are a week apart from `today` (the list's "a week
 /// when it names none"). Both `reserve` and the lists window meals by it.
-pub fn window_end(store: &mut Store, today: &str, date: &str, shop_days: &[String]) -> Result<String> {
+pub fn window_end(today: &str, date: &str, shop_days: &[String]) -> String {
     if shop_days.is_empty() {
         let weeks = (plan::day_number(date) - plan::day_number(today)).div_euclid(7);
-        return Ok(add_days(today, 7 * (weeks + 1)));
+        return add_days(today, 7 * (weeks + 1));
     }
-    next_trip(store, date, shop_days)
+    next_trip(date, shop_days)
 }
 
 /// Rewrite every reservation: the allocation over every planned meal from
@@ -623,7 +629,7 @@ pub fn reserve(store: &mut Store, today: &str) -> Result<()> {
     for need in &mut needs {
         let date = text(&meals[need.meal], "date");
         if !windows.contains_key(&date) {
-            let next = window_end(store, today, &date, &profile.shop_days)?;
+            let next = window_end(today, &date, &profile.shop_days);
             windows.insert(date.clone(), next);
         }
         need.window = windows[&date].clone();
@@ -837,13 +843,8 @@ pub fn pcsv(store: &mut Store, date: &str, shop: Option<&str>, mode: ListMode) -
 /// only when `targets`, else it is empty.
 fn pcsv_list(store: &mut Store, date: &str, shop: Option<&str>, buy: bool, targets: bool) -> Result<Json> {
     let (profile, _) = profile::get(store)?;
-    let next = next_trip(store, date, &profile.shop_days)?;
+    let next = next_trip(date, &profile.shop_days);
     build(store, &profile, date, &next, shop, buy, "pcsv", targets)
-}
-
-/// The day before `date`, as `YYYY-MM-DD`.
-fn day_before(store: &mut Store, date: &str) -> Result<String> {
-    Ok(text(&store.rows("RETURN toString(date($d) - duration({days: 1})) AS d", json!({"d": date}))?[0], "d"))
 }
 
 /// The list for a trip on `date` covering the planned meals up to (not
@@ -852,12 +853,13 @@ fn day_before(store: &mut Store, date: &str) -> Result<String> {
 #[allow(clippy::too_many_arguments)]
 fn build(store: &mut Store, profile: &Profile, date: &str, next: &str, shop: Option<&str>, buy: bool, kind: &str, fallback: bool) -> Result<Json> {
     let w = profile.weights();
-    let last_day = day_before(store, next)?;
+    let last_day = add_days(next, -1);
     let (meals, all_needs) = demand(store, Some(date), Some(next), &w)?;
     let shop = trip_store(store, date, &meals, shop, &w)?;
     let lots = stock(store, Some(date), &w)?;
-    let catalogue = products(store, shop, date, &w)?;
-    let premium = products(store, premium_store(), date, &w)?;
+    let lifts = learning::lifts(store)?;
+    let catalogue = products(store, shop, date, &w, &lifts)?;
+    let premium = products(store, premium_store(), date, &w, &lifts)?;
 
     let mut lines: BTreeMap<String, Line> = BTreeMap::new();
     let mut allocation = Vec::new();
@@ -1450,7 +1452,7 @@ pub fn weekend(store: &mut Store, date: &str, busy: Option<&str>, fun: Option<&s
     }
     .cloned();
 
-    let next = next_trip(store, &sunday, &profile.shop_days)?;
+    let next = next_trip(&sunday, &profile.shop_days);
     let due: Vec<Lot> = stock(store, Some(date), &w)?.into_iter().filter(|l| l.use_by < next).collect();
     let mut answer = build(store, &profile, date, &next, shop, buy, "weekend", true)?;
 
@@ -1538,6 +1540,39 @@ mod tests {
 
     /// Tuesday: with the default shop days (tue, sat) the next trip is Saturday.
     const TUESDAY: &str = "2026-12-08";
+
+    #[test]
+    fn day_of_week_and_next_trip_match_the_engine() {
+        // Every day of four years and a bit, from just before a leap day:
+        // the store's calendar is the reference for ours.
+        let start = "2024-02-27";
+        let mut store = Store::open(":memory:").unwrap();
+        let calendar = store
+            .rows(
+                "UNWIND range(0, 1500) AS n WITH n, date($start) + duration({days: n}) AS d
+                 RETURN n, toString(d) AS date, d.dayOfWeek AS dow ORDER BY n",
+                json!({"start": start}),
+            )
+            .unwrap();
+        assert_eq!(calendar.len(), 1501);
+        let dates: Vec<String> = calendar.iter().map(|day| text(day, "date")).collect();
+        let days: Vec<String> = ["tue", "sat"].iter().map(|d| d.to_string()).collect();
+        for (n, day) in calendar.iter().enumerate() {
+            let date = &dates[n];
+            assert_eq!(json!(day_of_week(date)), day["dow"], "{date}");
+            assert_eq!(&add_days(start, i64::try_from(n).unwrap()), date);
+            if n > 0 {
+                assert_eq!(add_days(date, -1), dates[n - 1], "the day before {date}");
+            }
+            // The next trip is the first later Tuesday (2) or Saturday (6).
+            let later = (n + 1..calendar.len()).find(|&k| calendar[k]["dow"] == 2 || calendar[k]["dow"] == 6);
+            if let Some(trip) = later {
+                assert_eq!(next_trip(date, &days), dates[trip], "after {date}");
+            }
+        }
+        assert_eq!(next_trip("2026-12-31", &days), "2027-01-02");
+        assert_eq!(next_trip("2026-12-31", &[]), "2027-01-07", "no shop day: a week later");
+    }
 
     fn line<'a>(list: &'a Json, ingredient: &str) -> Option<&'a Json> {
         list["lines"].as_array().unwrap().iter().find(|l| l["ingredient"] == ingredient)

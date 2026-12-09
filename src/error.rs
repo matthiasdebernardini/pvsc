@@ -26,7 +26,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     /// An argument the library cannot use: what is wrong, and the fix to try.
-    // Ninety-one call sites pass a mix of literals and `format!` strings; `impl Into`
+    // The call sites pass a mix of literals and `format!` strings; `impl Into`
     // keeps each one free of `.into()` (the guide's call-site ergonomics exception).
     // ast-grep-ignore: impl-into-param
     pub fn invalid(message: impl Into<String>, fix: impl Into<String>) -> Self {
