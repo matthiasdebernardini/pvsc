@@ -970,6 +970,7 @@ dependencies = [
  "agcli",
  "csv",
  "relate",
+ "serde",
  "serde_json",
  "tokio",
  "ureq",

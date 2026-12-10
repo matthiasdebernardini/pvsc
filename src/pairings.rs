@@ -6,10 +6,14 @@
 //! puts the saved pairs in the graph as `(Ingredient)-[:PAIRS_WITH]->(Ingredient)`.
 
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(feature = "fetch")]
 use std::fs::OpenOptions;
+#[cfg(feature = "fetch")]
 use std::io::Write;
 use std::path::Path;
+#[cfg(feature = "fetch")]
 use std::thread::sleep;
+#[cfg(feature = "fetch")]
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
@@ -245,6 +249,7 @@ pub fn parse_reply(body: &str) -> Result<Reply> {
 }
 
 /// One HTTP answer from Epicure.
+#[cfg(feature = "fetch")]
 struct Answer {
     status: u16,
     session: Option<String>,
@@ -254,6 +259,7 @@ struct Answer {
 }
 
 /// A Streamable HTTP session with the Epicure MCP server.
+#[cfg(feature = "fetch")]
 pub struct Epicure {
     agent: ureq::Agent,
     url: String,
@@ -261,6 +267,7 @@ pub struct Epicure {
     next_id: u64,
 }
 
+#[cfg(feature = "fetch")]
 impl Epicure {
     /// Open a session with the Epicure server at `url`.
     pub fn connect(url: &str) -> Result<Epicure> {
@@ -387,6 +394,7 @@ pub struct RefreshReport {
 /// Score every cross-slot pair not yet in `path`, appending each answer as it
 /// comes, then rewrite the file in catalogue order without pairs that left the
 /// catalogue. `progress(done, todo)` is called after each pair.
+#[cfg(feature = "fetch")]
 pub fn refresh(
     ingredients: &[Ingredient],
     path: &Path,

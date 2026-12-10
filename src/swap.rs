@@ -16,8 +16,8 @@
 
 use serde_json::{Value as Json, json};
 
-use crate::demo::SUBSTITUTE;
 use crate::error::{Error, Result};
+use crate::queries::SUBSTITUTE;
 use crate::store::Store;
 use crate::{plan, profile, shop};
 
@@ -536,7 +536,7 @@ mod tests {
         let path = dir.join("t.rl");
         let path = path.to_str().unwrap();
         let mut store = Store::open(path).unwrap();
-        crate::demo::load_committed(&mut store).unwrap();
+        crate::load_committed(&mut store).unwrap();
         for p in [
             "rice",
             "soy sauce",

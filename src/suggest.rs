@@ -21,7 +21,7 @@
 //! so the next suggestion rotates.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value as Json, json};
 
@@ -48,6 +48,16 @@ const PAIRING_FULL: f64 = 0.3;
 /// A sauce or carb from the recent meals is used again when the lot is due
 /// within this many days: wasting it is worse than repeating it.
 pub const ROTATION_YIELD_DAYS: i64 = 2;
+
+/// The most distinct ingredients of one slot that enter the ranking, the
+/// ones due first (`soonest`). Ranking scores every combination of the
+/// slots, so it grows as the fourth power of this. Measured on a release
+/// build on macOS, one lot per ingredient, with no cap: 16 a slot took
+/// 42 ms and 37 MB above the rest, 25 took 174 ms and 161 MB, 40 took 1.6 s
+/// and 1.1 GB. With this cap, 25 and 40 take what 16 does, and three lots
+/// per ingredient 145 ms. The built-in catalogue has at most 16 a slot (its
+/// vegetables), so its answers do not change.
+const MAX_INGREDIENTS: usize = 16;
 
 /// The slot sets to try, fullest first; within one size, the sets that keep
 /// the more important slots come first. A sauce alone is not a meal.
@@ -79,11 +89,12 @@ fn candidate_query(slot: usize) -> String {
     // PROVIDES one, counts in its own slot, reheats in its own minutes,
     // and is left out when anything it was made from breaks the diet, is
     // disliked, or is something the person is bored of. Only a lot already
-    // in the kitchen on the day counts.
+    // in the kitchen on the day counts. A lot an app put in (`host`) is `OF`
+    // its ingredient, with no product, and may have no use-by date.
     let mut q = format!(
         "MATCH ({x}l:Lot)-[:IS|OF|PROVIDES*1..2]->({x}:Ingredient)
          WHERE coalesce({x}l.slot, {x}.slot) = '{slot}'
-           AND {x}l.servings_left >= $servings AND {x}l.use_by >= date($today)
+           AND {x}l.servings_left >= $servings AND ({x}l.use_by IS NULL OR {x}l.use_by >= date($today))
            AND coalesce({x}l.bought, {x}l.made) <= date($today)
            AND NOT {x}.animal IN $excluded AND coalesce({x}l.minutes, {x}.minutes) <= $max
            AND NOT EXISTS {{ MATCH ({x}l)-[:MADE_FROM*]->(:Lot)-[:IS]->(:Product)-[:OF]->(a:Ingredient) WHERE a.animal IN $excluded }}
@@ -101,9 +112,10 @@ fn candidate_query(slot: usize) -> String {
         _ => {}
     }
     // What the lot pairs as: its own ingredient, or every bought
-    // ingredient down a leftover's MADE_FROM chain.
+    // ingredient down a leftover's MADE_FROM chain. A bought lot reaches it
+    // through its product, an app's lot directly.
     q.push_str(&format!(
-        "WITH *, reduce(acc = [], s IN [({x}l)-[:MADE_FROM*0..]->(:Lot)-[:IS]->(:Product)-[:OF]->(src:Ingredient) | src] |
+        "WITH *, reduce(acc = [], s IN [({x}l)-[:MADE_FROM*0..]->(:Lot)-[:IS|OF*1..2]->(src:Ingredient) | src] |
                    CASE WHEN s IN acc THEN acc ELSE acc + [s] END) AS {x}src\n"
     ));
     // How well the person likes the lot: its ingredient's lift, or for a
@@ -159,7 +171,9 @@ struct Candidate {
     pick: Json,
     lot: String,
     ingredient: String,
-    days: i64,
+    /// Days to the use-by date; none for a lot with no date, which never
+    /// makes a meal urgent.
+    days: Option<i64>,
     lift: f64,
     /// The minutes as the query answers them: a number, or null.
     minutes: Json,
@@ -189,16 +203,44 @@ fn candidates(store: &mut Store, params: &Json) -> Result<(Vec<Vec<Candidate>>, 
                 pick: row.remove("pick").unwrap_or_default(),
                 lot: row["lot"].as_str().unwrap_or_default().to_string(),
                 ingredient: row["ingredient"].as_str().unwrap_or_default().to_string(),
-                days: row["days"].as_i64().unwrap_or_default(),
+                days: row["days"].as_i64(),
                 lift: row["lift"].as_f64().unwrap_or_default(),
                 minutes: row.remove("minutes").unwrap_or_default(),
                 cost: row["cost"].as_f64().unwrap_or_default(),
                 sources: at,
             });
         }
-        found.push(lots);
+        found.push(soonest(lots));
     }
     Ok((found, sources))
+}
+
+/// The lots of one slot whose ingredient is one of the `MAX_INGREDIENTS`
+/// due first (by the first use-by of its lots, an ingredient with no date
+/// last, then by name), in their order. Every slot of the built-in
+/// catalogue has fewer, so a kitchen of it loses none.
+fn soonest(lots: Vec<Candidate>) -> Vec<Candidate> {
+    let mut first: HashMap<String, i64> = HashMap::new();
+    for lot in &lots {
+        let days = lot.days.unwrap_or(i64::MAX);
+        first
+            .entry(lot.ingredient.clone())
+            .and_modify(|d| *d = (*d).min(days))
+            .or_insert(days);
+    }
+    if first.len() <= MAX_INGREDIENTS {
+        return lots;
+    }
+    let mut due: Vec<(i64, String)> = first.into_iter().map(|(name, days)| (days, name)).collect();
+    due.sort();
+    let kept: HashSet<String> = due
+        .into_iter()
+        .take(MAX_INGREDIENTS)
+        .map(|(_, name)| name)
+        .collect();
+    lots.into_iter()
+        .filter(|lot| kept.contains(&lot.ingredient))
+        .collect()
 }
 
 /// Two slots of a set, and the link of each pair of their lots.
@@ -226,7 +268,8 @@ struct Scale {
 /// One combination of lots, measured as the score needs it.
 struct Measure {
     score: f64,
-    days_left: i64,
+    /// Days to the first use-by of its lots; none when no lot has a date.
+    days_left: Option<i64>,
     pairing: f64,
     /// The place in the set of the lot whose minutes the meal takes; none
     /// when no lot takes more than 0.
@@ -362,15 +405,17 @@ impl Table<'_> {
     /// in the set's order, so every float comes out the same however often it
     /// is measured.
     fn measure(&self, picks: &[usize], scale: &Scale) -> Measure {
-        let mut days_left = 100_000;
+        let mut days_left: Option<i64> = None;
         let mut urgency = 0.0;
         let mut liking = 0.0;
         let mut cost = 0.0;
         let mut minutes = 0.0;
         let mut longest = None;
         for (k, lot) in self.lots(picks).enumerate() {
-            days_left = days_left.min(lot.days);
-            urgency += 1.0 / (1.0 + lot.days as f64);
+            if let Some(days) = lot.days {
+                days_left = Some(days_left.map_or(days, |d| d.min(days)));
+                urgency += 1.0 / (1.0 + days as f64);
+            }
             liking += lot.lift;
             cost += lot.cost;
             if let Some(m) = lot.minutes.as_f64()
@@ -407,12 +452,13 @@ impl Table<'_> {
     }
 
     /// The rank of two combinations: the higher score first, then the lot
-    /// due first, then the lots' ids in slot order.
+    /// due first (a meal with no date last), then the lots' ids in slot order.
     fn order(&self, a: &[usize], am: &Measure, b: &[usize], bm: &Measure) -> Ordering {
+        let due = |m: &Measure| m.days_left.unwrap_or(i64::MAX);
         bm.score
             .partial_cmp(&am.score)
             .unwrap_or(Ordering::Equal)
-            .then(am.days_left.cmp(&bm.days_left))
+            .then(due(am).cmp(&due(bm)))
             .then_with(|| {
                 self.lots(a)
                     .map(|l| &l.lot)
@@ -429,8 +475,9 @@ impl Table<'_> {
         key
     }
 
-    /// One row per set of ingredients, with its best lots, best first.
-    fn rank(&self, set: &[usize], scale: &Scale) -> Vec<Row> {
+    /// One combination per set of ingredients, its best lots, best first:
+    /// the picks and their measure. `row` builds the answer's row of one.
+    fn rank(&self, scale: &Scale) -> Vec<(Vec<usize>, Measure)> {
         let sizes: Vec<usize> = self.slots.iter().map(|lots| lots.len()).collect();
         let mut best: HashMap<usize, (Vec<usize>, Measure)> = HashMap::new();
         let mut picks = vec![0; sizes.len()];
@@ -449,9 +496,25 @@ impl Table<'_> {
         }
         let mut kept: Vec<(Vec<usize>, Measure)> = best.into_values().collect();
         kept.sort_by(|(a, am), (b, bm)| self.order(a, am, b, bm));
-        kept.iter()
+        kept
+    }
+
+    /// Every row `rank` keeps, best first. Only the tests need them all;
+    /// `suggest` builds the rows of the meals it returns.
+    #[cfg(test)]
+    fn rank_rows(&self, set: &[usize], scale: &Scale) -> Vec<Row> {
+        self.rank(scale)
+            .iter()
             .map(|(picks, measure)| self.row(set, picks, measure))
             .collect()
+    }
+
+    /// The ingredient of the `k`th slot of the set in `picks`, as the row of
+    /// `picks` has it; none past the last slot.
+    fn ingredient(&self, picks: &[usize], k: usize) -> Option<Json> {
+        self.slots
+            .get(k)
+            .map(|lots| lots[picks[k]].pick["ingredient"].clone())
     }
 
     /// The row of one combination, as `finish` and `varied` read it.
@@ -490,21 +553,27 @@ impl Table<'_> {
 /// The meals to return, `limit` at most, in rank order: first the best meal
 /// for each main ingredient (the protein in a full meal); when those run out,
 /// more meals only with a second ingredient (the carb) not yet in any.
-fn varied(rows: &[Row], set: &[usize], limit: usize) -> Vec<usize> {
-    let key = |row: &Row, k: usize| set.get(k).map(|&i| row[SLOTS[i].0]["ingredient"].clone());
+/// `key(n, k)` is the ingredient of the `k`th slot of the set in meal `n` of
+/// `count`, none past the set's last slot.
+fn varied(
+    count: usize,
+    key: impl Fn(usize, usize) -> Option<Json>,
+    set: &[usize],
+    limit: usize,
+) -> Vec<usize> {
     let mut picked = Vec::new();
     let mut mains = Vec::new();
-    for (n, row) in rows.iter().enumerate() {
-        let main = key(row, 0);
+    for n in 0..count {
+        let main = key(n, 0);
         if picked.len() < limit && !mains.contains(&main) {
             mains.push(main);
             picked.push(n);
         }
     }
     if set.len() > 1 {
-        let mut seconds: Vec<_> = picked.iter().map(|&n| key(&rows[n], 1)).collect();
-        for (n, row) in rows.iter().enumerate() {
-            let second = key(row, 1);
+        let mut seconds: Vec<_> = picked.iter().map(|&n| key(n, 1)).collect();
+        for n in 0..count {
+            let second = key(n, 1);
             if picked.len() < limit && !picked.contains(&n) && !seconds.contains(&second) {
                 seconds.push(second);
                 picked.push(n);
@@ -661,11 +730,15 @@ pub fn suggest(store: &mut Store, today: &str, limit: i64) -> Result<Json> {
             format!("nothing in stock on {today} fills a PCSV slot"),
         ));
     };
-    let rows = table(store, &set, &found, &sources)?.rank(&set, &scale);
+    let table = table(store, &set, &found, &sources)?;
+    let kept = table.rank(&scale);
+    let key = |n: usize, k: usize| table.ingredient(&kept[n].0, k);
     let mut meals = Vec::new();
     let mut yielded = Vec::new();
-    for n in varied(&rows, &set, limit) {
-        let meal = finish(store, &w, today, &set, &rows[n], &recent)?;
+    for n in varied(kept.len(), key, &set, limit) {
+        let (picks, measure) = &kept[n];
+        let row = table.row(&set, picks, measure);
+        let meal = finish(store, &w, today, &set, &row, &recent)?;
         for y in meal["why"]["rotation_yielded"]
             .as_array()
             .into_iter()
@@ -747,9 +820,11 @@ fn finish(
         {
             yielded.push(json!({"slot": slot, "ingredient": pick["ingredient"], "lot": pick["lot"], "use_by": pick["use_by"]}));
         }
-        let sooner = due_first
-            .as_ref()
-            .is_none_or(|d| pick["days_left"].as_i64() < d["days_left"].as_i64());
+        // A lot with no date is never the one due first.
+        let sooner = pick["days_left"].is_i64()
+            && due_first
+                .as_ref()
+                .is_none_or(|d| pick["days_left"].as_i64() < d["days_left"].as_i64());
         if sooner {
             due_first = Some(json!({
                 "slot": slot, "lot": pick["lot"], "ingredient": pick["ingredient"],
@@ -1336,10 +1411,17 @@ mod tests {
             row("b", "z"),
             row("c", "x"),
         ];
-        assert_eq!(varied(&rows, &[0, 1], 3), [0, 2, 5]);
-        assert_eq!(varied(&rows, &[0, 1], 5), [0, 1, 2, 3, 5]);
-        assert_eq!(varied(&rows, &[0, 1], 10), [0, 1, 2, 3, 4, 5]);
-        assert_eq!(varied(&rows, &[0], 10), [0, 2, 5]);
+        let of = |set: &'static [usize], limit: usize| {
+            let key = |n: usize, k: usize| {
+                set.get(k)
+                    .map(|&i| rows[n][SLOTS[i].0]["ingredient"].clone())
+            };
+            varied(rows.len(), key, set, limit)
+        };
+        assert_eq!(of(&[0, 1], 3), [0, 2, 5]);
+        assert_eq!(of(&[0, 1], 5), [0, 1, 2, 3, 5]);
+        assert_eq!(of(&[0, 1], 10), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(of(&[0], 10), [0, 2, 5]);
     }
 
     #[test]
@@ -1889,7 +1971,7 @@ mod tests {
             let ranked = if set.iter().all(|&i| !found[i].is_empty()) {
                 table(store, &set, &found, &sources)
                     .unwrap()
-                    .rank(&set, scale)
+                    .rank_rows(&set, scale)
             } else {
                 Vec::new()
             };

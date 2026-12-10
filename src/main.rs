@@ -13,8 +13,8 @@ use agcli::{
 };
 use pvsc::store::{DEFAULT_DB, Row};
 use pvsc::{
-    Error, Store, catalog, demo, dishes, kitchen, learning, meals, pairings, plan, profile, shop,
-    simulate, spending, suggest, swap,
+    Error, Store, catalog, demo, dishes, kitchen, learning, load_committed, meals, pairings, plan,
+    profile, queries, shop, simulate, spending, suggest, swap,
 };
 use serde_json::{Value as Json, json};
 
@@ -1094,7 +1094,7 @@ fn simulate_command() -> Command {
             Access::Write,
             None,
             |s, _| {
-                demo::load_committed(s)?;
+                load_committed(s)?;
                 simulate::simulate(s, &simulate::Options { start: &start, weeks, seed, shop_days: shop_days.as_deref(), modes: modes.as_deref() })
             },
             |run, today| run["end"].as_str().map_or(today, str::to_string),
@@ -1210,7 +1210,7 @@ fn demo_command() -> Command {
             .next_action(
                 NextAction::new("relate query --database <path> --read-only < <query>", "Ask a graph question yourself, read-only")
                     .with_param("path", ActionParam::new().value(path.as_str()))
-                    .with_param("query", ActionParam::new().value(demo::FOLLOW_THE_DOLLAR.file)),
+                    .with_param("query", ActionParam::new().value(queries::FOLLOW_THE_DOLLAR.file)),
             ))
     })
 }

@@ -12,14 +12,29 @@ path = "src/lib.rs"
 [[bin]]
 name = "pvsc"
 path = "src/main.rs"
+required-features = ["cli"]
+
+# Drives the binary.
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli", "fetch"]
+# The command line: the binary, the demo and the simulation.
+cli = ["dep:agcli", "dep:tokio", "fetch"]
+# Scoring pairings with the Epicure server over HTTP.
+fetch = ["dep:ureq"]
 
 [dependencies]
-agcli = "0.19"
-relate = "1.5.0"
+agcli = { version = "0.19", optional = true }
+relate = "=1.5.0"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 csv = "1"
-tokio = { version = "1", features = ["macros", "rt"] }
-ureq = "3"
+tokio = { version = "1", features = ["macros", "rt"], optional = true }
+ureq = { version = "3", optional = true }
 
 # The tests run whole simulations through Relate. With the dependencies
 # optimized, `cargo test` takes about 20 s where it took 90 s.

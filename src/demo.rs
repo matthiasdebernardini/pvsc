@@ -16,9 +16,13 @@ use serde_json::{Value as Json, json};
 
 use crate::error::Result;
 use crate::kitchen::{EXPIRING_DAYS, cents};
+use crate::queries::{
+    CANCEL_A_MEAL, FOLLOW_THE_DOLLAR, GROCERY_LOOP, ONE_PURCHASE, Question, SUBSTITUTE, USE_IT_UP,
+    WHY_THIS_SUGGESTION,
+};
 use crate::simulate::{self, MODE_CYCLE, Options};
 use crate::store::{Row, Store};
-use crate::{catalog, dishes, pairings, plan, profile, shop, suggest};
+use crate::{load_committed, plan, profile, shop, suggest};
 
 /// The first simulated day, a Monday.
 pub const START: &str = "2026-12-07";
@@ -50,69 +54,10 @@ const MEASURES: &[&str] = &[
 /// How many foods the comparison lists by binned dollars.
 const TOP_FOODS: usize = 10;
 
-/// One graph question: its title, its file under `queries/`, and its Cypher.
-#[non_exhaustive]
-pub struct Question {
-    pub title: &'static str,
-    pub file: &'static str,
-    pub cypher: &'static str,
-}
-
-/// Question 1: the meals each bought lot fed, through leftover chains of any length.
-pub const GROCERY_LOOP: Question = Question {
-    title: "Follow the grocery loop",
-    file: "queries/1-grocery-loop.cypher",
-    cypher: include_str!("../queries/1-grocery-loop.cypher"),
-};
-/// Question 2: for each lot due soon, what in stock pairs with it and the slots still missing.
-pub const USE_IT_UP: Question = Question {
-    title: "Use it up",
-    file: "queries/2-use-it-up.cypher",
-    cypher: include_str!("../queries/2-use-it-up.cypher"),
-};
-/// Question 3: each trip's spend, carried through lots and leftovers to eaten, binned or still kept.
-pub const FOLLOW_THE_DOLLAR: Question = Question {
-    title: "Follow the dollar",
-    file: "queries/3-follow-the-dollar.cypher",
-    cypher: include_str!("../queries/3-follow-the-dollar.cypher"),
-};
-/// Question 4: the lots one planned meal holds, need by need: what cancelling it frees.
-pub const CANCEL_A_MEAL: Question = Question {
-    title: "Cancel a meal",
-    file: "queries/4-cancel-a-meal.cypher",
-    cypher: include_str!("../queries/4-cancel-a-meal.cypher"),
-};
-/// Question 5: the path behind one suggestion, over strong pairing links.
-pub const WHY_THIS_SUGGESTION: Question = Question {
-    title: "Why this suggestion",
-    file: "queries/5-why-this-suggestion.cypher",
-    cypher: include_str!("../queries/5-why-this-suggestion.cypher"),
-};
-/// Question 6: for one need of a planned meal, the lots in stock that could take its place.
-pub const SUBSTITUTE: Question = Question {
-    title: "Substitute",
-    file: "queries/6-substitute.cypher",
-    cypher: include_str!("../queries/6-substitute.cypher"),
-};
-/// Question 7: one bought lot, forward to its trip, its meals and its leftovers at any depth.
-pub const ONE_PURCHASE: Question = Question {
-    title: "One purchase, start to finish",
-    file: "queries/7-one-purchase.cypher",
-    cypher: include_str!("../queries/7-one-purchase.cypher"),
-};
-
 /// The planned meals' holds on some lots: per lot and meal, the servings.
 const HOLDS_ON: &str = "MATCH (m:Meal {status: 'planned'})-[p:PLANS_TO_USE]->(l:Lot) WHERE l.id IN $lots
                         RETURN l.id AS lot, m.id AS meal, toString(m.date) AS date, sum(p.servings) AS servings
                         ORDER BY lot, date, meal";
-
-/// Load the committed catalogue, pairings and dishes, built into the binary.
-pub fn load_committed(store: &mut Store) -> Result<()> {
-    catalog::load(store, &catalog::parse(catalog::BUILT_IN)?)?;
-    pairings::load(store, &pairings::parse_csv(pairings::BUILT_IN)?)?;
-    dishes::load(store, &dishes::parse(dishes::BUILT_IN)?)?;
-    Ok(())
-}
 
 /// Run a question with its parameters: the answer with its Cypher beside it.
 fn ask(store: &mut Store, q: &Question, params: Json) -> Result<Json> {

@@ -46,13 +46,18 @@ impl Store {
     /// Open (or create) the store at `path` — a `.rl` file, a directory, or
     /// `:memory:` — and make sure the schema is in place.
     pub fn open(path: &str) -> Result<Store> {
+        Store::open_with(path, OpenOptions::default())
+    }
+
+    /// `open` with Relate's open options, such as a cap on its load threads.
+    pub fn open_with(path: &str, options: OpenOptions) -> Result<Store> {
         if path != ":memory:"
             && let Some(parent) = Path::new(path).parent()
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent)?;
         }
-        let db = Database::open(path)?;
+        let db = Database::open_with(path, options)?;
         let conn = db.connect()?;
         let mut store = Store {
             conn,
@@ -116,6 +121,11 @@ impl Store {
         drop(conn);
         db.checkpoint_if_pending()?;
         Ok(())
+    }
+
+    /// Write what is committed into the store file now, and keep it open.
+    pub fn checkpoint(&self) -> Result<()> {
+        Ok(self.db.checkpoint()?)
     }
 
     /// The path the store was opened from (`:memory:` for a store in memory).

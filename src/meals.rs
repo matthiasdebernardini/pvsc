@@ -1534,7 +1534,7 @@ mod tests {
         kitchen::bin(&mut store, "lot-4", None, "2026-12-14").unwrap();
 
         let rows = store
-            .rows(crate::demo::FOLLOW_THE_DOLLAR.cypher, Json::Null)
+            .rows(crate::queries::FOLLOW_THE_DOLLAR.cypher, Json::Null)
             .unwrap();
         assert_eq!(rows.len(), 1);
         for r in &rows {
