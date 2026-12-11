@@ -20,7 +20,7 @@ Run `cargo run --release --` with no command to see every command and its flags.
 
 ## Run the demo
 
-You need a Rust toolchain (`cargo`). The first `cargo build` downloads the crates; once built, the demo and `simulate` need no model key and no network: the catalogue, pairings and dishes are built into the binary.
+You need a recent stable Rust toolchain (`cargo`): the crate uses the 2024 edition and was built and tested with Rust 1.100. The demo needs nothing else. The `relate` command line (1.5.0, [how to install it](#the-relate-store)) and `jq` are needed only for the query and `jq` examples further down. The first `cargo build` downloads the crates; once built, the demo and `simulate` need no model key and no network: the catalogue, pairings and dishes are built into the binary.
 
 ```bash
 cargo run --release -- demo --out=docs/demo-output.json
@@ -201,12 +201,28 @@ AI (Claude, through Claude Code) wrote the code, the Cypher in `queries/`, the e
 - The Kroger Products API, Certification host (`api-ce.kroger.com`), registered for prices; the demo does not call it.
 - [Open Prices](https://prices.openfoodfacts.org/) by Open Food Facts, for 20 Whole Foods prices, read from the dataset [`openfoodfacts/open-prices`](https://huggingface.co/datasets/openfoodfacts/open-prices) on Hugging Face (revision `ea70c02375b5377ee202044af9152d74f6cde00a`, 2026-12-08). `data/catalog.csv` contains information from Open Prices, which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL); so do `data/pvsc.rl` and `docs/demo-output.json`, which are built from it. The products marked `open-prices:<id>` in those three files are offered under the same licence. The demo does not read the dataset.
 - [DuckDB](https://duckdb.org/) (MIT), only for `scripts/check-open-prices.sql`.
-- Rust crates: `serde_json`, `csv`, `tokio`, `ureq`.
+- Rust crates: `serde`, `serde_json`, `csv`, `tokio`, `ureq`.
+
+## Embed it in an app
+
+`pvsc` is also a library. With `default-features = false` it needs no command line, no network and no tokio: the `cli` feature adds the binary, the demo and the simulation, and `fetch` adds the Epicure client. An app calls `pvsc::host` and nothing else. The crate is not on crates.io, so an app depends on this repository:
+
+```toml
+pvsc = { git = "https://github.com/matthiasdebernardini/pvsc", default-features = false }
+```
+
+- `Kitchen::open` opens or creates a `.rl` file; the built-in catalogue loads on the first open only.
+- `put_ingredient` adds an ingredient the catalogue lacks.
+- `mirror` makes the kitchen equal to the app's own list of lots, named by the app's ids, in one transaction (`put_lot` and `remove_lot` change one lot).
+- `suggest` returns up to the number of meals asked for on a given day, as typed values, or an empty list when nothing makes one.
+- `checkpoint` is for when the app goes to the background.
+
+Nothing in `host` reads the clock: every day is an argument. Every call that changes the kitchen is one transaction. The module's documentation (`cargo doc --no-deps --open`) has a worked example.
 
 ## Develop
 
 ```bash
-cargo test     # 181 tests; each runs on an in-memory store or a temporary .rl file
+cargo test     # 194 tests; each runs on an in-memory store or a temporary .rl file
 cargo clippy --all-targets -- -D warnings
 duckdb -bail < scripts/check-open-prices.sql   # the 20 Open Prices rows of the catalogue against the dataset; needs a network
 ```
